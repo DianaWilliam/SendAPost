@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Senda.Core/Senda.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Senda.Core.Tests/Senda.Core.Tests.csproj" />
+  </Folder>
+</Solution>
