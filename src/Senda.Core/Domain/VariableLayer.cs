@@ -1,4 +1,4 @@
-namespace Senda.Core.Variables;
+namespace Senda.Core.Domain;
 
 public enum VariableLayer
 {

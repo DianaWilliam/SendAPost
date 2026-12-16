@@ -5,6 +5,7 @@ public enum TransportFailureKind
     DnsError,
     ConnectionRefused,
     TlsError,
+    NetworkError,
     Timeout,
     Canceled,
     InvalidRequest,

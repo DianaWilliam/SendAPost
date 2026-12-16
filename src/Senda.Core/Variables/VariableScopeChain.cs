@@ -1,3 +1,5 @@
+using Senda.Core.Domain;
+
 namespace Senda.Core.Variables;
 
 public sealed record VariableValue(

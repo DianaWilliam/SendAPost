@@ -9,7 +9,7 @@ public sealed record VariableResolutionResult(
 
 public interface IVariableResolver
 {
-    VariableResolutionResult Resolve(string template, VariableScopeChain scopes);
+    VariableResolutionResult Resolve(string input, VariableScopeChain scopes);
 }
 
 public sealed partial class VariableResolver : IVariableResolver
@@ -26,26 +26,18 @@ public sealed partial class VariableResolver : IVariableResolver
     [GeneratedRegex(@"\{\{\s*([^{}]+?)\s*\}\}")]
     private static partial Regex VariableTokenRegex();
 
-    public VariableResolutionResult Resolve(string template, VariableScopeChain scopes)
+    public VariableResolutionResult Resolve(string input, VariableScopeChain scopes)
     {
-        ArgumentNullException.ThrowIfNull(template);
+        ArgumentNullException.ThrowIfNull(input);
         ArgumentNullException.ThrowIfNull(scopes);
 
         var accumulator = new ResolutionAccumulator();
-        string resolved = ResolveInternal(template, scopes, new HashSet<string>(StringComparer.Ordinal), 0, accumulator);
+        (string resolved, _) = ResolveInternal(input, scopes, new HashSet<string>(StringComparer.Ordinal), 0, accumulator);
 
         return new VariableResolutionResult(resolved, accumulator.BuildReport());
     }
 
-    internal string ResolveWithAccumulator(
-        string template,
-        VariableScopeChain scopes,
-        ResolutionAccumulator accumulator)
-    {
-        return ResolveInternal(template, scopes, new HashSet<string>(StringComparer.Ordinal), 0, accumulator);
-    }
-
-    private string ResolveInternal(
+    private (string Value, bool ContainsSecret) ResolveInternal(
         string template,
         VariableScopeChain scopes,
         HashSet<string> activeStack,
@@ -54,10 +46,12 @@ public sealed partial class VariableResolver : IVariableResolver
     {
         if (string.IsNullOrEmpty(template) || !template.Contains("{{", StringComparison.Ordinal))
         {
-            return template;
+            return (template, false);
         }
 
-        return VariableTokenRegex().Replace(template, match =>
+        bool anySecret = false;
+
+        string resolvedText = VariableTokenRegex().Replace(template, match =>
         {
             string key = match.Groups[1].Value;
 
@@ -67,16 +61,36 @@ public sealed partial class VariableResolver : IVariableResolver
                 return match.Value;
             }
 
-            if (depth >= _maxDepth || !activeStack.Add(key))
+            if (activeStack.Contains(key))
             {
                 accumulator.AddCyclic(key);
                 return match.Value;
             }
 
+            if (depth >= _maxDepth)
+            {
+                accumulator.AddMaxDepthExceeded(key);
+                return match.Value;
+            }
+
+            activeStack.Add(key);
+
             try
             {
-                string nestedValue = ResolveInternal(entry.Value, scopes, activeStack, depth + 1, accumulator);
-                accumulator.AddResolved(entry, nestedValue);
+                (string nestedValue, bool nestedContainsSecret) = ResolveInternal(
+                    entry.Value,
+                    scopes,
+                    activeStack,
+                    depth + 1,
+                    accumulator);
+
+                bool effectiveIsSecret = entry.IsSecret || nestedContainsSecret;
+                if (effectiveIsSecret)
+                {
+                    anySecret = true;
+                }
+
+                accumulator.AddResolved(entry, nestedValue, effectiveIsSecret);
                 return nestedValue;
             }
             finally
@@ -84,21 +98,30 @@ public sealed partial class VariableResolver : IVariableResolver
                 activeStack.Remove(key);
             }
         });
+
+        return (resolvedText, anySecret);
     }
 
-    internal sealed class ResolutionAccumulator
+    private sealed class ResolutionAccumulator
     {
         private readonly Dictionary<string, ResolvedVariableInfo> _resolved = new(StringComparer.Ordinal);
         private readonly HashSet<string> _unresolved = new(StringComparer.Ordinal);
         private readonly HashSet<string> _cyclic = new(StringComparer.Ordinal);
+        private readonly HashSet<string> _maxDepthExceeded = new(StringComparer.Ordinal);
 
-        public void AddResolved(ResolvedScopeEntry entry, string finalValue)
+        public void AddResolved(ResolvedScopeEntry entry, string finalValue, bool isSecret)
         {
-            string? preview = entry.IsSecret ? "***" : finalValue;
+            bool effectiveIsSecret = isSecret;
+            if (_resolved.TryGetValue(entry.Key, out ResolvedVariableInfo? existing) && existing.IsSecret)
+            {
+                effectiveIsSecret = true;
+            }
+
+            string? preview = effectiveIsSecret ? "***" : finalValue;
             _resolved[entry.Key] = new ResolvedVariableInfo(
                 entry.Key,
                 entry.Layer,
-                entry.IsSecret,
+                effectiveIsSecret,
                 preview);
         }
 
@@ -106,13 +129,16 @@ public sealed partial class VariableResolver : IVariableResolver
 
         public void AddCyclic(string key) => _cyclic.Add(key);
 
+        public void AddMaxDepthExceeded(string key) => _maxDepthExceeded.Add(key);
+
         public VariableResolutionReport BuildReport()
         {
             return new VariableResolutionReport
             {
                 ResolvedVariables = [.. _resolved.Values],
                 UnresolvedVariables = [.. _unresolved],
-                CyclicVariables = [.. _cyclic]
+                CyclicVariables = [.. _cyclic],
+                MaxDepthExceededVariables = [.. _maxDepthExceeded]
             };
         }
     }

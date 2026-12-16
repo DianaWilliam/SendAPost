@@ -46,46 +46,61 @@ public sealed class HttpExecutor : IHttpExecutor
         DateTimeOffset startedAtUtc = DateTimeOffset.UtcNow;
         long startTimestamp = Stopwatch.GetTimestamp();
 
+        HttpRequestMessage httpRequest;
+        try
+        {
+            httpRequest = BuildHttpRequest(request);
+        }
+        catch (Exception ex) when (ex is ArgumentException or UriFormatException or IOException or UnauthorizedAccessException)
+        {
+            return Failure(TransportFailureKind.InvalidRequest, ex.Message, ex.InnerException?.Message, startedAtUtc, startTimestamp);
+        }
+        catch (Exception ex)
+        {
+            return Failure(TransportFailureKind.Unknown, ex.Message, ex.InnerException?.Message, startedAtUtc, startTimestamp);
+        }
+
         using CancellationTokenSource timeoutCts = CreateTimeoutCts(profile.Timeout, cancellationToken);
 
         try
         {
-            using HttpRequestMessage httpRequest = BuildHttpRequest(request);
-            HttpMessageInvoker invoker = _transportPool.RentInvoker(profile);
-
-            using HttpResponseMessage response = await invoker
-                .SendAsync(httpRequest, timeoutCts.Token)
-                .ConfigureAwait(false);
-
-            TimeSpan ttfb = Stopwatch.GetElapsedTime(startTimestamp);
-
-            (List<KeyValuePair<string, string>> headers, long headersSizeBytes) = ExtractHeaders(response);
-            (byte[] bodyBytes, bool bodyTruncated) = await ReadBodyWithLimitAsync(response.Content, timeoutCts.Token)
-                .ConfigureAwait(false);
-
-            TimeSpan totalDuration = Stopwatch.GetElapsedTime(startTimestamp);
-            MediaTypeHeaderValue? contentTypeHeader = response.Content.Headers.ContentType;
-
-            var snapshot = new HttpResponseSnapshot
+            using (httpRequest)
+            using (HttpInvokerLease lease = _transportPool.RentInvoker(profile))
             {
-                StatusCode = (int)response.StatusCode,
-                ReasonPhrase = response.ReasonPhrase ?? string.Empty,
-                HttpVersion = response.Version,
-                Headers = headers,
-                Body = bodyBytes,
-                ContentType = contentTypeHeader?.ToString(),
-                MediaType = contentTypeHeader?.MediaType,
-                Charset = contentTypeHeader?.CharSet,
-                BodyTruncated = bodyTruncated,
-                Metrics = new ResponseMetrics(
-                    startedAtUtc,
-                    ttfb,
-                    totalDuration,
-                    bodyBytes.LongLength,
-                    headersSizeBytes)
-            };
+                using HttpResponseMessage response = await lease.Invoker
+                    .SendAsync(httpRequest, timeoutCts.Token)
+                    .ConfigureAwait(false);
 
-            return new HttpExecutionSuccess(snapshot);
+                TimeSpan ttfb = Stopwatch.GetElapsedTime(startTimestamp);
+
+                (List<KeyValuePair<string, string>> headers, long headersSizeBytes) = ExtractHeaders(response);
+                (byte[] bodyBytes, bool bodyTruncated) = await ReadBodyWithLimitAsync(response.Content, timeoutCts.Token)
+                    .ConfigureAwait(false);
+
+                TimeSpan totalDuration = Stopwatch.GetElapsedTime(startTimestamp);
+                MediaTypeHeaderValue? contentTypeHeader = response.Content.Headers.ContentType;
+
+                var snapshot = new HttpResponseSnapshot
+                {
+                    StatusCode = (int)response.StatusCode,
+                    ReasonPhrase = response.ReasonPhrase ?? string.Empty,
+                    HttpVersion = response.Version,
+                    Headers = headers,
+                    Body = bodyBytes,
+                    ContentType = contentTypeHeader?.ToString(),
+                    MediaType = contentTypeHeader?.MediaType,
+                    Charset = contentTypeHeader?.CharSet,
+                    BodyTruncated = bodyTruncated,
+                    Metrics = new ResponseMetrics(
+                        startedAtUtc,
+                        ttfb,
+                        totalDuration,
+                        bodyBytes.LongLength,
+                        headersSizeBytes)
+                };
+
+                return new HttpExecutionSuccess(snapshot);
+            }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -100,9 +115,9 @@ public sealed class HttpExecutor : IHttpExecutor
             TransportFailureKind kind = ClassifyHttpException(ex);
             return Failure(kind, ex.Message, ex.InnerException?.Message, startedAtUtc, startTimestamp);
         }
-        catch (Exception ex) when (ex is ArgumentException or UriFormatException or IOException)
+        catch (IOException ex)
         {
-            return Failure(TransportFailureKind.InvalidRequest, ex.Message, ex.InnerException?.Message, startedAtUtc, startTimestamp);
+            return Failure(TransportFailureKind.NetworkError, ex.Message, ex.InnerException?.Message, startedAtUtc, startTimestamp);
         }
         catch (Exception ex)
         {
@@ -128,25 +143,35 @@ public sealed class HttpExecutor : IHttpExecutor
             Content = BuildHttpContent(request.Body)
         };
 
-        foreach (var (name, value) in request.Headers)
+        try
         {
-            if (httpRequest.Headers.TryAddWithoutValidation(name, value))
-            {
-                continue;
-            }
+            bool defaultContentTypeCleared = false;
 
-            if (httpRequest.Content is not null)
+            foreach (var (name, value) in request.Headers)
             {
-                if (name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
+                if (httpRequest.Headers.TryAddWithoutValidation(name, value))
+                {
+                    continue;
+                }
+
+                httpRequest.Content ??= new ByteArrayContent([]);
+
+                if (name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase) && !defaultContentTypeCleared)
                 {
                     httpRequest.Content.Headers.Remove("Content-Type");
+                    defaultContentTypeCleared = true;
                 }
 
                 httpRequest.Content.Headers.TryAddWithoutValidation(name, value);
             }
-        }
 
-        return httpRequest;
+            return httpRequest;
+        }
+        catch
+        {
+            httpRequest.Dispose();
+            throw;
+        }
     }
 
     private static HttpContent? BuildHttpContent(HttpRequestBody body)
@@ -174,30 +199,63 @@ public sealed class HttpExecutor : IHttpExecutor
             case MultipartFormDataBody multipart:
             {
                 var content = new MultipartFormDataContent();
-                foreach (MultipartField field in multipart.Fields)
+                try
                 {
-                    switch (field)
+                    foreach (MultipartField field in multipart.Fields)
                     {
-                        case MultipartTextField text:
+                        switch (field)
                         {
-                            var part = new StringContent(text.Value, Encoding.UTF8);
-                            ApplyPartContentType(part, text.ContentType);
-                            content.Add(part, text.Name);
-                            break;
-                        }
-                        case MultipartFileField file:
-                        {
-                            Stream fileStream = File.OpenRead(file.FilePath);
-                            var part = new StreamContent(fileStream);
-                            ApplyPartContentType(part, file.ContentType);
-                            string fileName = file.FileName ?? Path.GetFileName(file.FilePath);
-                            content.Add(part, file.Name, fileName);
-                            break;
+                            case MultipartTextField text:
+                            {
+                                var part = new StringContent(text.Value, Encoding.UTF8);
+                                try
+                                {
+                                    ApplyPartContentType(part, text.ContentType);
+                                    content.Add(part, text.Name);
+                                }
+                                catch
+                                {
+                                    part.Dispose();
+                                    throw;
+                                }
+                                break;
+                            }
+                            case MultipartFileField file:
+                            {
+                                Stream fileStream = File.OpenRead(file.FilePath);
+                                StreamContent? part = null;
+                                try
+                                {
+                                    part = new StreamContent(fileStream);
+                                    ApplyPartContentType(part, file.ContentType);
+                                    string fileName = file.FileName ?? Path.GetFileName(file.FilePath);
+                                    content.Add(part, file.Name, fileName);
+                                }
+                                catch
+                                {
+                                    if (part is not null)
+                                    {
+                                        part.Dispose();
+                                    }
+                                    else
+                                    {
+                                        fileStream.Dispose();
+                                    }
+
+                                    throw;
+                                }
+                                break;
+                            }
                         }
                     }
-                }
 
-                return content;
+                    return content;
+                }
+                catch
+                {
+                    content.Dispose();
+                    throw;
+                }
             }
 
             default:
@@ -284,6 +342,7 @@ public sealed class HttpExecutor : IHttpExecutor
             _ when ex.InnerException is AuthenticationException => TransportFailureKind.TlsError,
             _ when ex.InnerException is SocketException { SocketErrorCode: SocketError.HostNotFound } => TransportFailureKind.DnsError,
             _ when ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused } => TransportFailureKind.ConnectionRefused,
+            _ when ex.InnerException is IOException => TransportFailureKind.NetworkError,
             _ => TransportFailureKind.Unknown
         };
     }

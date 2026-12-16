@@ -1,3 +1,4 @@
+using Senda.Core.Domain;
 using Senda.Core.Variables;
 
 namespace Senda.Core.Tests.Variables;
@@ -72,6 +73,43 @@ public sealed class VariableResolverTests
     }
 
     [Fact]
+    public void Resolve_ShouldDetectDirectSelfCycleWithoutMaxDepthWarning()
+    {
+        var scopes = VariableScopeChain.Empty
+            .WithLayer(VariableLayer.Environment, new Dictionary<string, VariableValue>
+            {
+                ["a"] = new("{{a}}")
+            });
+
+        VariableResolutionResult result = _resolver.Resolve("{{a}}", scopes);
+
+        Assert.Equal("{{a}}", result.Value);
+        Assert.Contains("a", result.Report.CyclicVariables);
+        Assert.Empty(result.Report.MaxDepthExceededVariables);
+    }
+
+    [Fact]
+    public void Resolve_ShouldReportMaxDepthExceededSeparatelyFromCycles()
+    {
+        var resolver = new VariableResolver(maxDepth: 2);
+        var scopes = VariableScopeChain.Empty
+            .WithLayer(VariableLayer.Environment, new Dictionary<string, VariableValue>
+            {
+                ["v1"] = new("{{v2}}"),
+                ["v2"] = new("{{v3}}"),
+                ["v3"] = new("{{v4}}"),
+                ["v4"] = new("final")
+            });
+
+        VariableResolutionResult result = resolver.Resolve("{{v1}}", scopes);
+
+        Assert.Equal("{{v3}}", result.Value);
+        Assert.True(result.Report.HasWarnings);
+        Assert.Empty(result.Report.CyclicVariables);
+        Assert.Contains("v3", result.Report.MaxDepthExceededVariables);
+    }
+
+    [Fact]
     public void Resolve_ShouldMaskSecretValuesInReport()
     {
         var scopes = VariableScopeChain.Empty
@@ -83,8 +121,48 @@ public sealed class VariableResolverTests
         VariableResolutionResult result = _resolver.Resolve("Bearer {{apiKey}}", scopes);
 
         Assert.Equal("Bearer super-secret-token", result.Value);
-        var info = Assert.Single(result.Report.ResolvedVariables);
+        ResolvedVariableInfo info = Assert.Single(result.Report.ResolvedVariables);
         Assert.True(info.IsSecret);
         Assert.Equal("***", info.ResolvedValuePreview);
+    }
+
+    [Fact]
+    public void Resolve_ShouldPropagateSecretMaskingToCompositeVariables()
+    {
+        var scopes = VariableScopeChain.Empty
+            .WithLayer(VariableLayer.Environment, new Dictionary<string, VariableValue>
+            {
+                ["apiKey"] = new("super-secret-token", IsSecret: true),
+                ["authHeader"] = new("Bearer {{apiKey}}", IsSecret: false)
+            });
+
+        VariableResolutionResult result = _resolver.Resolve("{{authHeader}}", scopes);
+
+        Assert.Equal("Bearer super-secret-token", result.Value);
+        ResolvedVariableInfo authInfo = Assert.Single(result.Report.ResolvedVariables, v => v.Key == "authHeader");
+        Assert.True(authInfo.IsSecret);
+        Assert.Equal("***", authInfo.ResolvedValuePreview);
+    }
+
+    [Fact]
+    public void WithLayer_ShouldPreserveParentScopeImmutability()
+    {
+        var sourceDict = new Dictionary<string, VariableValue>
+        {
+            ["token"] = new("initial")
+        };
+
+        VariableScopeChain parent = VariableScopeChain.Empty.WithLayer(VariableLayer.Environment, sourceDict);
+        sourceDict["token"] = new("mutated-outside");
+
+        VariableScopeChain child = parent.WithLayer(
+            VariableLayer.Runtime,
+            new Dictionary<string, VariableValue>
+            {
+                ["token"] = new("override")
+            });
+
+        Assert.Equal("initial", _resolver.Resolve("{{token}}", parent).Value);
+        Assert.Equal("override", _resolver.Resolve("{{token}}", child).Value);
     }
 }
