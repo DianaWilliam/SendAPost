@@ -1,0 +1,303 @@
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Text;
+using Senda.Core.Domain;
+using Senda.Core.Errors;
+
+namespace Senda.Core.Http;
+
+public interface IHttpExecutor
+{
+    Task<HttpExecutionResult> ExecuteAsync(
+        ResolvedHttpRequest request,
+        TransportProfile profile,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed class HttpExecutor : IHttpExecutor
+{
+    private const long DefaultMaxResponseBytes = 50 * 1024 * 1024; // 50 MB
+    private const int ReadBufferSize = 81_920;
+
+    private readonly IHttpTransportPool _transportPool;
+    private readonly long _maxResponseBytes;
+
+    public HttpExecutor(
+        IHttpTransportPool transportPool,
+        long maxResponseBytes = DefaultMaxResponseBytes)
+    {
+        ArgumentNullException.ThrowIfNull(transportPool);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxResponseBytes, 1);
+
+        _transportPool = transportPool;
+        _maxResponseBytes = maxResponseBytes;
+    }
+
+    public async Task<HttpExecutionResult> ExecuteAsync(
+        ResolvedHttpRequest request,
+        TransportProfile profile,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(profile);
+
+        DateTimeOffset startedAtUtc = DateTimeOffset.UtcNow;
+        long startTimestamp = Stopwatch.GetTimestamp();
+
+        using CancellationTokenSource timeoutCts = CreateTimeoutCts(profile.Timeout, cancellationToken);
+
+        try
+        {
+            using HttpRequestMessage httpRequest = BuildHttpRequest(request);
+            HttpMessageInvoker invoker = _transportPool.RentInvoker(profile);
+
+            using HttpResponseMessage response = await invoker
+                .SendAsync(httpRequest, timeoutCts.Token)
+                .ConfigureAwait(false);
+
+            TimeSpan ttfb = Stopwatch.GetElapsedTime(startTimestamp);
+
+            (List<KeyValuePair<string, string>> headers, long headersSizeBytes) = ExtractHeaders(response);
+            (byte[] bodyBytes, bool bodyTruncated) = await ReadBodyWithLimitAsync(response.Content, timeoutCts.Token)
+                .ConfigureAwait(false);
+
+            TimeSpan totalDuration = Stopwatch.GetElapsedTime(startTimestamp);
+            MediaTypeHeaderValue? contentTypeHeader = response.Content.Headers.ContentType;
+
+            var snapshot = new HttpResponseSnapshot
+            {
+                StatusCode = (int)response.StatusCode,
+                ReasonPhrase = response.ReasonPhrase ?? string.Empty,
+                HttpVersion = response.Version,
+                Headers = headers,
+                Body = bodyBytes,
+                ContentType = contentTypeHeader?.ToString(),
+                MediaType = contentTypeHeader?.MediaType,
+                Charset = contentTypeHeader?.CharSet,
+                BodyTruncated = bodyTruncated,
+                Metrics = new ResponseMetrics(
+                    startedAtUtc,
+                    ttfb,
+                    totalDuration,
+                    bodyBytes.LongLength,
+                    headersSizeBytes)
+            };
+
+            return new HttpExecutionSuccess(snapshot);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return Failure(TransportFailureKind.Canceled, "Request canceled by user.", null, startedAtUtc, startTimestamp);
+        }
+        catch (OperationCanceledException)
+        {
+            return Failure(TransportFailureKind.Timeout, $"Timeout of {profile.Timeout.TotalSeconds:0.##}s exceeded.", null, startedAtUtc, startTimestamp);
+        }
+        catch (HttpRequestException ex)
+        {
+            TransportFailureKind kind = ClassifyHttpException(ex);
+            return Failure(kind, ex.Message, ex.InnerException?.Message, startedAtUtc, startTimestamp);
+        }
+        catch (Exception ex) when (ex is ArgumentException or UriFormatException or IOException)
+        {
+            return Failure(TransportFailureKind.InvalidRequest, ex.Message, ex.InnerException?.Message, startedAtUtc, startTimestamp);
+        }
+        catch (Exception ex)
+        {
+            return Failure(TransportFailureKind.Unknown, ex.Message, ex.InnerException?.Message, startedAtUtc, startTimestamp);
+        }
+    }
+
+    private static CancellationTokenSource CreateTimeoutCts(TimeSpan timeout, CancellationToken externalToken)
+    {
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(externalToken);
+        if (timeout > TimeSpan.Zero && timeout != Timeout.InfiniteTimeSpan)
+        {
+            cts.CancelAfter(timeout);
+        }
+
+        return cts;
+    }
+
+    private static HttpRequestMessage BuildHttpRequest(ResolvedHttpRequest request)
+    {
+        var httpRequest = new HttpRequestMessage(new HttpMethod(request.Method), request.Url)
+        {
+            Content = BuildHttpContent(request.Body)
+        };
+
+        foreach (var (name, value) in request.Headers)
+        {
+            if (httpRequest.Headers.TryAddWithoutValidation(name, value))
+            {
+                continue;
+            }
+
+            if (httpRequest.Content is not null)
+            {
+                if (name.Equals("Content-Type", StringComparison.OrdinalIgnoreCase))
+                {
+                    httpRequest.Content.Headers.Remove("Content-Type");
+                }
+
+                httpRequest.Content.Headers.TryAddWithoutValidation(name, value);
+            }
+        }
+
+        return httpRequest;
+    }
+
+    private static HttpContent? BuildHttpContent(HttpRequestBody body)
+    {
+        switch (body)
+        {
+            case NoneBody:
+                return null;
+
+            case RawTextBody raw:
+            {
+                var content = new StringContent(raw.Content, Encoding.UTF8);
+                content.Headers.Remove("Content-Type");
+                content.Headers.TryAddWithoutValidation("Content-Type", raw.ContentType);
+                return content;
+            }
+
+            case JsonBody json:
+                return new StringContent(json.Content, Encoding.UTF8, "application/json");
+
+            case FormUrlEncodedBody form:
+                return new FormUrlEncodedContent(
+                    form.Fields.Select(f => new KeyValuePair<string, string>(f.Key, f.Value)));
+
+            case MultipartFormDataBody multipart:
+            {
+                var content = new MultipartFormDataContent();
+                foreach (MultipartField field in multipart.Fields)
+                {
+                    switch (field)
+                    {
+                        case MultipartTextField text:
+                        {
+                            var part = new StringContent(text.Value, Encoding.UTF8);
+                            ApplyPartContentType(part, text.ContentType);
+                            content.Add(part, text.Name);
+                            break;
+                        }
+                        case MultipartFileField file:
+                        {
+                            Stream fileStream = File.OpenRead(file.FilePath);
+                            var part = new StreamContent(fileStream);
+                            ApplyPartContentType(part, file.ContentType);
+                            string fileName = file.FileName ?? Path.GetFileName(file.FilePath);
+                            content.Add(part, file.Name, fileName);
+                            break;
+                        }
+                    }
+                }
+
+                return content;
+            }
+
+            default:
+                return null;
+        }
+    }
+
+    private static void ApplyPartContentType(HttpContent part, string? contentType)
+    {
+        if (!string.IsNullOrWhiteSpace(contentType))
+        {
+            part.Headers.Remove("Content-Type");
+            part.Headers.TryAddWithoutValidation("Content-Type", contentType);
+        }
+    }
+
+    private static (List<KeyValuePair<string, string>> Headers, long SizeBytes) ExtractHeaders(HttpResponseMessage response)
+    {
+        var list = new List<KeyValuePair<string, string>>();
+        long size = 0;
+
+        foreach (var header in response.Headers)
+        {
+            foreach (string value in header.Value)
+            {
+                list.Add(new KeyValuePair<string, string>(header.Key, value));
+                size += header.Key.Length + value.Length + 4; // ": " + "\r\n"
+            }
+        }
+
+        foreach (var header in response.Content.Headers)
+        {
+            foreach (string value in header.Value)
+            {
+                list.Add(new KeyValuePair<string, string>(header.Key, value));
+                size += header.Key.Length + value.Length + 4;
+            }
+        }
+
+        return (list, size);
+    }
+
+    private async Task<(byte[] Bytes, bool Truncated)> ReadBodyWithLimitAsync(
+        HttpContent content,
+        CancellationToken cancellationToken)
+    {
+        await using Stream stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        using var memory = new MemoryStream();
+        byte[] buffer = new byte[ReadBufferSize];
+        long totalRead = 0;
+        bool truncated = false;
+
+        while (true)
+        {
+            int maxToRead = (int)Math.Min(buffer.Length, _maxResponseBytes - totalRead);
+            if (maxToRead <= 0)
+            {
+                // Tenta ler 1 byte extra apenas para confirmar se a resposta excede o limite
+                int probe = await stream.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false);
+                truncated = probe > 0;
+                break;
+            }
+
+            int bytesRead = await stream.ReadAsync(buffer.AsMemory(0, maxToRead), cancellationToken).ConfigureAwait(false);
+            if (bytesRead == 0)
+            {
+                break;
+            }
+
+            memory.Write(buffer, 0, bytesRead);
+            totalRead += bytesRead;
+        }
+
+        return (memory.ToArray(), truncated);
+    }
+
+    private static TransportFailureKind ClassifyHttpException(HttpRequestException ex)
+    {
+        return ex.HttpRequestError switch
+        {
+            HttpRequestError.NameResolutionError => TransportFailureKind.DnsError,
+            HttpRequestError.ConnectionError => TransportFailureKind.ConnectionRefused,
+            HttpRequestError.SecureConnectionError => TransportFailureKind.TlsError,
+            _ when ex.InnerException is AuthenticationException => TransportFailureKind.TlsError,
+            _ when ex.InnerException is SocketException { SocketErrorCode: SocketError.HostNotFound } => TransportFailureKind.DnsError,
+            _ when ex.InnerException is SocketException { SocketErrorCode: SocketError.ConnectionRefused } => TransportFailureKind.ConnectionRefused,
+            _ => TransportFailureKind.Unknown
+        };
+    }
+
+    private static HttpExecutionFailure Failure(
+        TransportFailureKind kind,
+        string message,
+        string? detail,
+        DateTimeOffset startedAtUtc,
+        long startTimestamp)
+    {
+        return new HttpExecutionFailure(
+            new TransportFailure(kind, message, detail),
+            startedAtUtc,
+            Stopwatch.GetElapsedTime(startTimestamp));
+    }
+}
