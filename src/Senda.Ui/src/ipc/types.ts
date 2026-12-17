@@ -429,6 +429,116 @@ export interface ClearRuntimeVariablesResultDto {
   cleared: boolean;
 }
 
+export type JsonValueKind = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null' | (string & {});
+
+export type TabularSourceKind = 'objectArray' | 'primitiveArray' | 'singleObject' | (string & {});
+
+export interface InspectResponseParams {
+  responseId: string;
+}
+
+export interface TabularSourceCandidateDto {
+  path: string;
+  kind: TabularSourceKind;
+  rowCount: number;
+  estimatedColumns: number;
+}
+
+export interface InspectResponseResultDto {
+  responseId: string;
+  isValidJson: boolean;
+  bodyTruncated: boolean;
+  rootKind: JsonValueKind | null;
+  errorMessage: string | null;
+  defaultTablePath: string | null;
+  tableCandidates: TabularSourceCandidateDto[];
+}
+
+export interface QueryJsonPathParams {
+  responseId: string;
+  expression: string;
+  maxMatches?: number;
+}
+
+export interface JsonPathMatchDto {
+  normalizedPath: string;
+  kind: JsonValueKind;
+  displayValue: string;
+  rawJson: string;
+}
+
+export interface QueryJsonPathResultDto {
+  responseId: string;
+  expression: string;
+  isSuccess: boolean;
+  errorMessage: string | null;
+  errorPosition: number | null;
+  totalMatches: number;
+  truncated: boolean;
+  matches: JsonPathMatchDto[];
+}
+
+export interface ProjectTableParams {
+  responseId: string;
+  sourcePath?: string | null;
+  maxFlattenDepth?: number;
+  search?: string | null;
+  sortColumnKey?: string | null;
+  sortDirection?: 'asc' | 'desc' | (string & {});
+  offset?: number;
+  limit?: number;
+}
+
+export interface TabularColumnDto {
+  key: string;
+  label: string;
+  relativeJsonPath: string;
+  dominantKind: JsonValueKind;
+}
+
+export interface TabularCellDto {
+  kind: JsonValueKind;
+  displayValue: string;
+  rawJson: string | null;
+}
+
+export interface TabularRowDto {
+  rowIndex: number;
+  rowJsonPath: string;
+  cells: TabularCellDto[];
+}
+
+export interface ProjectTableResultDto {
+  responseId: string;
+  sourcePath: string;
+  maxFlattenDepth: number;
+  totalRows: number;
+  filteredRows: number;
+  offset: number;
+  limit: number;
+  hasMore: boolean;
+  truncatedRows: boolean;
+  truncatedColumns: boolean;
+  columns: TabularColumnDto[];
+  rows: TabularRowDto[];
+}
+
+export interface ExtractToRuntimeParams {
+  responseId: string;
+  jsonPath: string;
+  variableKey: string;
+  isSecret?: boolean;
+  matchIndex?: number;
+}
+
+export interface ExtractToRuntimeResultDto {
+  variableKey: string;
+  extractedPath: string;
+  valueKind: JsonValueKind;
+  valuePreview: string;
+  isSecret: boolean;
+}
+
 export interface RpcMethodMap {
   'app.getBootstrap': {
     params: undefined | Record<string, never>;
@@ -505,6 +615,22 @@ export interface RpcMethodMap {
   'response.getBody': {
     params: GetResponseBodyParams;
     result: GetResponseBodyResultDto;
+  };
+  'response.inspect': {
+    params: InspectResponseParams;
+    result: InspectResponseResultDto;
+  };
+  'response.queryJsonPath': {
+    params: QueryJsonPathParams;
+    result: QueryJsonPathResultDto;
+  };
+  'response.projectTable': {
+    params: ProjectTableParams;
+    result: ProjectTableResultDto;
+  };
+  'response.extractToRuntime': {
+    params: ExtractToRuntimeParams;
+    result: ExtractToRuntimeResultDto;
   };
   'variables.inspect': {
     params: InspectVariablesParams | undefined;

@@ -1,13 +1,17 @@
-import { useMemo, useState } from 'react';
-import { AlertCircle, Check, Copy, Loader2, ShieldAlert } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, Check, Copy, Loader2, ShieldAlert, Table2, Terminal } from 'lucide-react';
 import { CodeEditor, type CodeEditorLanguage } from '../../editor/CodeEditor';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
+import { useResponseInspectionStore } from '../../state/responseInspectionStore';
 import {
   formatBytes,
   formatDurationMs,
   getStatusBadgeClasses,
   tryPrettyFormatJson,
 } from '../../utils/formatters';
+import { ExtractRuntimeModal, type ExtractRuntimeTarget } from './ExtractRuntimeModal';
+import { JsonPathExplorerView } from './JsonPathExplorerView';
+import { ResponseTableView } from './ResponseTableView';
 
 export function ResponsePane() {
   const isExecuting = useRequestEditorStore((s) => s.isExecuting);
@@ -22,8 +26,46 @@ export function ResponsePane() {
 
   const [rawView, setRawView] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [extractTarget, setExtractTarget] = useState<ExtractRuntimeTarget | null>(null);
 
   const summary = lastResult?.outcome === 'success' ? lastResult.response ?? null : null;
+  const responseId = summary?.responseId ?? null;
+  const inspectionEntry = useResponseInspectionStore((s) =>
+    responseId ? s.entries[responseId] : undefined,
+  );
+  const ensureInspected = useResponseInspectionStore((s) => s.ensureInspected);
+
+  useEffect(() => {
+    setExtractTarget(null);
+  }, [responseId]);
+
+  useEffect(() => {
+    if (!summary || summary.isBinary) {
+      return;
+    }
+    void ensureInspected(summary.responseId);
+  }, [summary, ensureInspected]);
+
+  const inspection = inspectionEntry?.data ?? null;
+  const hasValidJson = Boolean(inspection?.isValidJson);
+  const hasTableCandidates = hasValidJson && (inspection?.tableCandidates.length ?? 0) > 0;
+
+  useEffect(() => {
+    if (!summary) {
+      return;
+    }
+    if (summary.isBinary && (activeResponseTab === 'table' || activeResponseTab === 'jsonpath')) {
+      setActiveResponseTab('body');
+      return;
+    }
+    if (inspection && !inspection.isValidJson && (activeResponseTab === 'table' || activeResponseTab === 'jsonpath')) {
+      setActiveResponseTab('body');
+      return;
+    }
+    if (inspection && inspection.isValidJson && inspection.tableCandidates.length === 0 && activeResponseTab === 'table') {
+      setActiveResponseTab('body');
+    }
+  }, [summary, inspection, activeResponseTab, setActiveResponseTab]);
   const rawBodyText = useMemo(() => {
     if (!summary) {
       return '';
@@ -164,6 +206,9 @@ export function ResponsePane() {
   }
 
   const report = lastResult.resolutionReport;
+  const defaultCandidateCount =
+    inspection?.tableCandidates.find((c) => c.path === inspection.defaultTablePath)?.rowCount ??
+    inspection?.tableCandidates[0]?.rowCount;
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-slate-950/70">
@@ -218,6 +263,50 @@ export function ResponsePane() {
           </button>
           <button
             type="button"
+            disabled={!hasTableCandidates}
+            title={
+              summary.isBinary
+                ? 'Unavailable for binary responses'
+                : inspection && !inspection.isValidJson
+                  ? 'Response body is not valid JSON'
+                  : inspection && inspection.tableCandidates.length === 0
+                    ? 'No tabular structure found in JSON response'
+                    : 'View structured JSON data as a table'
+            }
+            onClick={() => setActiveResponseTab('table')}
+            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+              activeResponseTab === 'table'
+                ? 'border-blue-500 text-slate-100'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Table2 className="h-3.5 w-3.5" />
+            <span>
+              Table{hasTableCandidates && defaultCandidateCount !== undefined ? ` (${defaultCandidateCount})` : ''}
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={!hasValidJson}
+            title={
+              summary.isBinary
+                ? 'Unavailable for binary responses'
+                : inspection && !inspection.isValidJson
+                  ? 'Response body is not valid JSON'
+                  : 'Query JSON response with JSONPath'
+            }
+            onClick={() => setActiveResponseTab('jsonpath')}
+            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+              activeResponseTab === 'jsonpath'
+                ? 'border-blue-500 text-slate-100'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Terminal className="h-3.5 w-3.5" />
+            <span>JSONPath</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveResponseTab('headers')}
             className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
               activeResponseTab === 'headers'
@@ -263,7 +352,11 @@ export function ResponsePane() {
         )}
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
+      <div
+        className={`flex min-h-0 flex-1 flex-col ${
+          activeResponseTab === 'table' ? 'overflow-hidden p-3' : 'overflow-auto p-4'
+        }`}
+      >
         {activeResponseTab === 'body' && (
           <>
             {summary.isBinary ? (
@@ -337,6 +430,58 @@ export function ResponsePane() {
           </>
         )}
 
+        {activeResponseTab === 'table' && (
+          <>
+            {inspectionEntry?.isLoading && !inspection ? (
+              <div className="flex h-40 items-center justify-center gap-2 text-xs text-slate-400">
+                <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
+                Inspecting JSON structure...
+              </div>
+            ) : inspectionEntry?.expired ? (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-4 text-xs text-amber-200">
+                {inspectionEntry.error}
+              </div>
+            ) : inspection && hasTableCandidates ? (
+              <ResponseTableView
+                key={summary.responseId}
+                responseId={summary.responseId}
+                inspection={inspection}
+                onOpenExtract={setExtractTarget}
+              />
+            ) : (
+              <div className="rounded-lg border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
+                {inspectionEntry?.error ?? 'No tabular JSON structure available for this response.'}
+              </div>
+            )}
+          </>
+        )}
+
+        {activeResponseTab === 'jsonpath' && (
+          <>
+            {inspectionEntry?.isLoading && !inspection ? (
+              <div className="flex h-40 items-center justify-center gap-2 text-xs text-slate-400">
+                <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
+                Inspecting JSON structure...
+              </div>
+            ) : inspectionEntry?.expired ? (
+              <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-4 text-xs text-amber-200">
+                {inspectionEntry.error}
+              </div>
+            ) : inspection && hasValidJson ? (
+              <JsonPathExplorerView
+                key={summary.responseId}
+                responseId={summary.responseId}
+                inspection={inspection}
+                onOpenExtract={setExtractTarget}
+              />
+            ) : (
+              <div className="rounded-lg border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
+                {inspectionEntry?.error ?? 'Response body is not valid JSON.'}
+              </div>
+            )}
+          </>
+        )}
+
         {activeResponseTab === 'headers' && (
           <div className="overflow-hidden rounded-lg border border-slate-800">
             <table className="w-full border-collapse text-left text-xs">
@@ -395,6 +540,14 @@ export function ResponsePane() {
           </div>
         )}
       </div>
+
+      {extractTarget && (
+        <ExtractRuntimeModal
+          responseId={summary.responseId}
+          target={extractTarget}
+          onClose={() => setExtractTarget(null)}
+        />
+      )}
     </section>
   );
 }

@@ -8,10 +8,11 @@ import type {
   WorkspaceSnapshotDto,
 } from '../ipc/types';
 import { extractErrorMessage } from '../utils/formatters';
+import { useResponseInspectionStore } from './responseInspectionStore';
 import { useUiStore } from './uiStore';
 
 export type RequestTab = 'params' | 'headers' | 'body';
-export type ResponseTab = 'body' | 'headers' | 'resolution';
+export type ResponseTab = 'body' | 'table' | 'jsonpath' | 'headers' | 'resolution';
 
 export interface DirtyDraftEntry {
   draft: RequestDto;
@@ -147,6 +148,7 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
   },
 
   resetAll: () => {
+    useResponseInspectionStore.getState().clear();
     const emptyExec = createEmptyExecutionState();
     set({
       sourceRelativePath: null,

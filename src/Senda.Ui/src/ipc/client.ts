@@ -5,13 +5,17 @@ import {
   type DeleteEnvironmentParams,
   type DeleteRequestParams,
   type ExecuteRequestParams,
+  type ExtractToRuntimeParams,
   type GetResponseBodyParams,
   type InitializeWorkspaceParams,
+  type InspectResponseParams,
   type InspectVariablesParams,
   type MoveOrRenameRequestParams,
   type OpenWorkspaceParams,
   type PickDirectoryParams,
   type PreviewResolveParams,
+  type ProjectTableParams,
+  type QueryJsonPathParams,
   type RemoveRuntimeVariableParams,
   type RevealSecretParams,
   type SaveEnvironmentParams,
@@ -79,6 +83,13 @@ export class SendaClient {
 
   readonly response = {
     getBody: (params: GetResponseBodyParams) => this.bridge.invoke('response.getBody', params),
+    inspect: (params: InspectResponseParams) => this.bridge.invoke('response.inspect', params),
+    queryJsonPath: (params: QueryJsonPathParams) =>
+      this.bridge.invoke('response.queryJsonPath', params),
+    projectTable: (params: ProjectTableParams) =>
+      this.bridge.invoke('response.projectTable', params),
+    extractToRuntime: (params: ExtractToRuntimeParams) =>
+      this.bridge.invoke('response.extractToRuntime', params),
   };
 
   readonly variables = {
