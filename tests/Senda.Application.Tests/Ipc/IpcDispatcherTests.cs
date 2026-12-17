@@ -1,0 +1,216 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Senda.Application.Caching;
+using Senda.Application.Execution;
+using Senda.Application.Ipc;
+using Senda.Application.Services;
+using Senda.Application.State;
+using Senda.Core.Http;
+using Senda.Core.Variables;
+using Senda.Persistence.Repositories;
+
+namespace Senda.Application.Tests.Ipc;
+
+public sealed class IpcDispatcherTests
+{
+    [Fact]
+    public async Task DispatchJsonAsync_ShouldHandleEndToEndWorkspaceAndRequestExecutionFlow()
+    {
+        using var appDir = new TempDirectory();
+        using var wsDir = new TempDirectory();
+
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"hello\":\"senda\"}", Encoding.UTF8, "application/json")
+            }));
+
+        using TestHost host = CreateHost(appDir.FullPath, handler, pickedDirectory: wsDir.FullPath);
+
+        string pickJson = await host.Dispatcher.DispatchJsonAsync("""{"id":"1","method":"workspace.pickDirectory"}""");
+        using (JsonDocument pickDoc = JsonDocument.Parse(pickJson))
+        {
+            Assert.Equal("1", pickDoc.RootElement.GetProperty("id").GetString());
+            Assert.Equal(
+                wsDir.FullPath,
+                pickDoc.RootElement.GetProperty("result").GetProperty("selectedPath").GetString());
+        }
+
+        string initPayload = JsonSerializer.Serialize(new
+        {
+            id = "2",
+            method = "workspace.init",
+            @params = new { rootPath = wsDir.FullPath, workspaceName = "IPC Workspace" }
+        });
+        string initResponse = await host.Dispatcher.DispatchJsonAsync(initPayload);
+        using (JsonDocument initDoc = JsonDocument.Parse(initResponse))
+        {
+            Assert.Equal("IPC Workspace", initDoc.RootElement.GetProperty("result").GetProperty("config").GetProperty("name").GetString());
+        }
+
+        string execPayload = """
+        {
+          "id": "3",
+          "method": "request.execute",
+          "params": {
+            "executionId": "ipc-exec-1",
+            "request": {
+              "id": "req-1",
+              "name": "Hello",
+              "method": "GET",
+              "urlTemplate": "https://api.senda.dev/hello"
+            }
+          }
+        }
+        """;
+
+        string execResponse = await host.Dispatcher.DispatchJsonAsync(execPayload);
+        using (JsonDocument execDoc = JsonDocument.Parse(execResponse))
+        {
+            JsonElement result = execDoc.RootElement.GetProperty("result");
+            Assert.Equal("success", result.GetProperty("outcome").GetString());
+            Assert.Equal(200, result.GetProperty("response").GetProperty("statusCode").GetInt32());
+            Assert.Equal("{\"hello\":\"senda\"}", result.GetProperty("response").GetProperty("bodyText").GetString());
+        }
+
+        string snapshotResponse = await host.Dispatcher.DispatchJsonAsync("""{"id":"4","method":"workspace.getSnapshot"}""");
+        using (JsonDocument snapDoc = JsonDocument.Parse(snapshotResponse))
+        {
+            Assert.Equal(
+                "IPC Workspace",
+                snapDoc.RootElement.GetProperty("result").GetProperty("config").GetProperty("name").GetString());
+        }
+
+        string setRuntimeResponse = await host.Dispatcher.DispatchJsonAsync(
+            """{"id":"5","method":"variables.setRuntime","params":{"key":"rt","value":"123"}}""");
+        using (JsonDocument rtSetDoc = JsonDocument.Parse(setRuntimeResponse))
+        {
+            Assert.True(rtSetDoc.RootElement.GetProperty("result").GetProperty("updated").GetBoolean());
+        }
+
+        string removeRuntimeResponse = await host.Dispatcher.DispatchJsonAsync(
+            """{"id":"6","method":"variables.removeRuntime","params":{"key":"rt"}}""");
+        using (JsonDocument rtRemDoc = JsonDocument.Parse(removeRuntimeResponse))
+        {
+            Assert.True(rtRemDoc.RootElement.GetProperty("result").GetProperty("removed").GetBoolean());
+        }
+
+        string clearRuntimeResponse = await host.Dispatcher.DispatchJsonAsync("""{"id":"7","method":"variables.clearRuntime"}""");
+        using (JsonDocument rtClrDoc = JsonDocument.Parse(clearRuntimeResponse))
+        {
+            Assert.True(rtClrDoc.RootElement.GetProperty("result").GetProperty("cleared").GetBoolean());
+        }
+
+        string setActiveEnvResponse = await host.Dispatcher.DispatchJsonAsync(
+            """{"id":"8","method":"environment.setActive","params":{"environmentId":null}}""");
+        using (JsonDocument envDoc = JsonDocument.Parse(setActiveEnvResponse))
+        {
+            Assert.True(envDoc.RootElement.TryGetProperty("result", out JsonElement envResult));
+            Assert.False(envResult.TryGetProperty("activeEnvironmentId", out _));
+        }
+
+        string closeResponse = await host.Dispatcher.DispatchJsonAsync("""{"id":"9","method":"workspace.close"}""");
+        using (JsonDocument closeDoc = JsonDocument.Parse(closeResponse))
+        {
+            Assert.True(closeDoc.RootElement.GetProperty("result").GetProperty("closed").GetBoolean());
+        }
+
+        string closedSnapshotResponse = await host.Dispatcher.DispatchJsonAsync("""{"id":"10","method":"workspace.getSnapshot"}""");
+        using (JsonDocument closedSnapDoc = JsonDocument.Parse(closedSnapshotResponse))
+        {
+            Assert.False(closedSnapDoc.RootElement.TryGetProperty("result", out _));
+        }
+    }
+
+    [Fact]
+    public async Task DispatchJsonAsync_ShouldReturnStructuredErrorsForInvalidInputs()
+    {
+        using var appDir = new TempDirectory();
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+        using TestHost host = CreateHost(appDir.FullPath, handler);
+
+        string parseErrorJson = await host.Dispatcher.DispatchJsonAsync("{ broken");
+        using (JsonDocument doc = JsonDocument.Parse(parseErrorJson))
+        {
+            Assert.Equal(IpcErrorCodes.ParseError, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+        }
+
+        string unknownMethodJson = await host.Dispatcher.DispatchJsonAsync("""{"id":"m1","method":"unknown.method"}""");
+        using (JsonDocument doc = JsonDocument.Parse(unknownMethodJson))
+        {
+            Assert.Equal("m1", doc.RootElement.GetProperty("id").GetString());
+            Assert.Equal(IpcErrorCodes.MethodNotFound, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+        }
+
+        string missingParamsJson = await host.Dispatcher.DispatchJsonAsync("""{"id":"p1","method":"workspace.open"}""");
+        using (JsonDocument doc = JsonDocument.Parse(missingParamsJson))
+        {
+            Assert.Equal(IpcErrorCodes.InvalidParams, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+        }
+
+        string noWorkspaceJson = await host.Dispatcher.DispatchJsonAsync("""{"id":"w1","method":"environment.setActive","params":{"environmentId":"dev"}}""");
+        using (JsonDocument doc = JsonDocument.Parse(noWorkspaceJson))
+        {
+            Assert.Equal(IpcErrorCodes.WorkspaceNotOpen, doc.RootElement.GetProperty("error").GetProperty("code").GetString());
+        }
+    }
+
+    [Fact]
+    public void SerializeNotification_ShouldFormatCamelCaseEventPayload()
+    {
+        using var appDir = new TempDirectory();
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+        using TestHost host = CreateHost(appDir.FullPath, handler);
+
+        string json = host.Dispatcher.SerializeNotification("workspace.changed", new { requiresFullReload = true });
+        using JsonDocument doc = JsonDocument.Parse(json);
+
+        Assert.Equal("workspace.changed", doc.RootElement.GetProperty("event").GetString());
+        Assert.True(doc.RootElement.GetProperty("payload").GetProperty("requiresFullReload").GetBoolean());
+        Assert.False(doc.RootElement.TryGetProperty("id", out _));
+    }
+
+    private static TestHost CreateHost(
+        string appDir,
+        HttpMessageHandler handler,
+        string? pickedDirectory = null)
+    {
+        var repository = new WorkspaceRepository();
+        var globalStore = new GlobalConfigStore(baseDirectory: appDir);
+        var watcherFactory = new FakeWorkspaceWatcherFactory();
+        var responseStore = new InMemoryResponseStore();
+        var tracker = new ExecutionTracker();
+        var session = new WorkspaceSession(repository, globalStore, watcherFactory, responseStore, tracker);
+        var transportPool = new StubTransportPool(handler);
+        var httpExecutor = new HttpExecutor(transportPool);
+        var variableResolver = new VariableResolver();
+        var requestResolver = new RequestResolver(variableResolver);
+        var workspaceService = new WorkspaceService(session, repository, new FakeNativeDialogService(pickedDirectory));
+        var executionService = new RequestExecutionService(session, requestResolver, httpExecutor, responseStore, tracker);
+        var inspectionService = new VariableInspectionService(session, variableResolver);
+        var dispatcher = new IpcDispatcher(workspaceService, executionService, inspectionService, session);
+
+        return new TestHost(repository, globalStore, session, transportPool, tracker, dispatcher);
+    }
+
+    private sealed class TestHost(
+        WorkspaceRepository repository,
+        GlobalConfigStore globalStore,
+        WorkspaceSession session,
+        StubTransportPool transportPool,
+        ExecutionTracker tracker,
+        IpcDispatcher dispatcher) : IDisposable
+    {
+        public IpcDispatcher Dispatcher { get; } = dispatcher;
+
+        public void Dispose()
+        {
+            session.Dispose();
+            tracker.Dispose();
+            transportPool.Dispose();
+            globalStore.Dispose();
+            repository.Dispose();
+        }
+    }
+}

@@ -1,0 +1,33 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Senda.Application.Ipc;
+
+public sealed record IpcRequest(
+    string? Id,
+    string Method,
+    JsonElement? Params = null);
+
+public sealed record IpcError(
+    string Code,
+    string Message,
+    object? Details = null);
+
+public sealed record IpcResponse(
+    string? Id,
+    object? Result = null,
+    IpcError? Error = null);
+
+public sealed record IpcNotification(
+    string Event,
+    object? Payload = null);
+
+public static class IpcJsonSerialization
+{
+    public static JsonSerializerOptions Options { get; } = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+}
