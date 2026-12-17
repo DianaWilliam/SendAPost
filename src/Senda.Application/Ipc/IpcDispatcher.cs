@@ -18,6 +18,7 @@ public sealed class IpcDispatcher : IIpcDispatcher
     private readonly IWorkspaceService _workspaceService;
     private readonly IRequestExecutionService _executionService;
     private readonly IVariableInspectionService _variableInspectionService;
+    private readonly IResponseInspectionService _responseInspectionService;
     private readonly IWorkspaceSession _session;
     private readonly Dictionary<string, Func<JsonElement?, CancellationToken, Task<object?>>> _handlers;
 
@@ -25,16 +26,19 @@ public sealed class IpcDispatcher : IIpcDispatcher
         IWorkspaceService workspaceService,
         IRequestExecutionService executionService,
         IVariableInspectionService variableInspectionService,
+        IResponseInspectionService responseInspectionService,
         IWorkspaceSession session)
     {
         ArgumentNullException.ThrowIfNull(workspaceService);
         ArgumentNullException.ThrowIfNull(executionService);
         ArgumentNullException.ThrowIfNull(variableInspectionService);
+        ArgumentNullException.ThrowIfNull(responseInspectionService);
         ArgumentNullException.ThrowIfNull(session);
 
         _workspaceService = workspaceService;
         _executionService = executionService;
         _variableInspectionService = variableInspectionService;
+        _responseInspectionService = responseInspectionService;
         _session = session;
         _handlers = BuildHandlers();
     }
@@ -213,6 +217,18 @@ public sealed class IpcDispatcher : IIpcDispatcher
 
             ["response.getBody"] = (p, _) =>
                 Task.FromResult<object?>(_executionService.GetResponseBody(DeserializeRequired<GetResponseBodyParams>(p))),
+
+            ["response.inspect"] = (p, _) =>
+                Task.FromResult<object?>(_responseInspectionService.Inspect(DeserializeRequired<InspectResponseParams>(p))),
+
+            ["response.queryJsonPath"] = (p, _) =>
+                Task.FromResult<object?>(_responseInspectionService.QueryJsonPath(DeserializeRequired<QueryJsonPathParams>(p))),
+
+            ["response.projectTable"] = (p, _) =>
+                Task.FromResult<object?>(_responseInspectionService.ProjectTable(DeserializeRequired<ProjectTableParams>(p))),
+
+            ["response.extractToRuntime"] = (p, _) =>
+                Task.FromResult<object?>(_responseInspectionService.ExtractToRuntime(DeserializeRequired<ExtractToRuntimeParams>(p))),
 
             ["variables.inspect"] = (p, _) =>
             {

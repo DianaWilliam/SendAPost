@@ -30,6 +30,13 @@ public sealed class DesktopCompositionRootTests
         Assert.False(json.TryGetProperty("error", out _));
         Assert.True(json.TryGetProperty("result", out JsonElement result));
         Assert.False(string.IsNullOrWhiteSpace(result.GetProperty("platform").GetString()));
+
+        string inspectJson = await root.Dispatcher.DispatchJsonAsync(
+            """{"id":"insp-missing","method":"response.inspect","params":{"responseId":"missing"}}""");
+
+        using JsonDocument inspectDoc = JsonDocument.Parse(inspectJson);
+        Assert.Equal("insp-missing", inspectDoc.RootElement.GetProperty("id").GetString());
+        Assert.Equal("NOT_FOUND", inspectDoc.RootElement.GetProperty("error").GetProperty("code").GetString());
     }
 
     private sealed class NoOpWebViewTransport : IWebViewTransport

@@ -7,6 +7,7 @@ using Senda.Application.Ipc;
 using Senda.Application.Services;
 using Senda.Application.State;
 using Senda.Core.Http;
+using Senda.Core.Inspection;
 using Senda.Core.Variables;
 using Senda.Persistence.Repositories;
 
@@ -124,6 +125,122 @@ public sealed class IpcDispatcherTests
     }
 
     [Fact]
+    public async Task DispatchJsonAsync_ShouldHandleResponseInspectionAndExtractionFlow()
+    {
+        using var appDir = new TempDirectory();
+        const string payloadJson = """
+        {
+          "token": "rt-secret-99",
+          "items": [
+            { "id": 1, "name": "Alpha" },
+            { "id": 2, "name": "Beta" }
+          ]
+        }
+        """;
+
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(payloadJson, Encoding.UTF8, "application/json")
+            }));
+
+        using TestHost host = CreateHost(appDir.FullPath, handler);
+
+        string execPayload = """
+        {
+          "id": "exec-1",
+          "method": "request.execute",
+          "params": {
+            "executionId": "insp-exec-1",
+            "request": {
+              "id": "req-1",
+              "name": "List Items",
+              "method": "GET",
+              "urlTemplate": "https://api.senda.dev/items"
+            }
+          }
+        }
+        """;
+
+        string execJson = await host.Dispatcher.DispatchJsonAsync(execPayload);
+        string responseId;
+        using (JsonDocument execDoc = JsonDocument.Parse(execJson))
+        {
+            responseId = execDoc.RootElement
+                .GetProperty("result")
+                .GetProperty("response")
+                .GetProperty("responseId")
+                .GetString()!;
+        }
+
+        string inspectPayload = JsonSerializer.Serialize(new
+        {
+            id = "insp-1",
+            method = "response.inspect",
+            @params = new { responseId }
+        });
+        string inspectJson = await host.Dispatcher.DispatchJsonAsync(inspectPayload);
+        using (JsonDocument inspectDoc = JsonDocument.Parse(inspectJson))
+        {
+            JsonElement res = inspectDoc.RootElement.GetProperty("result");
+            Assert.True(res.GetProperty("isValidJson").GetBoolean());
+            Assert.Equal("$.items", res.GetProperty("defaultTablePath").GetString());
+        }
+
+        string queryPayload = JsonSerializer.Serialize(new
+        {
+            id = "qry-1",
+            method = "response.queryJsonPath",
+            @params = new { responseId, expression = "$.items[*].name" }
+        });
+        string queryJson = await host.Dispatcher.DispatchJsonAsync(queryPayload);
+        using (JsonDocument queryDoc = JsonDocument.Parse(queryJson))
+        {
+            JsonElement res = queryDoc.RootElement.GetProperty("result");
+            Assert.True(res.GetProperty("isSuccess").GetBoolean());
+            Assert.Equal(2, res.GetProperty("totalMatches").GetInt32());
+        }
+
+        string tablePayload = JsonSerializer.Serialize(new
+        {
+            id = "tbl-1",
+            method = "response.projectTable",
+            @params = new { responseId, sortColumnKey = ".id", sortDirection = "desc" }
+        });
+        string tableJson = await host.Dispatcher.DispatchJsonAsync(tablePayload);
+        using (JsonDocument tableDoc = JsonDocument.Parse(tableJson))
+        {
+            JsonElement res = tableDoc.RootElement.GetProperty("result");
+            Assert.Equal(2, res.GetProperty("totalRows").GetInt32());
+            Assert.Equal("Beta", res.GetProperty("rows")[0].GetProperty("cells")[1].GetProperty("displayValue").GetString());
+        }
+
+        string extractPayload = JsonSerializer.Serialize(new
+        {
+            id = "ext-1",
+            method = "response.extractToRuntime",
+            @params = new { responseId, jsonPath = "$.token", variableKey = "apiToken", isSecret = true }
+        });
+        string extractJson = await host.Dispatcher.DispatchJsonAsync(extractPayload);
+        using (JsonDocument extDoc = JsonDocument.Parse(extractJson))
+        {
+            JsonElement res = extDoc.RootElement.GetProperty("result");
+            Assert.Equal("apiToken", res.GetProperty("variableKey").GetString());
+            Assert.Equal("***", res.GetProperty("valuePreview").GetString());
+        }
+
+        string varsJson = await host.Dispatcher.DispatchJsonAsync("""{"id":"var-1","method":"variables.inspect"}""");
+        using (JsonDocument varsDoc = JsonDocument.Parse(varsJson))
+        {
+            JsonElement vars = varsDoc.RootElement.GetProperty("result").GetProperty("variables");
+            Assert.Contains(
+                vars.EnumerateArray(),
+                v => v.GetProperty("key").GetString() == "apiToken" &&
+                     v.GetProperty("effectiveLayer").GetString() == "Runtime");
+        }
+    }
+
+    [Fact]
     public async Task DispatchJsonAsync_ShouldReturnStructuredErrorsForInvalidInputs()
     {
         using var appDir = new TempDirectory();
@@ -188,10 +305,13 @@ public sealed class IpcDispatcherTests
         var requestResolver = new RequestResolver(variableResolver);
         var workspaceService = new WorkspaceService(session, repository, new FakeNativeDialogService(pickedDirectory));
         var executionService = new RequestExecutionService(session, requestResolver, httpExecutor, responseStore, tracker);
-        var inspectionService = new VariableInspectionService(session, variableResolver);
-        var dispatcher = new IpcDispatcher(workspaceService, executionService, inspectionService, session);
+        var variableInspectionService = new VariableInspectionService(session, variableResolver);
+        var jsonPathEvaluator = new JsonPathEvaluator();
+        var tabularProjector = new TabularProjector(jsonPathEvaluator);
+        var responseInspectionService = new ResponseInspectionService(responseStore, session, jsonPathEvaluator, tabularProjector);
+        var dispatcher = new IpcDispatcher(workspaceService, executionService, variableInspectionService, responseInspectionService, session);
 
-        return new TestHost(repository, globalStore, session, transportPool, tracker, dispatcher);
+        return new TestHost(repository, globalStore, session, transportPool, tracker, responseInspectionService, dispatcher);
     }
 
     private sealed class TestHost(
@@ -200,12 +320,14 @@ public sealed class IpcDispatcherTests
         WorkspaceSession session,
         StubTransportPool transportPool,
         ExecutionTracker tracker,
+        ResponseInspectionService responseInspectionService,
         IpcDispatcher dispatcher) : IDisposable
     {
         public IpcDispatcher Dispatcher { get; } = dispatcher;
 
         public void Dispose()
         {
+            responseInspectionService.Dispose();
             session.Dispose();
             tracker.Dispose();
             transportPool.Dispose();

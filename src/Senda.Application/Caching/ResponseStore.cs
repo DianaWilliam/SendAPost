@@ -7,6 +7,8 @@ public interface IResponseStore
     int Count { get; }
     long TotalBodyBytes { get; }
 
+    event EventHandler<string?>? Invalidated;
+
     string Store(HttpResponseSnapshot snapshot);
     bool TryGet(string responseId, out HttpResponseSnapshot? snapshot);
     bool Remove(string responseId);
@@ -24,6 +26,8 @@ public sealed class InMemoryResponseStore : IResponseStore
     private readonly Dictionary<string, LinkedListNode<CacheEntry>> _index = new(StringComparer.Ordinal);
     private readonly LinkedList<CacheEntry> _lruList = new();
     private long _totalBodyBytes;
+
+    public event EventHandler<string?>? Invalidated;
 
     public InMemoryResponseStore(
         int maxEntries = DefaultMaxEntries,
@@ -65,13 +69,22 @@ public sealed class InMemoryResponseStore : IResponseStore
         string responseId = Guid.NewGuid().ToString("N");
         var entry = new CacheEntry(responseId, snapshot);
 
+        List<string>? evictedIds;
         lock (_sync)
         {
             LinkedListNode<CacheEntry> node = _lruList.AddFirst(entry);
             _index[responseId] = node;
             _totalBodyBytes += snapshot.Body.Length;
 
-            EvictIfNeeded();
+            evictedIds = EvictIfNeeded();
+        }
+
+        if (evictedIds is not null)
+        {
+            foreach (string evictedId in evictedIds)
+            {
+                Invalidated?.Invoke(this, evictedId);
+            }
         }
 
         return responseId;
@@ -120,8 +133,10 @@ public sealed class InMemoryResponseStore : IResponseStore
 
             _lruList.Remove(node);
             _totalBodyBytes -= node.Value.Snapshot.Body.Length;
-            return true;
         }
+
+        Invalidated?.Invoke(this, responseId);
+        return true;
     }
 
     public void Clear()
@@ -132,10 +147,13 @@ public sealed class InMemoryResponseStore : IResponseStore
             _lruList.Clear();
             _totalBodyBytes = 0;
         }
+
+        Invalidated?.Invoke(this, null);
     }
 
-    private void EvictIfNeeded()
+    private List<string>? EvictIfNeeded()
     {
+        List<string>? evictedIds = null;
         while (_index.Count > _maxEntries || (_totalBodyBytes > _maxTotalBodyBytes && _index.Count > 1))
         {
             LinkedListNode<CacheEntry>? oldest = _lruList.Last;
@@ -147,7 +165,11 @@ public sealed class InMemoryResponseStore : IResponseStore
             _lruList.RemoveLast();
             _index.Remove(oldest.Value.ResponseId);
             _totalBodyBytes -= oldest.Value.Snapshot.Body.Length;
+            evictedIds ??= [];
+            evictedIds.Add(oldest.Value.ResponseId);
         }
+
+        return evictedIds;
     }
 
     private sealed record CacheEntry(string ResponseId, HttpResponseSnapshot Snapshot);

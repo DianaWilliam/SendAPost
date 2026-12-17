@@ -4,6 +4,7 @@ using Senda.Application.Ipc;
 using Senda.Application.Services;
 using Senda.Application.State;
 using Senda.Core.Http;
+using Senda.Core.Inspection;
 using Senda.Core.Variables;
 using Senda.Desktop.Bridge;
 using Senda.Persistence.FileSystem;
@@ -19,6 +20,7 @@ public sealed class DesktopCompositionRoot : IDisposable
     private readonly GlobalConfigStore _globalConfigStore;
     private readonly ExecutionTracker _executionTracker;
     private readonly WorkspaceSession _session;
+    private readonly ResponseInspectionService _responseInspectionService;
     private readonly PhotinoIpcBridge _bridge;
 
     private int _disposed;
@@ -78,10 +80,19 @@ public sealed class DesktopCompositionRoot : IDisposable
             _session,
             variableResolver);
 
+        var jsonPathEvaluator = new JsonPathEvaluator();
+        var tabularProjector = new TabularProjector(jsonPathEvaluator);
+        _responseInspectionService = new ResponseInspectionService(
+            responseStore,
+            _session,
+            jsonPathEvaluator,
+            tabularProjector);
+
         Dispatcher = new IpcDispatcher(
             workspaceService,
             requestExecutionService,
             variableInspectionService,
+            _responseInspectionService,
             _session);
 
         _bridge = new PhotinoIpcBridge(
@@ -103,6 +114,7 @@ public sealed class DesktopCompositionRoot : IDisposable
         }
 
         _bridge.Dispose();
+        _responseInspectionService.Dispose();
         _session.Dispose();
         _executionTracker.Dispose();
         _globalConfigStore.Dispose();
