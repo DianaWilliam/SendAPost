@@ -35,6 +35,26 @@ public sealed class VariableScopeChain
         return new VariableScopeChain(copy);
     }
 
+    public VariableScopeChain WithLayer(
+        VariableLayer layer,
+        IReadOnlyList<VariableDefinition> definitions)
+    {
+        ArgumentNullException.ThrowIfNull(definitions);
+
+        var values = new Dictionary<string, VariableValue>(StringComparer.Ordinal);
+        foreach (VariableDefinition definition in definitions)
+        {
+            if (!definition.Enabled || string.IsNullOrEmpty(definition.Key))
+            {
+                continue;
+            }
+
+            values[definition.Key] = new VariableValue(definition.Value, definition.IsSecret);
+        }
+
+        return WithLayer(layer, values);
+    }
+
     public bool TryResolve(string key, out ResolvedScopeEntry? entry)
     {
         for (int i = LayerCount - 1; i >= 0; i--)

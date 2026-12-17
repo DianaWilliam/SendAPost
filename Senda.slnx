@@ -1,8 +1,10 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Senda.Core/Senda.Core.csproj" />
+    <Project Path="src/Senda.Persistence/Senda.Persistence.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Senda.Core.Tests/Senda.Core.Tests.csproj" />
+    <Project Path="tests/Senda.Persistence.Tests/Senda.Persistence.Tests.csproj" />
   </Folder>
 </Solution>
