@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, FolderOpen, Layers, X } from 'lucide-react';
+import { AlertTriangle, FolderOpen, Layers, SlidersHorizontal, X } from 'lucide-react';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
@@ -15,6 +15,9 @@ export function TopBar() {
 
   const showDiagnostics = useUiStore((s) => s.showDiagnostics);
   const setShowDiagnostics = useUiStore((s) => s.setShowDiagnostics);
+  const showVariablesDrawer = useUiStore((s) => s.showVariablesDrawer);
+  const setShowVariablesDrawer = useUiStore((s) => s.setShowVariablesDrawer);
+  const openEnvironmentsModal = useUiStore((s) => s.openEnvironmentsModal);
   const dirtyDraftsById = useRequestEditorStore((s) => s.dirtyDraftsById);
   const dirtyCount = Object.keys(dirtyDraftsById).length;
   const [confirmingClose, setConfirmingClose] = useState(false);
@@ -89,12 +92,18 @@ export function TopBar() {
               </select>
             </div>
 
-            <span
-              className="hidden rounded-md border border-slate-800 bg-slate-950/70 px-2 py-1 text-[11px] text-slate-400 sm:inline-flex"
-              title="Active variables resolved from Global, Workspace, Environment, and Runtime layers"
+            <button
+              type="button"
+              onClick={() => setShowVariablesDrawer(!showVariablesDrawer)}
+              className={`hidden rounded-md border px-2 py-1 text-[11px] transition-colors sm:inline-flex ${
+                showVariablesDrawer
+                  ? 'border-blue-500/50 bg-blue-500/15 text-blue-200'
+                  : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700 hover:text-slate-100'
+              }`}
+              title="Inspect active and runtime variables"
             >
               {variableCount} vars
-            </span>
+            </button>
 
             {diagnosticsCount > 0 && (
               <button
@@ -156,6 +165,16 @@ export function TopBar() {
             )}
           </>
         )}
+
+        <button
+          type="button"
+          onClick={() => openEnvironmentsModal(workspace ? 'environments' : 'global')}
+          className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+          title="Manage environments, workspace, and global variables"
+        >
+          <SlidersHorizontal className="h-3.5 w-3.5" />
+          Variables
+        </button>
 
         <span
           className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${

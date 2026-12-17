@@ -1,10 +1,29 @@
 import { Plus, Trash2, Wand2 } from 'lucide-react';
-import type { MultipartFieldDto, RequestBodyDto, RequestBodyType } from '../../ipc/types';
+import { CodeEditor, type CodeEditorLanguage } from '../../editor/CodeEditor';
+import type {
+  InspectedVariableDto,
+  MultipartFieldDto,
+  RequestBodyDto,
+  RequestBodyType,
+} from '../../ipc/types';
 import { KeyValueTable } from './KeyValueTable';
 
 interface BodyEditorProps {
   body: RequestBodyDto;
   onChange: (nextBody: RequestBodyDto) => void;
+  documentKey?: string;
+  variables?: ReadonlyMap<string, InspectedVariableDto>;
+}
+
+function inferRawLanguage(contentType: string | null | undefined): CodeEditorLanguage {
+  const lower = (contentType ?? '').toLowerCase();
+  if (lower.includes('xml')) {
+    return 'xml';
+  }
+  if (lower.includes('json')) {
+    return 'json';
+  }
+  return 'text';
 }
 
 const BODY_TYPES: Array<{ value: RequestBodyType; label: string }> = [
@@ -15,7 +34,12 @@ const BODY_TYPES: Array<{ value: RequestBodyType; label: string }> = [
   { value: 'multipart', label: 'Multipart' },
 ];
 
-export function BodyEditor({ body, onChange }: BodyEditorProps) {
+export function BodyEditor({
+  body,
+  onChange,
+  documentKey = 'body',
+  variables,
+}: BodyEditorProps) {
   const currentType = (body.type ?? 'none') as RequestBodyType;
 
   const handleTypeChange = (nextType: RequestBodyType) => {
@@ -127,12 +151,17 @@ export function BodyEditor({ body, onChange }: BodyEditorProps) {
       )}
 
       {currentType === 'json' && (
-        <textarea
+        <CodeEditor
           value={body.content ?? ''}
-          onChange={(e) => onChange({ ...body, type: 'json', content: e.target.value })}
+          onChange={(nextContent) => onChange({ ...body, type: 'json', content: nextContent })}
+          language="json"
+          documentKey={`${documentKey}:json`}
+          variables={variables}
+          enableVariables
           placeholder={'{\n  "key": "{{value}}"\n}'}
-          spellCheck={false}
-          className="min-h-[240px] flex-1 resize-none rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-100 placeholder:text-slate-600 focus:border-blue-500/70 focus:outline-none"
+          minHeight="240px"
+          className="flex-1"
+          ariaLabel="JSON Request Body"
         />
       )}
 
@@ -150,12 +179,17 @@ export function BodyEditor({ body, onChange }: BodyEditorProps) {
               className="w-64 rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1 font-mono text-xs text-slate-100 focus:border-blue-500/70 focus:outline-none"
             />
           </div>
-          <textarea
+          <CodeEditor
             value={body.content ?? ''}
-            onChange={(e) => onChange({ ...body, type: 'raw', content: e.target.value })}
+            onChange={(nextContent) => onChange({ ...body, type: 'raw', content: nextContent })}
+            language={inferRawLanguage(body.contentType)}
+            documentKey={`${documentKey}:raw`}
+            variables={variables}
+            enableVariables
             placeholder="Raw request payload..."
-            spellCheck={false}
-            className="min-h-[210px] flex-1 resize-none rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-100 placeholder:text-slate-600 focus:border-blue-500/70 focus:outline-none"
+            minHeight="210px"
+            className="flex-1"
+            ariaLabel="Raw Request Body"
           />
         </div>
       )}
@@ -166,6 +200,9 @@ export function BodyEditor({ body, onChange }: BodyEditorProps) {
           onChange={(nextFields) =>
             onChange({ ...body, type: 'formUrlEncoded', fields: nextFields })
           }
+          variables={variables}
+          enableTemplateValues
+          documentKeyPrefix={`${documentKey}:form`}
           keyPlaceholder="Field"
           valuePlaceholder="Value"
           emptyLabel="No form fields added yet."

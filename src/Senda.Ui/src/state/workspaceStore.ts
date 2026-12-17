@@ -1,10 +1,15 @@
 import { create } from 'zustand';
 import { sendaClient } from '../ipc/client';
 import type {
+  EnvironmentDto,
   GlobalConfigDto,
   InspectVariablesResultDto,
   RequestDto,
+  SaveItemResultDto,
+  SecretScope,
+  VariableItemDto,
   WorkspaceChangedEventDto,
+  WorkspaceConfigDto,
   WorkspaceSnapshotDto,
 } from '../ipc/types';
 import { extractErrorMessage } from '../utils/formatters';
@@ -56,6 +61,21 @@ interface WorkspaceState {
   ) => Promise<void>;
   applyWorkspaceChanged: (event: WorkspaceChangedEventDto) => Promise<void>;
   reloadActiveRequestFromExternal: () => void;
+  saveGlobalConfig: (variables: VariableItemDto[]) => Promise<boolean>;
+  saveWorkspaceConfig: (config: WorkspaceConfigDto) => Promise<boolean>;
+  saveEnvironment: (
+    environment: EnvironmentDto,
+    existingRelativePath?: string | null,
+  ) => Promise<SaveItemResultDto | null>;
+  deleteEnvironment: (relativePath: string, environmentId?: string | null) => Promise<boolean>;
+  setRuntimeVariable: (key: string, value: string, isSecret?: boolean) => Promise<boolean>;
+  removeRuntimeVariable: (key: string) => Promise<boolean>;
+  clearRuntimeVariables: () => Promise<boolean>;
+  revealSecret: (
+    scope: SecretScope,
+    key: string,
+    environmentId?: string | null,
+  ) => Promise<string | null>;
 }
 
 export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
@@ -517,5 +537,137 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     set({
       selectedRequestPath: useRequestEditorStore.getState().sourceRelativePath,
     });
+  },
+
+  saveGlobalConfig: async (variables) => {
+    const currentGlobal = get().globalConfig;
+    set({ isSaving: true });
+    try {
+      const updated = await sendaClient.global.saveConfig({
+        config: {
+          variables,
+          recentWorkspaces: currentGlobal?.recentWorkspaces ?? [],
+        },
+        replaceRecentWorkspaces: false,
+      });
+      set({ globalConfig: updated, isSaving: false });
+      await get().refreshVariables();
+      useUiStore.getState().addToast('success', 'Global variables saved.');
+      return true;
+    } catch (error) {
+      set({ isSaving: false });
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+      return false;
+    }
+  },
+
+  saveWorkspaceConfig: async (config) => {
+    set({ isSaving: true });
+    try {
+      const snapshot = await sendaClient.workspace.saveConfig({ config });
+      set({ workspace: snapshot, isSaving: false });
+      await get().refreshVariables(snapshot.activeEnvironmentId ?? null);
+      useUiStore.getState().addToast('success', 'Workspace variables saved.');
+      return true;
+    } catch (error) {
+      set({ isSaving: false });
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+      return false;
+    }
+  },
+
+  saveEnvironment: async (environment, existingRelativePath = null) => {
+    set({ isSaving: true });
+    try {
+      const saved = await sendaClient.environment.save({
+        environment,
+        existingRelativePath,
+      });
+      set({ workspace: saved.snapshot, isSaving: false });
+      await get().refreshVariables(saved.snapshot.activeEnvironmentId ?? null);
+      useUiStore.getState().addToast('success', `Saved environment "${environment.name}".`);
+      return saved;
+    } catch (error) {
+      set({ isSaving: false });
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+      return null;
+    }
+  },
+
+  deleteEnvironment: async (relativePath, environmentId = null) => {
+    set({ isSaving: true });
+    try {
+      const result = await sendaClient.environment.delete({
+        relativePath,
+        environmentId,
+      });
+      set({ workspace: result.snapshot, isSaving: false });
+      await get().refreshVariables(result.snapshot.activeEnvironmentId ?? null);
+      useUiStore.getState().addToast('info', 'Environment deleted.');
+      return true;
+    } catch (error) {
+      set({ isSaving: false });
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+      return false;
+    }
+  },
+
+  setRuntimeVariable: async (key, value, isSecret = false) => {
+    const trimmedKey = key.trim();
+    if (!trimmedKey) {
+      useUiStore.getState().addToast('error', 'Variable key is required.');
+      return false;
+    }
+
+    try {
+      await sendaClient.variables.setRuntime({
+        key: trimmedKey,
+        value,
+        isSecret,
+      });
+      await get().refreshVariables();
+      useUiStore.getState().addToast('success', `Updated runtime variable "${trimmedKey}".`);
+      return true;
+    } catch (error) {
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+      return false;
+    }
+  },
+
+  removeRuntimeVariable: async (key) => {
+    try {
+      await sendaClient.variables.removeRuntime({ key });
+      await get().refreshVariables();
+      return true;
+    } catch (error) {
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+      return false;
+    }
+  },
+
+  clearRuntimeVariables: async () => {
+    try {
+      await sendaClient.variables.clearRuntime();
+      await get().refreshVariables();
+      useUiStore.getState().addToast('info', 'Cleared all runtime variables.');
+      return true;
+    } catch (error) {
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+      return false;
+    }
+  },
+
+  revealSecret: async (scope, key, environmentId = null) => {
+    try {
+      const result = await sendaClient.secrets.reveal({
+        scope,
+        key,
+        environmentId,
+      });
+      return result.value ?? null;
+    } catch (error) {
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+      return null;
+    }
   },
 }));

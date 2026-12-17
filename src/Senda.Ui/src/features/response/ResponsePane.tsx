@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AlertCircle, Check, Copy, Loader2, ShieldAlert } from 'lucide-react';
+import { CodeEditor, type CodeEditorLanguage } from '../../editor/CodeEditor';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import {
   formatBytes,
@@ -38,6 +39,20 @@ export function ResponsePane() {
   }, [rawBodyText]);
 
   const displayedBody = rawView ? rawBodyText : prettyResult.formatted;
+
+  const responseLanguage: CodeEditorLanguage = useMemo(() => {
+    if (prettyResult.isJson) {
+      return 'json';
+    }
+    const media = (summary?.mediaType ?? summary?.contentType ?? '').toLowerCase();
+    if (media.includes('json')) {
+      return 'json';
+    }
+    if (media.includes('xml')) {
+      return 'xml';
+    }
+    return 'text';
+  }, [prettyResult.isJson, summary?.mediaType, summary?.contentType]);
 
   const handleCopyBody = async () => {
     if (!displayedBody) {
@@ -248,7 +263,7 @@ export function ResponsePane() {
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto p-4">
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
         {activeResponseTab === 'body' && (
           <>
             {summary.isBinary ? (
@@ -275,15 +290,21 @@ export function ResponsePane() {
                 </button>
               </div>
             ) : displayedBody ? (
-              <div className="flex flex-col gap-2">
+              <div className="flex min-h-0 flex-1 flex-col gap-2">
                 {summary.bodyTruncated && (
                   <div className="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
                     Response body was truncated at the transport max capture limit.
                   </div>
                 )}
-                <pre className="overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-200 whitespace-pre-wrap break-words">
-                  {displayedBody}
-                </pre>
+                <CodeEditor
+                  value={displayedBody}
+                  readOnly
+                  language={responseLanguage}
+                  documentKey={`${summary.responseId}:${rawView ? 'raw' : 'pretty'}`}
+                  minHeight="240px"
+                  className="min-h-0 flex-1"
+                  ariaLabel="Response Body"
+                />
                 {loadedChunk && loadedChunk.responseId === summary.responseId && loadedChunk.hasMore && (
                   <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs text-slate-300">
                     <span>

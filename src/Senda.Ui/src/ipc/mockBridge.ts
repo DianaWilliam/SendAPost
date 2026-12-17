@@ -234,8 +234,13 @@ export class MockBackendBridge implements IBackendBridge {
 
       case 'global.saveConfig': {
         const input = params as SaveGlobalConfigParams;
+        const normalizedVars = this.preserveSecretValues(
+          input.config.variables,
+          this.globalConfig.variables,
+          'global',
+        );
         this.globalConfig = {
-          variables: input.config.variables,
+          variables: normalizedVars,
           recentWorkspaces: input.replaceRecentWorkspaces
             ? input.config.recentWorkspaces
             : this.globalConfig.recentWorkspaces,
@@ -289,7 +294,15 @@ export class MockBackendBridge implements IBackendBridge {
       case 'workspace.saveConfig': {
         const ws = this.requireWorkspace();
         const input = params as SaveWorkspaceConfigParams;
-        ws.config = cloneValue(input.config);
+        const normalizedVars = this.preserveSecretValues(
+          input.config.variables,
+          ws.config.variables,
+          'workspace',
+        );
+        ws.config = {
+          ...cloneValue(input.config),
+          variables: normalizedVars,
+        };
         return ws;
       }
 

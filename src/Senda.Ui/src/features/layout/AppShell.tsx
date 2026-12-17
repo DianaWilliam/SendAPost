@@ -5,6 +5,8 @@ import { useWorkspaceStore } from '../../state/workspaceStore';
 import { RequestPane } from '../request/RequestPane';
 import { ResponsePane } from '../response/ResponsePane';
 import { CollectionTree } from '../sidebar/CollectionTree';
+import { EnvironmentsModal } from '../variables/EnvironmentsModal';
+import { VariablesDrawer } from '../variables/VariablesDrawer';
 import { EmptyWorkspaceView } from './EmptyWorkspaceView';
 import { ToastContainer } from './ToastContainer';
 import { TopBar } from './TopBar';
@@ -70,6 +72,8 @@ export function AppShell() {
         <EmptyWorkspaceView />
       )}
 
+      <EnvironmentsModal />
+      <VariablesDrawer />
       <ToastContainer />
     </div>
   );

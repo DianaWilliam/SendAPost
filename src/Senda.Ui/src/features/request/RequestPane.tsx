@@ -1,8 +1,13 @@
-import { useEffect } from 'react';
-import { AlertTriangle, Play, Save, Square } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Eye, Play, Save, Square, X } from 'lucide-react';
+import { TemplateInput } from '../../editor/TemplateInput';
+import { buildInspectedVariableMap } from '../../editor/templateVariables';
+import { sendaClient } from '../../ipc/client';
+import type { PreviewResolveResultDto } from '../../ipc/types';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
+import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
-import { getMethodBadgeClasses } from '../../utils/formatters';
+import { extractErrorMessage, getMethodBadgeClasses } from '../../utils/formatters';
 import { BodyEditor } from './BodyEditor';
 import { KeyValueTable } from './KeyValueTable';
 
@@ -10,6 +15,7 @@ const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'
 
 export function RequestPane() {
   const workspace = useWorkspaceStore((s) => s.workspace);
+  const inspectedVariables = useWorkspaceStore((s) => s.inspectedVariables);
   const isSaving = useWorkspaceStore((s) => s.isSaving);
   const saveActiveRequest = useWorkspaceStore((s) => s.saveActiveRequest);
   const createRequest = useWorkspaceStore((s) => s.createRequest);
@@ -29,6 +35,18 @@ export function RequestPane() {
   const executeActiveRequest = useRequestEditorStore((s) => s.executeActiveRequest);
   const cancelActiveExecution = useRequestEditorStore((s) => s.cancelActiveExecution);
   const keepLocalChanges = useRequestEditorStore((s) => s.keepLocalChanges);
+
+  const [previewResult, setPreviewResult] = useState<PreviewResolveResultDto | null>(null);
+  const [isPreviewing, setIsPreviewing] = useState(false);
+
+  const variableMap = useMemo(
+    () => buildInspectedVariableMap(inspectedVariables),
+    [inspectedVariables],
+  );
+
+  useEffect(() => {
+    setPreviewResult(null);
+  }, [draft?.id]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -73,6 +91,26 @@ export function RequestPane() {
 
   const handleSend = () => {
     void executeActiveRequest(workspace?.activeEnvironmentId ?? null);
+  };
+
+  const handlePreviewResolve = async () => {
+    const requestId = draft.id;
+    setIsPreviewing(true);
+    try {
+      const result = await sendaClient.request.previewResolve({
+        request: draft,
+        environmentId: workspace?.activeEnvironmentId ?? null,
+      });
+      if (useRequestEditorStore.getState().draft?.id === requestId) {
+        setPreviewResult(result);
+      }
+    } catch (error) {
+      if (useRequestEditorStore.getState().draft?.id === requestId) {
+        useUiStore.getState().addToast('error', extractErrorMessage(error));
+      }
+    } finally {
+      setIsPreviewing(false);
+    }
   };
 
   return (
@@ -132,6 +170,16 @@ export function RequestPane() {
           )}
           <button
             type="button"
+            disabled={isPreviewing}
+            onClick={() => void handlePreviewResolve()}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40"
+            title="Preview resolved URL and headers"
+          >
+            <Eye className="h-3.5 w-3.5" />
+            Preview
+          </button>
+          <button
+            type="button"
             disabled={isSaving || !isDirty}
             onClick={() => void saveActiveRequest()}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40"
@@ -169,15 +217,21 @@ export function RequestPane() {
           ))}
         </select>
 
-        <input
-          type="text"
+        <TemplateInput
           value={draft.urlTemplate}
-          onChange={(e) =>
-            updateDraft((curr) => ({ ...curr, urlTemplate: e.target.value }))
+          onChange={(nextUrl) =>
+            updateDraft((curr) => ({ ...curr, urlTemplate: nextUrl }))
           }
+          onSubmit={() => {
+            if (!isExecuting) {
+              handleSend();
+            }
+          }}
+          variables={variableMap}
+          documentKey={`${draft.id}:url`}
           placeholder="https://api.example.com/{{version}}/users"
-          spellCheck={false}
-          className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none"
+          ariaLabel="Request URL"
+          className="flex-1 py-2"
         />
 
         {isExecuting ? (
@@ -199,6 +253,80 @@ export function RequestPane() {
           </button>
         )}
       </form>
+
+      {previewResult && (
+        <div
+          className={`border-b px-4 py-3 text-xs ${
+            previewResult.isSuccess
+              ? 'border-blue-500/30 bg-blue-950/25 text-slate-200'
+              : 'border-amber-500/30 bg-amber-950/30 text-amber-100'
+          }`}
+        >
+          <div className="mb-1.5 flex items-center justify-between gap-2">
+            <span className="font-semibold">
+              {previewResult.isSuccess ? 'Resolved Request Preview' : 'Resolution Preview Failed'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setPreviewResult(null)}
+              className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+              aria-label="Close preview"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          {previewResult.resolvedUrl && (
+            <div className="rounded bg-slate-950/90 px-2.5 py-1.5 font-mono text-[11px] break-all text-slate-200">
+              {previewResult.method ? `${previewResult.method} ` : ''}
+              {previewResult.resolvedUrl}
+            </div>
+          )}
+
+          {previewResult.errorMessage && (
+            <p className="mt-1.5 text-amber-200">{previewResult.errorMessage}</p>
+          )}
+
+          {previewResult.resolvedHeaders.length > 0 && (
+            <div className="mt-2 space-y-0.5 font-mono text-[11px] text-slate-400">
+              {previewResult.resolvedHeaders.map((h, i) => (
+                <div key={`${h.key}-${i}`} className="truncate">
+                  <span className="text-slate-300">{h.key}:</span> {h.value}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {previewResult.resolutionReport.hasWarnings && (
+            <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+              {previewResult.resolutionReport.unresolvedVariables.map((name) => (
+                <span
+                  key={`u-${name}`}
+                  className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-amber-200"
+                >
+                  unresolved: {`{{${name}}}`}
+                </span>
+              ))}
+              {previewResult.resolutionReport.cyclicVariables.map((name) => (
+                <span
+                  key={`c-${name}`}
+                  className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 font-mono text-rose-200"
+                >
+                  cyclic: {`{{${name}}}`}
+                </span>
+              ))}
+              {previewResult.resolutionReport.maxDepthExceededVariables.map((name) => (
+                <span
+                  key={`d-${name}`}
+                  className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 font-mono text-rose-200"
+                >
+                  maxDepth: {`{{${name}}}`}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="flex items-center gap-1 border-b border-slate-800 px-4 pt-2">
         <button
@@ -238,13 +366,16 @@ export function RequestPane() {
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-auto p-4">
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
         {activeRequestTab === 'params' && (
           <KeyValueTable
             entries={queryParams}
             onChange={(nextParams) =>
               updateDraft((curr) => ({ ...curr, queryParams: nextParams }))
             }
+            variables={variableMap}
+            enableTemplateValues
+            documentKeyPrefix={`${draft.id}:params`}
             keyPlaceholder="Query Param"
             valuePlaceholder="Value"
             emptyLabel="No query parameters configured."
@@ -257,6 +388,9 @@ export function RequestPane() {
             onChange={(nextHeaders) =>
               updateDraft((curr) => ({ ...curr, headers: nextHeaders }))
             }
+            variables={variableMap}
+            enableTemplateValues
+            documentKeyPrefix={`${draft.id}:headers`}
             keyPlaceholder="Header"
             valuePlaceholder="Value"
             emptyLabel="No request headers configured."
@@ -269,6 +403,8 @@ export function RequestPane() {
             onChange={(nextBody) =>
               updateDraft((curr) => ({ ...curr, body: nextBody }))
             }
+            documentKey={draft.id}
+            variables={variableMap}
           />
         )}
       </div>
