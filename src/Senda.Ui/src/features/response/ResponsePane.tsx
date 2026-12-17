@@ -1,0 +1,379 @@
+import { useMemo, useState } from 'react';
+import { AlertCircle, Check, Copy, Loader2, ShieldAlert } from 'lucide-react';
+import { useRequestEditorStore } from '../../state/requestEditorStore';
+import {
+  formatBytes,
+  formatDurationMs,
+  getStatusBadgeClasses,
+  tryPrettyFormatJson,
+} from '../../utils/formatters';
+
+export function ResponsePane() {
+  const isExecuting = useRequestEditorStore((s) => s.isExecuting);
+  const lastResult = useRequestEditorStore((s) => s.lastResult);
+  const loadedChunk = useRequestEditorStore((s) => s.loadedChunk);
+  const loadedBodyText = useRequestEditorStore((s) => s.loadedBodyText);
+  const isLoadingChunk = useRequestEditorStore((s) => s.isLoadingChunk);
+  const activeResponseTab = useRequestEditorStore((s) => s.activeResponseTab);
+  const setActiveResponseTab = useRequestEditorStore((s) => s.setActiveResponseTab);
+  const cancelActiveExecution = useRequestEditorStore((s) => s.cancelActiveExecution);
+  const loadResponseBodyChunk = useRequestEditorStore((s) => s.loadResponseBodyChunk);
+
+  const [rawView, setRawView] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const summary = lastResult?.outcome === 'success' ? lastResult.response ?? null : null;
+  const rawBodyText = useMemo(() => {
+    if (!summary) {
+      return '';
+    }
+    if (loadedChunk && loadedChunk.responseId === summary.responseId) {
+      return loadedBodyText;
+    }
+    return summary.bodyText ?? '';
+  }, [summary, loadedChunk, loadedBodyText]);
+
+  const prettyResult = useMemo(() => {
+    return tryPrettyFormatJson(rawBodyText);
+  }, [rawBodyText]);
+
+  const displayedBody = rawView ? rawBodyText : prettyResult.formatted;
+
+  const handleCopyBody = async () => {
+    if (!displayedBody) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(displayedBody);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      // Clipboard API may be unavailable in restricted contexts.
+    }
+  };
+
+  if (isExecuting) {
+    return (
+      <section className="flex h-full flex-col items-center justify-center gap-3 bg-slate-950/70 p-6 text-center">
+        <Loader2 className="h-7 w-7 animate-spin text-blue-400" />
+        <div className="text-sm font-medium text-slate-200">Executing request...</div>
+        <button
+          type="button"
+          onClick={() => void cancelActiveExecution()}
+          className="rounded-md border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25"
+        >
+          Cancel Execution
+        </button>
+      </section>
+    );
+  }
+
+  if (!lastResult) {
+    return (
+      <section className="flex h-full flex-col items-center justify-center gap-2 bg-slate-950/70 p-6 text-center">
+        <p className="text-sm font-medium text-slate-400">Response will appear here</p>
+        <p className="max-w-xs text-xs text-slate-600">
+          Click Send or press Enter in the URL bar to execute the active request.
+        </p>
+      </section>
+    );
+  }
+
+  if (lastResult.outcome === 'resolutionFailure') {
+    const report = lastResult.resolutionReport;
+    return (
+      <section className="flex h-full flex-col gap-4 overflow-auto bg-slate-950/70 p-5">
+        <div className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-4">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-400" />
+            <div className="min-w-0 flex-1">
+              <h3 className="text-sm font-semibold text-amber-200">
+                Variable Resolution Failed
+              </h3>
+              <p className="mt-1 text-xs leading-relaxed text-amber-100/80">
+                {lastResult.resolutionError ?? 'One or more variables could not be resolved.'}
+              </p>
+              {lastResult.resolvedUrlAttempt && (
+                <div className="mt-2 rounded bg-slate-950/80 px-2.5 py-1.5 font-mono text-[11px] text-slate-300">
+                  {lastResult.resolvedUrlAttempt}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {report.unresolvedVariables.length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {report.unresolvedVariables.map((name) => (
+                <span
+                  key={name}
+                  className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-300"
+                >
+                  {`{{${name}}}`}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+    );
+  }
+
+  if (lastResult.outcome === 'transportFailure' || !summary) {
+    return (
+      <section className="flex h-full flex-col gap-4 overflow-auto bg-slate-950/70 p-5">
+        <div className="rounded-xl border border-rose-500/40 bg-rose-950/30 p-4">
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-400" />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-rose-200">Request Failed</h3>
+                {lastResult.failure?.kind && (
+                  <span className="rounded border border-rose-500/30 bg-rose-500/15 px-1.5 py-0.5 font-mono text-[10px] text-rose-300">
+                    {lastResult.failure.kind}
+                  </span>
+                )}
+              </div>
+              <p className="mt-1 text-xs leading-relaxed text-rose-100/90">
+                {lastResult.failure?.message ?? 'Unknown transport failure.'}
+              </p>
+              {lastResult.failure?.detail && (
+                <pre className="mt-2 overflow-auto rounded bg-slate-950/80 p-2.5 font-mono text-[11px] text-slate-300">
+                  {lastResult.failure.detail}
+                </pre>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const report = lastResult.resolutionReport;
+
+  return (
+    <section className="flex h-full min-h-0 flex-col bg-slate-950/70">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`rounded-md border px-2 py-0.5 font-mono text-xs font-semibold ${getStatusBadgeClasses(
+              summary.statusCode,
+            )}`}
+          >
+            {summary.statusCode} {summary.reasonPhrase}
+          </span>
+          <span className="rounded bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-400">
+            HTTP/{summary.httpVersion}
+          </span>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] text-slate-400">
+          <span>
+            TTFB:{' '}
+            <strong className="font-medium text-slate-200">
+              {formatDurationMs(summary.metrics.timeToFirstByteMs)}
+            </strong>
+          </span>
+          <span>
+            Total:{' '}
+            <strong className="font-medium text-slate-200">
+              {formatDurationMs(summary.metrics.totalDurationMs)}
+            </strong>
+          </span>
+          <span>
+            Size:{' '}
+            <strong className="font-medium text-slate-200">
+              {formatBytes(summary.metrics.bodySizeBytes)}
+            </strong>
+          </span>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between border-b border-slate-800 px-4 pt-1">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setActiveResponseTab('body')}
+            className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+              activeResponseTab === 'body'
+                ? 'border-blue-500 text-slate-100'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Body
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveResponseTab('headers')}
+            className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+              activeResponseTab === 'headers'
+                ? 'border-blue-500 text-slate-100'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Headers ({summary.headers.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveResponseTab('resolution')}
+            className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+              activeResponseTab === 'resolution'
+                ? 'border-blue-500 text-slate-100'
+                : 'border-transparent text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            Resolution ({report.resolvedVariables.length})
+          </button>
+        </div>
+
+        {activeResponseTab === 'body' && !summary.isBinary && rawBodyText && (
+          <div className="flex items-center gap-2 pb-1">
+            {prettyResult.isJson && (
+              <button
+                type="button"
+                onClick={() => setRawView(!rawView)}
+                className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-slate-800"
+              >
+                {rawView ? 'Pretty' : 'Raw'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void handleCopyBody()}
+              className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-slate-800"
+            >
+              {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-auto p-4">
+        {activeResponseTab === 'body' && (
+          <>
+            {summary.isBinary ? (
+              <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
+                <p className="font-medium">Binary response payload</p>
+                <p className="mt-1 text-slate-400">
+                  Content-Type: <code className="text-slate-200">{summary.contentType ?? 'unknown'}</code>{' '}
+                  • Size: {formatBytes(summary.metrics.bodySizeBytes)}
+                </p>
+              </div>
+            ) : summary.bodyOmitted && !(loadedChunk && loadedChunk.responseId === summary.responseId) ? (
+              <div className="flex flex-col items-start gap-3 rounded-lg border border-slate-800 bg-slate-900/60 p-4 text-xs text-slate-300">
+                <p>
+                  Response body ({formatBytes(summary.metrics.bodySizeBytes)}) exceeds the inline preview
+                  limit.
+                </p>
+                <button
+                  type="button"
+                  disabled={isLoadingChunk}
+                  onClick={() => void loadResponseBodyChunk(summary.responseId, 0, 262144)}
+                  className="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+                >
+                  {isLoadingChunk ? 'Loading preview...' : 'Load First 256 KB'}
+                </button>
+              </div>
+            ) : displayedBody ? (
+              <div className="flex flex-col gap-2">
+                {summary.bodyTruncated && (
+                  <div className="rounded border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
+                    Response body was truncated at the transport max capture limit.
+                  </div>
+                )}
+                <pre className="overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 font-mono text-xs leading-relaxed text-slate-200 whitespace-pre-wrap break-words">
+                  {displayedBody}
+                </pre>
+                {loadedChunk && loadedChunk.responseId === summary.responseId && loadedChunk.hasMore && (
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2 text-xs text-slate-300">
+                    <span>
+                      Showing {loadedBodyText.length.toLocaleString()} of{' '}
+                      {loadedChunk.totalLength.toLocaleString()} chars
+                    </span>
+                    <button
+                      type="button"
+                      disabled={isLoadingChunk}
+                      onClick={() =>
+                        void loadResponseBodyChunk(
+                          summary.responseId,
+                          loadedChunk.offset + loadedChunk.returnedLength,
+                          262144,
+                          true,
+                        )
+                      }
+                      className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1 font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+                    >
+                      {isLoadingChunk ? 'Loading...' : 'Load More (+256 KB)'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="rounded-lg border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
+                Empty response body.
+              </div>
+            )}
+          </>
+        )}
+
+        {activeResponseTab === 'headers' && (
+          <div className="overflow-hidden rounded-lg border border-slate-800">
+            <table className="w-full border-collapse text-left text-xs">
+              <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
+                <tr>
+                  <th className="w-1/3 px-3 py-2">Header</th>
+                  <th className="px-3 py-2">Value</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/80 bg-slate-950/50">
+                {summary.headers.map((header, idx) => (
+                  <tr key={`${header.key}-${idx}`}>
+                    <td className="px-3 py-2 font-mono text-slate-300">{header.key}</td>
+                    <td className="px-3 py-2 font-mono text-slate-400 break-all">{header.value}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {activeResponseTab === 'resolution' && (
+          <div className="flex flex-col gap-4">
+            {report.resolvedVariables.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
+                No template variables were interpolated in this request.
+              </div>
+            ) : (
+              <div className="overflow-hidden rounded-lg border border-slate-800">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
+                    <tr>
+                      <th className="px-3 py-2">Variable</th>
+                      <th className="px-3 py-2">Layer</th>
+                      <th className="px-3 py-2">Preview</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/80 bg-slate-950/50">
+                    {report.resolvedVariables.map((item) => (
+                      <tr key={item.key}>
+                        <td className="px-3 py-2 font-mono text-slate-200">{item.key}</td>
+                        <td className="px-3 py-2">
+                          <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-300">
+                            {item.sourceLayer}
+                          </span>
+                        </td>
+                        <td className="px-3 py-2 font-mono text-slate-400">
+                          {item.isSecret ? '••••••' : item.preview ?? ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}

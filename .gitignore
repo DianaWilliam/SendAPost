@@ -131,3 +131,10 @@ $RECYCLE.BIN/
 .DS_Store
 
 _NCrunch*
+
+# =========================
+# Frontend / Node (Senda.Ui)
+# =========================
+src/Senda.Ui/node_modules/
+src/Senda.Ui/dist/
+src/Senda.Desktop/wwwroot/assets/

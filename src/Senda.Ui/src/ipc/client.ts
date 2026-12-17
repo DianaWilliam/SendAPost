@@ -1,0 +1,106 @@
+import { createBackendBridge, type IBackendBridge, type InvokeOptions } from './bridge';
+import {
+  IpcEventNames,
+  type CancelExecutionParams,
+  type DeleteEnvironmentParams,
+  type DeleteRequestParams,
+  type ExecuteRequestParams,
+  type GetResponseBodyParams,
+  type InitializeWorkspaceParams,
+  type InspectVariablesParams,
+  type MoveOrRenameRequestParams,
+  type OpenWorkspaceParams,
+  type PickDirectoryParams,
+  type PreviewResolveParams,
+  type RemoveRuntimeVariableParams,
+  type RevealSecretParams,
+  type SaveEnvironmentParams,
+  type SaveFolderParams,
+  type SaveGlobalConfigParams,
+  type SaveRequestParams,
+  type SaveWorkspaceConfigParams,
+  type SetActiveEnvironmentParams,
+  type SetRuntimeVariableParams,
+  type WorkspaceChangedEventDto,
+} from './types';
+
+export class SendaClient {
+  private readonly bridge: IBackendBridge;
+
+  constructor(bridge: IBackendBridge) {
+    this.bridge = bridge;
+  }
+
+  get mode(): 'photino' | 'mock' {
+    return this.bridge.mode;
+  }
+
+  readonly app = {
+    getBootstrap: () => this.bridge.invoke('app.getBootstrap'),
+  };
+
+  readonly global = {
+    saveConfig: (params: SaveGlobalConfigParams) => this.bridge.invoke('global.saveConfig', params),
+  };
+
+  readonly workspace = {
+    pickDirectory: (params?: PickDirectoryParams) =>
+      this.bridge.invoke('workspace.pickDirectory', params),
+    init: (params: InitializeWorkspaceParams) => this.bridge.invoke('workspace.init', params),
+    open: (params: OpenWorkspaceParams) => this.bridge.invoke('workspace.open', params),
+    getSnapshot: () => this.bridge.invoke('workspace.getSnapshot'),
+    close: () => this.bridge.invoke('workspace.close'),
+    saveConfig: (params: SaveWorkspaceConfigParams) =>
+      this.bridge.invoke('workspace.saveConfig', params),
+  };
+
+  readonly environment = {
+    save: (params: SaveEnvironmentParams) => this.bridge.invoke('environment.save', params),
+    delete: (params: DeleteEnvironmentParams) => this.bridge.invoke('environment.delete', params),
+    setActive: (params: SetActiveEnvironmentParams) =>
+      this.bridge.invoke('environment.setActive', params),
+  };
+
+  readonly request = {
+    save: (params: SaveRequestParams) => this.bridge.invoke('request.save', params),
+    delete: (params: DeleteRequestParams) => this.bridge.invoke('request.delete', params),
+    moveOrRename: (params: MoveOrRenameRequestParams) =>
+      this.bridge.invoke('request.moveOrRename', params),
+    previewResolve: (params: PreviewResolveParams) =>
+      this.bridge.invoke('request.previewResolve', params),
+    execute: (params: ExecuteRequestParams, options?: InvokeOptions) =>
+      this.bridge.invoke('request.execute', params, options),
+    cancel: (params: CancelExecutionParams) => this.bridge.invoke('request.cancel', params),
+  };
+
+  readonly folder = {
+    save: (params: SaveFolderParams) => this.bridge.invoke('folder.save', params),
+  };
+
+  readonly response = {
+    getBody: (params: GetResponseBodyParams) => this.bridge.invoke('response.getBody', params),
+  };
+
+  readonly variables = {
+    inspect: (params?: InspectVariablesParams) => this.bridge.invoke('variables.inspect', params),
+    setRuntime: (params: SetRuntimeVariableParams) =>
+      this.bridge.invoke('variables.setRuntime', params),
+    removeRuntime: (params: RemoveRuntimeVariableParams) =>
+      this.bridge.invoke('variables.removeRuntime', params),
+    clearRuntime: () => this.bridge.invoke('variables.clearRuntime'),
+  };
+
+  readonly secrets = {
+    reveal: (params: RevealSecretParams) => this.bridge.invoke('secrets.reveal', params),
+  };
+
+  subscribeWorkspaceChanged(listener: (event: WorkspaceChangedEventDto) => void): () => void {
+    return this.bridge.subscribe(IpcEventNames.WorkspaceChanged, listener);
+  }
+
+  dispose(): void {
+    this.bridge.dispose();
+  }
+}
+
+export const sendaClient = new SendaClient(createBackendBridge());
