@@ -1,0 +1,52 @@
+using System.Text.Json;
+using Senda.Desktop.Bridge;
+using Senda.Desktop.Host;
+
+namespace Senda.Desktop.Tests;
+
+public sealed class DesktopCompositionRootTests
+{
+    [Fact]
+    public async Task Dispatcher_HandlesBootstrapAndDisposesCleanly()
+    {
+        using var tempDir = new TempDirectory();
+        var options = new DesktopHostOptions
+        {
+            WwwRootPath = Path.Combine(tempDir.FullPath, "wwwroot"),
+            GlobalConfigDirectory = Path.Combine(tempDir.FullPath, "config")
+        };
+
+        var transport = new NoOpWebViewTransport();
+
+        using var root = new DesktopCompositionRoot(options, transport);
+
+        string responseJson = await root.Dispatcher.DispatchJsonAsync(
+            "{\"id\":\"boot-1\",\"method\":\"app.getBootstrap\"}");
+
+        using JsonDocument doc = JsonDocument.Parse(responseJson);
+        JsonElement json = doc.RootElement;
+
+        Assert.Equal("boot-1", json.GetProperty("id").GetString());
+        Assert.False(json.TryGetProperty("error", out _));
+        Assert.True(json.TryGetProperty("result", out JsonElement result));
+        Assert.False(string.IsNullOrWhiteSpace(result.GetProperty("platform").GetString()));
+    }
+
+    private sealed class NoOpWebViewTransport : IWebViewTransport
+    {
+        public event Action<string>? MessageReceived
+        {
+            add { }
+            remove { }
+        }
+
+        public event Action? Closing
+        {
+            add { }
+            remove { }
+        }
+
+        public void SendMessage(string message) { }
+        public string[]? ShowOpenFolder(string? title = null, string? defaultPath = null, bool multiSelect = false) => null;
+    }
+}

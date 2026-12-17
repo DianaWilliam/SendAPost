@@ -22,6 +22,11 @@ public sealed record IpcNotification(
     string Event,
     object? Payload = null);
 
+public static class IpcEventNames
+{
+    public const string WorkspaceChanged = "workspace.changed";
+}
+
 public static class IpcJsonSerialization
 {
     public static JsonSerializerOptions Options { get; } = new()

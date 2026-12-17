@@ -1,6 +1,7 @@
 using Senda.Application.Ipc;
 using Senda.Core.Domain;
 using Senda.Persistence.Repositories;
+using Senda.Persistence.Watching;
 
 namespace Senda.Application.Contracts;
 
@@ -30,6 +31,42 @@ public static class ContractMapper
                 .ToArray(),
             Diagnostics = diagnostics.Select(ToDto).ToArray()
         };
+    }
+
+    public static WorkspaceChangedEventDto ToChangedEventDto(
+        WorkspaceSnapshot snapshot,
+        IReadOnlyList<PersistenceDiagnostic> diagnostics,
+        string? activeEnvironmentId,
+        WorkspaceChangeBatch? changeBatch)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        ArgumentNullException.ThrowIfNull(diagnostics);
+
+        WorkspaceSnapshotDto workspaceDto = ToDto(snapshot, diagnostics, activeEnvironmentId);
+        bool requiresFullReload = changeBatch?.RequiresFullReload ?? true;
+
+        if (changeBatch is null || changeBatch.Changes.Count == 0)
+        {
+            return new WorkspaceChangedEventDto(snapshot.RootPath, requiresFullReload, [], workspaceDto);
+        }
+
+        var changedPaths = new List<string>(changeBatch.Changes.Count);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (WorkspaceFileChange change in changeBatch.Changes)
+        {
+            if (!string.IsNullOrWhiteSpace(change.RelativePath) && seen.Add(change.RelativePath))
+            {
+                changedPaths.Add(change.RelativePath);
+            }
+
+            if (!string.IsNullOrWhiteSpace(change.OldRelativePath) && seen.Add(change.OldRelativePath))
+            {
+                changedPaths.Add(change.OldRelativePath);
+            }
+        }
+
+        return new WorkspaceChangedEventDto(snapshot.RootPath, requiresFullReload, changedPaths, workspaceDto);
     }
 
     public static WorkspaceConfigDto ToDto(WorkspaceConfig config)

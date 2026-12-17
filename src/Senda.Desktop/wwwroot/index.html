@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Senda Desktop Smoke Test</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+    }
+    body {
+      margin: 0;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      height: 100vh;
+      box-sizing: border-box;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button {
+      background: #2563eb;
+      color: #ffffff;
+      border: 0;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    .path-bar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    input {
+      flex: 1;
+      background: #1e293b;
+      color: #e2e8f0;
+      border: 1px solid #334155;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 13px;
+    }
+    pre {
+      flex: 1;
+      margin: 0;
+      padding: 12px;
+      background: #020617;
+      border: 1px solid #1e293b;
+      border-radius: 8px;
+      overflow: auto;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Senda Desktop IPC Smoke Test</h1>
+    <div class="actions">
+      <button id="btn-bootstrap">app.getBootstrap</button>
+      <button id="btn-pick">workspace.pickDirectory</button>
+      <button id="btn-open">workspace.open</button>
+      <button id="btn-vars">variables.inspect</button>
+      <button id="btn-clear">Clear Log</button>
+    </div>
+  </header>
+
+  <div class="path-bar">
+    <label for="workspace-path">Workspace path:</label>
+    <input id="workspace-path" type="text" placeholder="Pick a directory or paste a workspace path..." />
+  </div>
+
+  <pre id="log"></pre>
+
+  <script type="module">
+    const logEl = document.getElementById("log");
+    const pathInput = document.getElementById("workspace-path");
+    const pending = new Map();
+    let nextId = 1;
+
+    function appendLog(label, data) {
+      const time = new Date().toISOString();
+      const body = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+      logEl.textContent += `[${time}] ${label}\n${body}\n\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    if (window.external && typeof window.external.receiveMessage === "function") {
+      window.external.receiveMessage((raw) => {
+        try {
+          const msg = JSON.parse(raw);
+          if (msg.id && pending.has(msg.id)) {
+            const { resolve, reject } = pending.get(msg.id);
+            pending.delete(msg.id);
+            if (msg.error) {
+              reject(msg.error);
+            } else {
+              resolve(msg.result);
+            }
+            return;
+          }
+
+          if (msg.event) {
+            appendLog(`PUSH EVENT: ${msg.event}`, msg.payload);
+            return;
+          }
+
+          appendLog("UNMATCHED MESSAGE", msg);
+        } catch (err) {
+          appendLog("PARSE ERROR", { raw, error: String(err) });
+        }
+      });
+    } else {
+      appendLog("BRIDGE WARNING", "window.external.receiveMessage is unavailable.");
+    }
+
+    function callRpc(method, params) {
+      if (!window.external || typeof window.external.sendMessage !== "function") {
+        return Promise.reject(new Error("window.external.sendMessage is unavailable."));
+      }
+
+      const id = String(nextId++);
+      const payload = JSON.stringify({ id, method, params });
+
+      return new Promise((resolve, reject) => {
+        pending.set(id, { resolve, reject });
+        window.external.sendMessage(payload);
+      });
+    }
+
+    document.getElementById("btn-bootstrap").addEventListener("click", async () => {
+      try {
+        const result = await callRpc("app.getBootstrap");
+        appendLog("app.getBootstrap", result);
+      } catch (err) {
+        appendLog("ERROR app.getBootstrap", err);
+      }
+    });
+
+    document.getElementById("btn-pick").addEventListener("click", async () => {
+      try {
+        const result = await callRpc("workspace.pickDirectory", { title: "Select Senda Workspace" });
+        appendLog("workspace.pickDirectory", result);
+        if (result && result.selectedPath) {
+          pathInput.value = result.selectedPath;
+        }
+      } catch (err) {
+        appendLog("ERROR workspace.pickDirectory", err);
+      }
+    });
+
+    document.getElementById("btn-open").addEventListener("click", async () => {
+      try {
+        const result = await callRpc("workspace.open", { rootPath: pathInput.value });
+        appendLog("workspace.open", result);
+      } catch (err) {
+        appendLog("ERROR workspace.open", err);
+      }
+    });
+
+    document.getElementById("btn-vars").addEventListener("click", async () => {
+      try {
+        const result = await callRpc("variables.inspect", {});
+        appendLog("variables.inspect", result);
+      } catch (err) {
+        appendLog("ERROR variables.inspect", err);
+      }
+    });
+
+    document.getElementById("btn-clear").addEventListener("click", () => {
+      logEl.textContent = "";
+    });
+  </script>
+</body>
+</html>
