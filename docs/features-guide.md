@@ -1,6 +1,6 @@
 # Guia de Funcionalidades
 
-Este guia descreve o uso prático dos principais recursos disponíveis no Senda.
+Este guia descreve o uso prático dos principais recursos disponíveis no SendAPost.
 
 ---
 
@@ -103,7 +103,7 @@ Acesse pela aba **Load Test** no topo, pelo ícone de pulso (`Activity`) em uma 
 
 - **Mover requisições entre pastas:** drag & drop na árvore lateral ou modal `MoveRequestModal`.
 - **Trocar de workspace:** dropdown `WorkspaceSwitcher` no topo (com guarda para alterações não salvas) ou Command Palette.
-- **Reabertura automática:** ao abrir o Senda, o último workspace ativo é recarregado automaticamente (limpo apenas ao fechar o workspace explicitamente).
+- **Reabertura automática:** ao abrir o SendAPost, o último workspace ativo é recarregado automaticamente (limpo apenas ao fechar o workspace explicitamente).
 - **Terminal integrado (`Ctrl+\``):** executa comandos shell diretamente na pasta do workspace, com badge e ações rápidas de status Git.
 
 ---

@@ -1,6 +1,6 @@
 # Formato do Workspace (Local-First & Git-Friendly)
 
-Cada workspace do Senda é uma pasta comum no sistema de arquivos local. Todos os arquivos versionáveis usam JSON determinístico (`DeterministicJsonSerializer`) com `schemaVersion: 1`, ordenação previsível de chaves/segredos e finais de linha LF para gerar diffs limpos no Git.
+Cada workspace do SendAPost é uma pasta comum no sistema de arquivos local. Todos os arquivos versionáveis usam JSON determinístico (`DeterministicJsonSerializer`) com `schemaVersion: 1`, ordenação previsível de chaves/segredos e finais de linha LF para gerar diffs limpos no Git.
 
 ---
 

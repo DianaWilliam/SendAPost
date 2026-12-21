@@ -4,6 +4,8 @@ Cliente de API Desktop **local-first**, **Git-friendly** e multiplataforma, foca
 
 Construído com **.NET 10**, **Photino.NET** e **React 19 + TypeScript + Vite + Tailwind CSS v4**, sem banco de dados remoto e sem dependências NuGet extras nas bibliotecas de domínio, persistência, runner e aplicação.
 
+> **Nota sobre nomenclatura:** o nome exibido do produto é **SendAPost**. A solution, os namespaces, as pastas (`Senda.*`), as variáveis de ambiente (`SENDA_*`) e as extensões de arquivo (`*.senda.json`, `.senda.local/`) mantêm o identificador técnico `Senda`.
+
 ---
 
 ## Principais Funcionalidades
@@ -47,7 +49,7 @@ Construído com **.NET 10**, **Photino.NET** e **React 19 + TypeScript + Vite + 
 | Backend / Core | `.NET 10` (`net10.0`), C#, `HttpMessageInvoker` / `SocketsHttpHandler`, `System.Text.Json`, `Channels`, `ArrayPool<byte>` |
 | Host Desktop | `Photino.NET` `4.0.16` (WebView nativa do SO) |
 | Frontend / UI | `React 19.1`, `TypeScript 5.8`, `Vite 6`, `Tailwind CSS v4`, `Zustand 5`, `CodeMirror 6`, `Lucide React`, `@tanstack/react-table`, `@tanstack/react-virtual` |
-| Testes | `xUnit 2.9.3` (`.NET`, 203 testes) e `Vitest 3.1` (`Senda.Ui`, 52 testes) |
+| Testes | `xUnit 2.9.3` (`.NET`, 206 testes) e `Vitest 3.1` (`Senda.Ui`, 52 testes) |
 | Empacotamento | `Senda.slnx`, CPM (`Directory.Packages.props`), `scripts/publish.ps1` |
 
 ---

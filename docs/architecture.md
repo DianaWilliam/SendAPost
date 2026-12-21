@@ -1,6 +1,6 @@
-# Arquitetura do Senda
+# Arquitetura do SendAPost
 
-O Senda adota uma arquitetura em camadas desacoplada com **grafo acíclico direcionado (DAG)** estrito. As bibliotecas centrais (`Senda.Core`, `Senda.Persistence`, `Senda.Runner` e `Senda.Application`) têm **zero dependências NuGet externas**, permitindo reutilização direta em uma futura CLI headless para CI/CD.
+O SendAPost adota uma arquitetura em camadas desacoplada com **grafo acíclico direcionado (DAG)** estrito. As bibliotecas centrais (`Senda.Core`, `Senda.Persistence`, `Senda.Runner` e `Senda.Application`) têm **zero dependências NuGet externas**, permitindo reutilização direta em uma futura CLI headless para CI/CD.
 
 ---
 
@@ -32,7 +32,7 @@ flowchart TB
 | `Senda.Persistence` | Nenhum | Documentos versionados `schemaVersion: 1` (`Documents/`), escrita atômica, `PathGuard`, `SlugGenerator`, `SelfWriteTracker` (`FileSystem/`), `WorkspaceRepository`, `GlobalConfigStore`, `SecretStore`, `LoadHistoryStore` (`Repositories/`), `DeterministicJsonSerializer` (`Serialization/`) e `WorkspaceWatcher` (`Watching/`). |
 | `Senda.Runner` | Nenhum | Leitura de arquivos JSON de dados (`Data/`), avaliação de assertions e extração de variáveis Runtime (`Evaluation/`), `CollectionRunner` data-driven (`Execution/`), `LoadTestEngine`, `LoadMetricsCollector` e `LatencyHistogram` (`Load/`). |
 | `Senda.Application` | Nenhum | Contratos DTO e `ContractMapper` (`Contracts/`), cache `InMemoryResponseStore` (`Caching/`), `ExecutionTracker` e `ExecutionGate` (`Execution/`), `IpcDispatcher` com 48 handlers (`Ipc/`), serviços de aplicação (`WorkspaceService`, `RequestExecutionService`, `VariableInspectionService`, `ResponseInspectionService`, `RunnerService`, `LoadTestService`, `TerminalService`) e `WorkspaceSession` (`State/`). |
-| `Senda.Desktop` | `Photino.NET` `4.0.16` | Host nativo (`Program.cs`), `DesktopHostOptions`, `DesktopCompositionRoot` (injeção manual de dependências), `PhotinoIpcBridge`, `PhotinoNativeDialogService` e `StaticAssetSchemeHandler` para servir `wwwroot/`. |
+| `Senda.Desktop` | `Photino.NET` `4.0.16` | Host nativo (`Program.cs`), `DesktopHostOptions`, `DesktopCompositionRoot` (injeção manual de dependências), `PhotinoIpcBridge`, `PhotinoNativeDialogService`, `LoopbackStaticFileServer` e `StaticAssetSchemeHandler` para servir `wwwroot/`. |
 | `Senda.Ui` | Stack npm | Interface React 19 + TypeScript 5.8 + Tailwind CSS v4 + Zustand 5 + CodeMirror 6 + `@tanstack/react-table` + `@tanstack/react-virtual`. Gráficos de teste de carga em **SVG nativo** (zero libs externas de chart). |
 
 ### Projetos de Teste (`tests/` e `Senda.Ui`)
@@ -43,10 +43,10 @@ flowchart TB
 | `tests/Senda.Persistence.Tests` | xUnit | 37 |
 | `tests/Senda.Runner.Tests` | xUnit | 17 |
 | `tests/Senda.Application.Tests` | xUnit | 47 |
-| `tests/Senda.Desktop.Tests` | xUnit | 40 |
+| `tests/Senda.Desktop.Tests` | xUnit | 43 |
 | `src/Senda.Ui` | Vitest | 52 (16 arquivos) |
 
-> **Total verificado:** 203 testes .NET + 52 testes Vitest.
+> **Total verificado:** 206 testes .NET + 52 testes Vitest.
 
 ---
 
@@ -90,7 +90,7 @@ flowchart LR
     Reload --> Event["Push: workspace.changed"]
 ```
 
-- Evita loops infinitos de recarga quando o próprio Senda grava arquivos e mantém edições externas (ex.: `git pull`, edição no VS Code) sincronizadas em tempo real.
+- Evita loops infinitos de recarga quando o próprio SendAPost grava arquivos e mantém edições externas (ex.: `git pull`, edição no VS Code) sincronizadas em tempo real.
 
 ### 2.3. Exclusividade Mútua (`ExecutionGate`)
 
