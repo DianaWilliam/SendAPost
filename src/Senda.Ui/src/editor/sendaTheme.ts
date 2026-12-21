@@ -5,8 +5,8 @@ import { tags } from '@lezer/highlight';
 export const sendaEditorTheme = EditorView.theme(
   {
     '&': {
-      backgroundColor: '#020617',
-      color: '#e2e8f0',
+      backgroundColor: '#1c1c1c',
+      color: '#e9e9e9',
       fontSize: '12px',
       fontFamily:
         'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
@@ -19,39 +19,39 @@ export const sendaEditorTheme = EditorView.theme(
       lineHeight: '1.6',
     },
     '.cm-content': {
-      caretColor: '#60a5fa',
+      caretColor: '#ff8a5e',
       padding: '8px 0',
     },
     '.cm-line': {
       padding: '0 10px',
     },
     '.cm-gutters': {
-      backgroundColor: '#0b1220',
-      color: '#64748b',
-      borderRight: '1px solid #1e293b',
+      backgroundColor: '#202020',
+      color: '#767676',
+      borderRight: '1px solid #2f2f2f',
     },
     '.cm-activeLineGutter': {
-      backgroundColor: '#0f172a',
-      color: '#94a3b8',
+      backgroundColor: '#242424',
+      color: '#9a9a9a',
     },
     '.cm-activeLine': {
-      backgroundColor: 'rgba(30, 41, 59, 0.35)',
+      backgroundColor: 'rgba(47, 47, 47, 0.45)',
     },
     '.cm-selectionBackground, ::selection': {
-      backgroundColor: 'rgba(59, 130, 246, 0.28) !important',
+      backgroundColor: 'rgba(255, 108, 55, 0.26) !important',
     },
     '&.cm-focused .cm-selectionBackground': {
-      backgroundColor: 'rgba(59, 130, 246, 0.35) !important',
+      backgroundColor: 'rgba(255, 108, 55, 0.33) !important',
     },
     '.cm-cursor, .cm-dropCursor': {
-      borderLeftColor: '#60a5fa',
+      borderLeftColor: '#ff8a5e',
     },
     '.cm-placeholder': {
-      color: '#475569',
+      color: '#525252',
     },
     '.cm-matchingBracket': {
-      backgroundColor: 'rgba(59, 130, 246, 0.2)',
-      outline: '1px solid rgba(96, 165, 250, 0.4)',
+      backgroundColor: 'rgba(255, 108, 55, 0.18)',
+      outline: '1px solid rgba(255, 138, 94, 0.4)',
     },
     '.cm-senda-var-resolved': {
       backgroundColor: 'rgba(16, 185, 129, 0.14)',
@@ -76,10 +76,10 @@ export const sendaEditorTheme = EditorView.theme(
       textUnderlineOffset: '2px',
     },
     '.cm-tooltip': {
-      backgroundColor: '#0f172a',
-      border: '1px solid #334155',
+      backgroundColor: '#242424',
+      border: '1px solid #3d3d3d',
       borderRadius: '6px',
-      color: '#e2e8f0',
+      color: '#e9e9e9',
       boxShadow: '0 10px 25px -5px rgba(0, 0, 0, 0.6)',
       zIndex: '60',
     },
@@ -98,7 +98,7 @@ export const sendaEditorTheme = EditorView.theme(
     },
     '.cm-senda-tooltip-key': {
       fontWeight: '600',
-      color: '#f8fafc',
+      color: '#f6f6f6',
       fontFamily:
         'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
     },
@@ -106,9 +106,9 @@ export const sendaEditorTheme = EditorView.theme(
       fontSize: '10px',
       padding: '1px 6px',
       borderRadius: '9999px',
-      backgroundColor: '#1e293b',
-      border: '1px solid #334155',
-      color: '#93c5fd',
+      backgroundColor: '#2f2f2f',
+      border: '1px solid #3d3d3d',
+      color: '#ffa884',
     },
     '.cm-senda-tooltip-badge-warn': {
       fontSize: '10px',
@@ -121,26 +121,26 @@ export const sendaEditorTheme = EditorView.theme(
     '.cm-senda-tooltip-value': {
       fontFamily:
         'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
-      color: '#cbd5e1',
+      color: '#b8b8b8',
       wordBreak: 'break-all',
     },
     '.cm-senda-tooltip-layers': {
       marginTop: '6px',
       paddingTop: '6px',
-      borderTop: '1px solid #1e293b',
+      borderTop: '1px solid #2f2f2f',
       fontSize: '11px',
-      color: '#94a3b8',
+      color: '#9a9a9a',
     },
     '.cm-tooltip-autocomplete': {
-      backgroundColor: '#0f172a',
-      border: '1px solid #334155',
+      backgroundColor: '#242424',
+      border: '1px solid #3d3d3d',
     },
     '.cm-tooltip-autocomplete ul li': {
       padding: '4px 8px',
-      color: '#cbd5e1',
+      color: '#b8b8b8',
     },
     '.cm-tooltip-autocomplete ul li[aria-selected]': {
-      backgroundColor: '#1d4ed8',
+      backgroundColor: '#ed5620',
       color: '#ffffff',
     },
     '.cm-completionDetail': {
@@ -149,23 +149,23 @@ export const sendaEditorTheme = EditorView.theme(
       opacity: '0.8',
     },
     '.cm-panels': {
-      backgroundColor: '#0f172a',
-      color: '#e2e8f0',
-      borderColor: '#1e293b',
+      backgroundColor: '#242424',
+      color: '#e9e9e9',
+      borderColor: '#2f2f2f',
     },
     '.cm-panel.cm-search': {
       padding: '6px 10px',
     },
     '.cm-panel.cm-search input, .cm-panel.cm-search button': {
-      backgroundColor: '#020617',
-      color: '#e2e8f0',
-      border: '1px solid #334155',
+      backgroundColor: '#1c1c1c',
+      color: '#e9e9e9',
+      border: '1px solid #3d3d3d',
       borderRadius: '4px',
       fontSize: '11px',
       padding: '2px 6px',
     },
     '.cm-panel.cm-search button:hover': {
-      backgroundColor: '#1e293b',
+      backgroundColor: '#2f2f2f',
     },
     '.cm-searchMatch': {
       backgroundColor: 'rgba(250, 204, 21, 0.25)',
