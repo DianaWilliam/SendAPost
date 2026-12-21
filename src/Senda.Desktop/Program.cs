@@ -10,7 +10,12 @@ internal static class Program
     private static void Main(string[] args)
     {
         DesktopHostOptions options = DesktopHostOptions.FromEnvironmentAndArgs(args);
-        var schemeHandler = new StaticAssetSchemeHandler(options.WwwRootPath);
+
+        using LoopbackStaticFileServer? staticServer = string.IsNullOrWhiteSpace(options.DevServerUrl)
+            ? new LoopbackStaticFileServer(options.WwwRootPath, disableDevToolsShortcuts: !options.EnableDevTools)
+            : null;
+
+        Uri startUri = staticServer?.BaseUri ?? options.StartUri;
 
         var window = new PhotinoWindow()
             .SetTitle(options.InitialTitle)
@@ -21,11 +26,7 @@ internal static class Program
             .SetDevToolsEnabled(options.EnableDevTools)
             .SetContextMenuEnabled(options.EnableDevTools)
             .SetGrantBrowserPermissions(false)
-            .SetLogVerbosity(options.EnableDevTools ? 2 : 0)
-            .RegisterCustomSchemeHandler(
-                StaticAssetSchemeHandler.SchemeName,
-                (object sender, string scheme, string url, out string contentType) =>
-                    schemeHandler.HandleRequest(url, out contentType)!);
+            .SetLogVerbosity(options.EnableDevTools ? 2 : 0);
 
         var transport = new PhotinoWebViewTransport(window);
         using var runtime = new DesktopCompositionRoot(
@@ -33,7 +34,7 @@ internal static class Program
             transport,
             message => Console.Error.WriteLine($"[Senda.Desktop] {message}"));
 
-        window.Load(options.StartUri);
+        window.Load(startUri);
         window.WaitForClose();
     }
 }
