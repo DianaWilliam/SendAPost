@@ -211,7 +211,7 @@ const STANDARD_HEADERS: ReadonlyArray<HeaderSuggestion> = [
     description: 'Client application identifier.',
     source: 'standard',
     values: [
-      { value: 'Senda/1.0', description: 'Senda Desktop Client' },
+      { value: 'SendAPost/1.0', description: 'SendAPost Desktop Client' },
       { value: 'Mozilla/5.0', description: 'Browser-like user agent' },
     ],
   },

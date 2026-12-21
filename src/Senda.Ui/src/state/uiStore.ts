@@ -12,7 +12,7 @@ import {
 export type { SplitOrientation };
 export type ToastKind = 'info' | 'success' | 'error';
 export type EnvironmentsModalTab = 'environments' | 'workspace' | 'global';
-export type AppWorkspaceView = 'editor' | 'runner';
+export type AppWorkspaceView = 'editor' | 'runner' | 'load';
 
 const initialLayout = loadLayoutPrefs();
 

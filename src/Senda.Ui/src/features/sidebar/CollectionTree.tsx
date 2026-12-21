@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import {
+  Activity,
   Check,
   ChevronDown,
   ChevronRight,
@@ -18,6 +19,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { useLoadTestStore } from '../../state/loadTestStore';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useRunnerStore } from '../../state/runnerStore';
 import { useUiStore } from '../../state/uiStore';
@@ -206,7 +208,7 @@ export function CollectionTree() {
     const paddingLeft = 8 + depth * 14;
     const isDropTarget = dropTargetFolder === folder.folderRelativePath;
 
-    const handleRunFolder = () => {
+    const collectFolderIds = () => {
       const ids: string[] = [];
       const collect = (node: CollectionFolderNode) => {
         for (const child of node.children) {
@@ -218,9 +220,22 @@ export function CollectionTree() {
         }
       };
       collect(folder);
+      return ids;
+    };
+
+    const handleRunFolder = () => {
+      const ids = collectFolderIds();
       if (ids.length > 0) {
         useRunnerStore.getState().addRequestSteps(ids, true);
         useUiStore.getState().setActiveView('runner');
+      }
+    };
+
+    const handleLoadTestFolder = () => {
+      const ids = collectFolderIds();
+      if (ids.length > 0) {
+        useLoadTestStore.getState().addRequestSteps(ids, true);
+        useUiStore.getState().setActiveView('load');
       }
     };
 
@@ -270,6 +285,14 @@ export function CollectionTree() {
               title="Run folder in Runner"
             >
               <Play className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              onClick={handleLoadTestFolder}
+              className="rounded p-1 text-slate-400 hover:bg-amber-500/20 hover:text-amber-300"
+              title="Load test folder"
+            >
+              <Activity className="h-3 w-3" />
             </button>
             <button
               type="button"

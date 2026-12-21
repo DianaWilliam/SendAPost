@@ -8,12 +8,24 @@ using Senda.Core.Errors;
 
 namespace Senda.Core.Http;
 
+public sealed record HttpExecutionOptions(bool DiscardResponseBody = false)
+{
+    public static HttpExecutionOptions Default { get; } = new();
+}
+
 public interface IHttpExecutor
 {
     Task<HttpExecutionResult> ExecuteAsync(
         ResolvedHttpRequest request,
         TransportProfile profile,
         CancellationToken cancellationToken = default);
+
+    Task<HttpExecutionResult> ExecuteAsync(
+        ResolvedHttpRequest request,
+        TransportProfile profile,
+        HttpExecutionOptions options,
+        CancellationToken cancellationToken = default)
+        => ExecuteAsync(request, profile, cancellationToken);
 }
 
 public sealed class HttpExecutor : IHttpExecutor
@@ -35,13 +47,21 @@ public sealed class HttpExecutor : IHttpExecutor
         _maxResponseBytes = maxResponseBytes;
     }
 
+    public Task<HttpExecutionResult> ExecuteAsync(
+        ResolvedHttpRequest request,
+        TransportProfile profile,
+        CancellationToken cancellationToken = default)
+        => ExecuteAsync(request, profile, HttpExecutionOptions.Default, cancellationToken);
+
     public async Task<HttpExecutionResult> ExecuteAsync(
         ResolvedHttpRequest request,
         TransportProfile profile,
+        HttpExecutionOptions options,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(profile);
+        ArgumentNullException.ThrowIfNull(options);
 
         DateTimeOffset startedAtUtc = DateTimeOffset.UtcNow;
         long startTimestamp = Stopwatch.GetTimestamp();
@@ -74,8 +94,23 @@ public sealed class HttpExecutor : IHttpExecutor
                 TimeSpan ttfb = Stopwatch.GetElapsedTime(startTimestamp);
 
                 (List<KeyValuePair<string, string>> headers, long headersSizeBytes) = ExtractHeaders(response);
-                (byte[] bodyBytes, bool bodyTruncated) = await ReadBodyWithLimitAsync(response.Content, timeoutCts.Token)
-                    .ConfigureAwait(false);
+                ReadOnlyMemory<byte> body;
+                long bodySizeBytes;
+                bool bodyTruncated;
+
+                if (options.DiscardResponseBody)
+                {
+                    (bodySizeBytes, bodyTruncated) = await DrainBodyWithoutRetainingAsync(response.Content, timeoutCts.Token)
+                        .ConfigureAwait(false);
+                    body = ReadOnlyMemory<byte>.Empty;
+                }
+                else
+                {
+                    (byte[] bodyBytes, bodyTruncated) = await ReadBodyWithLimitAsync(response.Content, timeoutCts.Token)
+                        .ConfigureAwait(false);
+                    body = bodyBytes;
+                    bodySizeBytes = bodyBytes.LongLength;
+                }
 
                 TimeSpan totalDuration = Stopwatch.GetElapsedTime(startTimestamp);
                 MediaTypeHeaderValue? contentTypeHeader = response.Content.Headers.ContentType;
@@ -86,7 +121,7 @@ public sealed class HttpExecutor : IHttpExecutor
                     ReasonPhrase = response.ReasonPhrase ?? string.Empty,
                     HttpVersion = response.Version,
                     Headers = headers,
-                    Body = bodyBytes,
+                    Body = body,
                     ContentType = contentTypeHeader?.ToString(),
                     MediaType = contentTypeHeader?.MediaType,
                     Charset = contentTypeHeader?.CharSet,
@@ -95,7 +130,7 @@ public sealed class HttpExecutor : IHttpExecutor
                         startedAtUtc,
                         ttfb,
                         totalDuration,
-                        bodyBytes.LongLength,
+                        bodySizeBytes,
                         headersSizeBytes)
                 };
 
@@ -330,6 +365,44 @@ public sealed class HttpExecutor : IHttpExecutor
         }
 
         return (memory.ToArray(), truncated);
+    }
+
+    private async Task<(long BytesRead, bool Truncated)> DrainBodyWithoutRetainingAsync(
+        HttpContent content,
+        CancellationToken cancellationToken)
+    {
+        await using Stream stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        byte[] buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(ReadBufferSize);
+        long totalRead = 0;
+        bool truncated = false;
+
+        try
+        {
+            while (true)
+            {
+                int maxToRead = (int)Math.Min(buffer.Length, _maxResponseBytes - totalRead);
+                if (maxToRead <= 0)
+                {
+                    int probe = await stream.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false);
+                    truncated = probe > 0;
+                    break;
+                }
+
+                int bytesRead = await stream.ReadAsync(buffer.AsMemory(0, maxToRead), cancellationToken).ConfigureAwait(false);
+                if (bytesRead == 0)
+                {
+                    break;
+                }
+
+                totalRead += bytesRead;
+            }
+
+            return (totalRead, truncated);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private static TransportFailureKind ClassifyHttpException(HttpRequestException ex)

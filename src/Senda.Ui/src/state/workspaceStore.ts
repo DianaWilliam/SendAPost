@@ -19,6 +19,7 @@ import {
   normalizeCollectionFolderPath,
   slugifySegment,
 } from '../utils/treeBuilder';
+import { attachLoadTestSubscriptions, useLoadTestStore } from './loadTestStore';
 import { useRequestEditorStore } from './requestEditorStore';
 import { attachRunnerSubscriptions, useRunnerStore } from './runnerStore';
 import { useTabsStore } from './tabsStore';
@@ -129,6 +130,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         });
       }
       attachRunnerSubscriptions();
+      attachLoadTestSubscriptions();
       attachTerminalSubscriptions();
 
       try {
@@ -137,6 +139,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
         useRequestEditorStore.getState().resetAll();
         useRunnerStore.getState().resetAll();
+        useLoadTestStore.getState().resetAll();
         useTerminalStore.getState().resetForWorkspace(activeWorkspace?.rootPath ?? null);
 
         const ephemeralDrafts = activeWorkspace
@@ -175,6 +178,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
         hasBootstrapped = true;
         await get().refreshVariables(activeWorkspace?.activeEnvironmentId ?? null);
+        if (activeWorkspace) {
+          void useLoadTestStore.getState().loadHistory();
+        }
       } catch (error) {
         const message = extractErrorMessage(error);
         set({ isBootstrapping: false, errorMessage: message });
@@ -212,6 +218,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       useRequestEditorStore.getState().resetAll();
       useRunnerStore.getState().resetAll();
+      useLoadTestStore.getState().resetAll();
       useTerminalStore.getState().resetForWorkspace(snapshot.rootPath);
 
       const ephemeralDrafts = useRequestEditorStore
@@ -237,6 +244,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       }
 
       await get().refreshVariables(snapshot.activeEnvironmentId ?? null);
+      void useLoadTestStore.getState().loadHistory();
       useUiStore.getState().addToast('success', `Opened workspace "${snapshot.config.name}".`);
     } catch (error) {
       const message = extractErrorMessage(error);
@@ -296,6 +304,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       });
       useRequestEditorStore.getState().resetAll();
       useRunnerStore.getState().resetAll();
+      useLoadTestStore.getState().resetAll();
       useTerminalStore.getState().resetForWorkspace(null);
       useTabsStore.getState().resetAll();
       useUiStore.getState().setActiveView('editor');

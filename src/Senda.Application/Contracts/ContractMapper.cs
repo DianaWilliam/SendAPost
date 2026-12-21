@@ -29,6 +29,9 @@ public static class ContractMapper
             Requests = snapshot.Requests
                 .Select(item => new PersistedRequestDto(item.RelativePath, ToDto(item.Value)))
                 .ToArray(),
+            LoadScenarios = snapshot.LoadScenarios
+                .Select(item => new PersistedLoadScenarioDto(item.RelativePath, ToDto(item.Value)))
+                .ToArray(),
             Diagnostics = diagnostics.Select(ToDto).ToArray()
         };
     }
@@ -523,5 +526,192 @@ public static class ContractMapper
         throw new ApplicationErrorException(
             IpcErrorCodes.InvalidParams,
             $"Unsupported multipart field kind: '{dto.Kind}'.");
+    }
+
+    public static LoadScenarioDto ToDto(LoadScenarioDefinition scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+
+        return new LoadScenarioDto
+        {
+            Id = scenario.Id,
+            Name = scenario.Name,
+            Description = scenario.Description,
+            EnvironmentId = scenario.EnvironmentId,
+            Profile = new LoadProfileDto
+            {
+                Kind = ToCamelEnum(scenario.Profile.Kind),
+                Vus = scenario.Profile.Vus,
+                StartVus = scenario.Profile.StartVus,
+                DurationSeconds = scenario.Profile.DurationSeconds,
+                RampUpSeconds = scenario.Profile.RampUpSeconds,
+                HoldSeconds = scenario.Profile.HoldSeconds,
+                Stages = scenario.Profile.Stages
+                    .Select(static s => new LoadStageDto(s.DurationSeconds, s.TargetVus))
+                    .ToArray(),
+                TargetRps = scenario.Profile.TargetRps,
+                MaxVusLimit = scenario.Profile.MaxVusLimit
+            },
+            Steps = scenario.Steps
+                .Select(static step => new LoadScenarioStepDto
+                {
+                    RequestId = step.RequestId,
+                    TransportOverride = step.TransportOverride is null ? null : ToDto(step.TransportOverride),
+                    Assertions = step.Assertions
+                        .Select(static a => new RunnerAssertionRuleDto
+                        {
+                            Name = a.Name,
+                            Kind = a.Kind,
+                            Target = a.Target,
+                            ExpectedValue = a.ExpectedValue,
+                            ExpectedInt = a.ExpectedInt,
+                            MinInt = a.MinInt,
+                            MaxInt = a.MaxInt,
+                            MaxDurationMs = a.MaxDurationMs,
+                            IgnoreCase = a.IgnoreCase
+                        })
+                        .ToArray(),
+                    Extractions = step.Extractions
+                        .Select(static e => new RunnerExtractionRuleDto(e.JsonPath, e.VariableKey, e.IsSecret, e.FailIfMissing))
+                        .ToArray()
+                })
+                .ToArray(),
+            DataFilePath = scenario.DataFilePath,
+            DataDistribution = ToCamelEnum(scenario.DataDistribution),
+            ThinkTimeMs = scenario.ThinkTimeMs,
+            IterationDelayMs = scenario.IterationDelayMs,
+            CookiesPerVu = scenario.CookiesPerVu,
+            IncludeSessionRuntime = scenario.IncludeSessionRuntime,
+            Thresholds = scenario.Thresholds
+                .Select(static t => new LoadThresholdDto(
+                    t.Id,
+                    ToCamelEnum(t.Metric),
+                    ToCamelEnum(t.Operator),
+                    t.Threshold,
+                    t.StepIndex,
+                    t.Label))
+                .ToArray()
+        };
+    }
+
+    public static LoadScenarioDefinition ToDomain(LoadScenarioDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+
+        if (string.IsNullOrWhiteSpace(dto.Id))
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Load scenario 'id' is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(dto.Name))
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Load scenario 'name' is required.");
+        }
+
+        LoadProfileDefinition profile = ToDomain(dto.Profile ?? new LoadProfileDto());
+        DataDistributionMode distribution = ParseDataDistribution(dto.DataDistribution);
+
+        return new LoadScenarioDefinition
+        {
+            Id = dto.Id.Trim(),
+            Name = dto.Name.Trim(),
+            Description = string.IsNullOrWhiteSpace(dto.Description) ? null : dto.Description.Trim(),
+            EnvironmentId = string.IsNullOrWhiteSpace(dto.EnvironmentId) ? null : dto.EnvironmentId.Trim(),
+            Profile = profile,
+            Steps = dto.Steps?
+                .Select(static step => new LoadScenarioStepDefinition
+                {
+                    RequestId = step.RequestId?.Trim() ?? string.Empty,
+                    TransportOverride = step.TransportOverride is null ? null : ToDomain(step.TransportOverride),
+                    Assertions = step.Assertions?
+                        .Select(static a => new LoadAssertionSpec
+                        {
+                            Name = a.Name,
+                            Kind = a.Kind,
+                            Target = a.Target,
+                            ExpectedValue = a.ExpectedValue,
+                            ExpectedInt = a.ExpectedInt,
+                            MinInt = a.MinInt,
+                            MaxInt = a.MaxInt,
+                            MaxDurationMs = a.MaxDurationMs,
+                            IgnoreCase = a.IgnoreCase
+                        })
+                        .ToArray() ?? [],
+                    Extractions = step.Extractions?
+                        .Select(static e => new LoadExtractionSpec(e.JsonPath.Trim(), e.VariableKey.Trim(), e.IsSecret, e.FailIfMissing))
+                        .ToArray() ?? []
+                })
+                .ToArray() ?? [],
+            DataFilePath = string.IsNullOrWhiteSpace(dto.DataFilePath) ? null : dto.DataFilePath.Trim(),
+            DataDistribution = distribution,
+            ThinkTimeMs = dto.ThinkTimeMs,
+            IterationDelayMs = dto.IterationDelayMs,
+            CookiesPerVu = dto.CookiesPerVu,
+            IncludeSessionRuntime = dto.IncludeSessionRuntime,
+            Thresholds = dto.Thresholds?
+                .Select(ToDomain)
+                .ToArray() ?? []
+        };
+    }
+
+    public static LoadProfileDefinition ToDomain(LoadProfileDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+
+        LoadProfileKind kind = ParseEnumOrThrow<LoadProfileKind>(dto.Kind, "profile.kind");
+        return new LoadProfileDefinition
+        {
+            Kind = kind,
+            Vus = dto.Vus,
+            StartVus = dto.StartVus,
+            DurationSeconds = dto.DurationSeconds,
+            RampUpSeconds = dto.RampUpSeconds,
+            HoldSeconds = dto.HoldSeconds,
+            Stages = dto.Stages?
+                .Select(static s => new LoadStageDefinition(s.DurationSeconds, s.TargetVus))
+                .ToArray() ?? [],
+            TargetRps = dto.TargetRps,
+            MaxVusLimit = dto.MaxVusLimit
+        };
+    }
+
+    public static LoadThresholdDefinition ToDomain(LoadThresholdDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+
+        string id = string.IsNullOrWhiteSpace(dto.Id) ? Guid.NewGuid().ToString("N") : dto.Id.Trim();
+        LoadThresholdMetric metric = ParseEnumOrThrow<LoadThresholdMetric>(dto.Metric, "thresholds.metric");
+        LoadThresholdOperator op = ParseEnumOrThrow<LoadThresholdOperator>(dto.Operator, "thresholds.operator");
+        return new LoadThresholdDefinition(id, metric, op, dto.Threshold, dto.StepIndex, dto.Label);
+    }
+
+    public static DataDistributionMode ParseDataDistribution(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return DataDistributionMode.RoundRobin;
+        }
+
+        return ParseEnumOrThrow<DataDistributionMode>(raw, "dataDistribution");
+    }
+
+    public static string ToCamelEnum<TEnum>(TEnum value) where TEnum : struct, Enum
+    {
+        string name = value.ToString();
+        return name.Length == 0 ? name : $"{char.ToLowerInvariant(name[0])}{name[1..]}";
+    }
+
+    private static TEnum ParseEnumOrThrow<TEnum>(string? raw, string fieldName) where TEnum : struct, Enum
+    {
+        if (string.IsNullOrWhiteSpace(raw) ||
+            !Enum.TryParse(raw.Trim(), ignoreCase: true, out TEnum parsed) ||
+            !Enum.IsDefined(parsed))
+        {
+            throw new ApplicationErrorException(
+                IpcErrorCodes.InvalidParams,
+                $"Invalid value '{raw}' for '{fieldName}'.");
+        }
+
+        return parsed;
     }
 }

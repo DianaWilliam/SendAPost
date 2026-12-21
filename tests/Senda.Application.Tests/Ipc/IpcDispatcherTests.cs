@@ -13,6 +13,7 @@ using Senda.Persistence.Repositories;
 using Senda.Runner.Data;
 using Senda.Runner.Evaluation;
 using Senda.Runner.Execution;
+using Senda.Runner.Load;
 
 namespace Senda.Application.Tests.Ipc;
 
@@ -454,6 +455,70 @@ public sealed class IpcDispatcherTests
         }
     }
 
+    [Fact]
+    public async Task DispatchJsonAsync_ShouldSaveListHistoryAndDeleteLoadScenario()
+    {
+        using var appDir = new TempDirectory();
+        using var wsDir = new TempDirectory();
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+        using TestHost host = CreateHost(appDir.FullPath, handler);
+
+        await host.Dispatcher.DispatchJsonAsync(JsonSerializer.Serialize(new
+        {
+            id = "init",
+            method = "workspace.init",
+            @params = new { rootPath = wsDir.FullPath, workspaceName = "Load IPC WS" }
+        }));
+
+        string saveJson = await host.Dispatcher.DispatchJsonAsync(JsonSerializer.Serialize(new
+        {
+            id = "load-save",
+            method = "loadTest.saveScenario",
+            @params = new
+            {
+                scenario = new
+                {
+                    id = "scen-ipc-1",
+                    name = "API Smoke",
+                    profile = new { kind = "fixedVus", vus = 5, durationSeconds = 10 },
+                    steps = Array.Empty<object>(),
+                    dataDistribution = "roundRobin",
+                    thinkTimeMs = 0,
+                    iterationDelayMs = 0,
+                    cookiesPerVu = false,
+                    includeSessionRuntime = false,
+                    thresholds = Array.Empty<object>()
+                }
+            }
+        }));
+
+        string relativePath;
+        using (JsonDocument saveDoc = JsonDocument.Parse(saveJson))
+        {
+            JsonElement res = saveDoc.RootElement.GetProperty("result");
+            relativePath = res.GetProperty("relativePath").GetString()!;
+            Assert.StartsWith("load-tests/", relativePath, StringComparison.Ordinal);
+            Assert.Equal("API Smoke", res.GetProperty("scenario").GetProperty("name").GetString());
+        }
+
+        string historyJson = await host.Dispatcher.DispatchJsonAsync("""{"id":"load-hist","method":"loadTest.getHistory"}""");
+        using (JsonDocument histDoc = JsonDocument.Parse(historyJson))
+        {
+            Assert.Equal(0, histDoc.RootElement.GetProperty("result").GetProperty("entries").GetArrayLength());
+        }
+
+        string deleteJson = await host.Dispatcher.DispatchJsonAsync(JsonSerializer.Serialize(new
+        {
+            id = "load-del",
+            method = "loadTest.deleteScenario",
+            @params = new { relativePath }
+        }));
+        using (JsonDocument delDoc = JsonDocument.Parse(deleteJson))
+        {
+            Assert.True(delDoc.RootElement.GetProperty("result").GetProperty("deleted").GetBoolean());
+        }
+    }
+
     private static TestHost CreateHost(
         string appDir,
         HttpMessageHandler handler,
@@ -481,13 +546,30 @@ public sealed class IpcDispatcherTests
             httpExecutor,
             new AssertionEvaluator(jsonPathEvaluator),
             new RuntimeExtractor(jsonPathEvaluator));
+        var executionGate = new ExecutionGate();
         var runnerService = new RunnerService(
             session,
             collectionRunner,
             dataFileReader,
             tracker,
             new FakeNativeDialogService(pickedDirectory),
-            batchFlushInterval: TimeSpan.FromMilliseconds(20));
+            batchFlushInterval: TimeSpan.FromMilliseconds(20),
+            executionGate: executionGate);
+        var loadHistoryStore = new LoadHistoryStore();
+        var loadEngine = new LoadTestEngine(
+            requestResolver,
+            new AssertionEvaluator(jsonPathEvaluator),
+            new RuntimeExtractor(jsonPathEvaluator),
+            new LoadTransportFactory());
+        var loadTestService = new LoadTestService(
+            session,
+            repository,
+            loadHistoryStore,
+            loadEngine,
+            dataFileReader,
+            tracker,
+            executionGate,
+            new FakeNativeDialogService(pickedDirectory));
         var terminalService = new TerminalService(session, tracker, batchFlushInterval: TimeSpan.FromMilliseconds(20));
         var dispatcher = new IpcDispatcher(
             workspaceService,
@@ -496,9 +578,10 @@ public sealed class IpcDispatcherTests
             responseInspectionService,
             runnerService,
             session,
-            terminalService);
+            terminalService,
+            loadTestService);
 
-        return new TestHost(repository, globalStore, session, transportPool, tracker, responseInspectionService, runnerService, terminalService, dispatcher);
+        return new TestHost(repository, globalStore, session, transportPool, tracker, responseInspectionService, runnerService, loadTestService, loadHistoryStore, terminalService, dispatcher);
     }
 
     private sealed class TestHost(
@@ -509,6 +592,8 @@ public sealed class IpcDispatcherTests
         ExecutionTracker tracker,
         ResponseInspectionService responseInspectionService,
         RunnerService runnerService,
+        LoadTestService loadTestService,
+        LoadHistoryStore loadHistoryStore,
         TerminalService terminalService,
         IpcDispatcher dispatcher) : IDisposable
     {
@@ -518,7 +603,9 @@ public sealed class IpcDispatcherTests
         public void Dispose()
         {
             terminalService.Dispose();
+            loadTestService.Dispose();
             runnerService.Dispose();
+            loadHistoryStore.Dispose();
             responseInspectionService.Dispose();
             session.Dispose();
             tracker.Dispose();

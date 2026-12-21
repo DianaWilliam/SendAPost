@@ -57,6 +57,17 @@ public interface IWorkspaceRepository
         string rootPath,
         FolderDefinition folder,
         CancellationToken cancellationToken = default);
+
+    Task<string> SaveLoadScenarioAsync(
+        string rootPath,
+        LoadScenarioDefinition scenario,
+        string? existingRelativePath = null,
+        CancellationToken cancellationToken = default);
+
+    Task DeleteLoadScenarioAsync(
+        string rootPath,
+        string relativePath,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class WorkspaceRepository : IWorkspaceRepository, IDisposable
@@ -155,13 +166,17 @@ public sealed class WorkspaceRepository : IWorkspaceRepository, IDisposable
         (List<PersistedItem<FolderDefinition>> folders, List<PersistedItem<RequestDefinition>> requests) =
             await LoadCollectionsAsync(normalizedRoot, diagnostics, cancellationToken).ConfigureAwait(false);
 
+        List<PersistedItem<LoadScenarioDefinition>> loadScenarios =
+            await LoadScenariosAsync(normalizedRoot, diagnostics, cancellationToken).ConfigureAwait(false);
+
         var snapshot = new WorkspaceSnapshot
         {
             RootPath = normalizedRoot,
             Config = config,
             Environments = environments,
             Folders = folders,
-            Requests = requests
+            Requests = requests,
+            LoadScenarios = loadScenarios
         };
 
         return new WorkspaceLoadResult(snapshot, diagnostics);
@@ -404,6 +419,68 @@ public sealed class WorkspaceRepository : IWorkspaceRepository, IDisposable
         return PathGuard.ToRelativePosixPath(rootPath, targetPath);
     }
 
+    public async Task<string> SaveLoadScenarioAsync(
+        string rootPath,
+        LoadScenarioDefinition scenario,
+        string? existingRelativePath = null,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
+        ArgumentNullException.ThrowIfNull(scenario);
+
+        string targetPath;
+        if (!string.IsNullOrWhiteSpace(existingRelativePath))
+        {
+            string scopedPath = ValidateScopedRelativePath(
+                existingRelativePath,
+                SchemaConstants.LoadTestsDirectoryName,
+                SchemaConstants.LoadScenarioFileExtension);
+            targetPath = PathGuard.ResolveSafePath(rootPath, scopedPath);
+        }
+        else
+        {
+            string loadDir = PathGuard.ResolveSafePath(rootPath, SchemaConstants.LoadTestsDirectoryName);
+            Directory.CreateDirectory(loadDir);
+            string fileName = SlugGenerator.ResolveUniqueFileName(
+                loadDir,
+                scenario.Name,
+                SchemaConstants.LoadScenarioFileExtension);
+            targetPath = Path.Combine(loadDir, fileName);
+        }
+
+        LoadScenarioDocument document = DocumentMapper.ToDocument(scenario);
+        string json = _serializer.Serialize(document);
+        await _fileWriter
+            .WriteAllTextAsync(targetPath, json, restrictPermissions: false, cancellationToken)
+            .ConfigureAwait(false);
+
+        return PathGuard.ToRelativePosixPath(rootPath, targetPath);
+    }
+
+    public async Task DeleteLoadScenarioAsync(
+        string rootPath,
+        string relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentException.ThrowIfNullOrWhiteSpace(rootPath);
+        ArgumentException.ThrowIfNullOrWhiteSpace(relativePath);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        string scopedPath = ValidateScopedRelativePath(
+            relativePath,
+            SchemaConstants.LoadTestsDirectoryName,
+            SchemaConstants.LoadScenarioFileExtension);
+        string fullPath = PathGuard.ResolveSafePath(rootPath, scopedPath);
+
+        if (File.Exists(fullPath))
+        {
+            _selfWriteTracker?.RecordWrite(fullPath);
+            await DeleteWithRetryAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -591,6 +668,65 @@ public sealed class WorkspaceRepository : IWorkspaceRepository, IDisposable
                 }
 
                 result.Add(new PersistedItem<EnvironmentDefinition>(relativePath, domain));
+            }
+            catch (FormatException ex)
+            {
+                diagnostics.Add(new PersistenceDiagnostic(relativePath, PersistenceDiagnosticKind.InvalidDocument, ex.Message));
+            }
+        }
+
+        return result;
+    }
+
+    private async Task<List<PersistedItem<LoadScenarioDefinition>>> LoadScenariosAsync(
+        string normalizedRoot,
+        List<PersistenceDiagnostic> diagnostics,
+        CancellationToken cancellationToken)
+    {
+        var result = new List<PersistedItem<LoadScenarioDefinition>>();
+        string loadDir = Path.Combine(normalizedRoot, SchemaConstants.LoadTestsDirectoryName);
+        if (!Directory.Exists(loadDir))
+        {
+            return result;
+        }
+
+        string[] files = Directory
+            .GetFiles(loadDir, $"*{SchemaConstants.LoadScenarioFileExtension}", SearchOption.TopDirectoryOnly)
+            .OrderBy(static p => p, StringComparer.Ordinal)
+            .ToArray();
+
+        var seenIds = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (string filePath in files)
+        {
+            string relativePath = PathGuard.ToRelativePosixPath(normalizedRoot, filePath);
+            LoadScenarioDocument? doc = await TryReadDocumentAsync<LoadScenarioDocument>(
+                    filePath,
+                    relativePath,
+                    static d => d.SchemaVersion,
+                    "Load scenario document is empty.",
+                    diagnostics,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if (doc is null)
+            {
+                continue;
+            }
+
+            try
+            {
+                LoadScenarioDefinition domain = DocumentMapper.ToDomain(doc);
+                if (!seenIds.Add(domain.Id))
+                {
+                    diagnostics.Add(new PersistenceDiagnostic(
+                        relativePath,
+                        PersistenceDiagnosticKind.DuplicateId,
+                        $"Duplicate load scenario id '{domain.Id}'."));
+                    continue;
+                }
+
+                result.Add(new PersistedItem<LoadScenarioDefinition>(relativePath, domain));
             }
             catch (FormatException ex)
             {

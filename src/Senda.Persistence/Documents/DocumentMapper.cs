@@ -466,4 +466,183 @@ public static class DocumentMapper
 
         return filePath.Replace('\\', '/');
     }
+
+    public static LoadScenarioDocument ToDocument(LoadScenarioDefinition scenario)
+    {
+        ArgumentNullException.ThrowIfNull(scenario);
+
+        return new LoadScenarioDocument
+        {
+            SchemaVersion = SchemaConstants.CurrentSchemaVersion,
+            Id = scenario.Id,
+            Name = scenario.Name,
+            Description = scenario.Description,
+            EnvironmentId = scenario.EnvironmentId,
+            Profile = new LoadProfileDocument
+            {
+                Kind = ToCamelEnum(scenario.Profile.Kind),
+                Vus = scenario.Profile.Vus,
+                StartVus = scenario.Profile.StartVus,
+                DurationSeconds = scenario.Profile.DurationSeconds,
+                RampUpSeconds = scenario.Profile.RampUpSeconds,
+                HoldSeconds = scenario.Profile.HoldSeconds,
+                Stages = scenario.Profile.Stages
+                    .Select(static s => new LoadStageDocument
+                    {
+                        DurationSeconds = s.DurationSeconds,
+                        TargetVus = s.TargetVus
+                    })
+                    .ToArray(),
+                TargetRps = scenario.Profile.TargetRps,
+                MaxVusLimit = scenario.Profile.MaxVusLimit
+            },
+            Steps = scenario.Steps
+                .Select(static step => new LoadScenarioStepDocument
+                {
+                    RequestId = step.RequestId,
+                    TransportOverride = step.TransportOverride is null ? null : ToDocument(step.TransportOverride),
+                    Assertions = step.Assertions
+                        .Select(static a => new LoadAssertionDocument
+                        {
+                            Name = a.Name,
+                            Kind = a.Kind,
+                            Target = a.Target,
+                            ExpectedValue = a.ExpectedValue,
+                            ExpectedInt = a.ExpectedInt,
+                            MinInt = a.MinInt,
+                            MaxInt = a.MaxInt,
+                            MaxDurationMs = a.MaxDurationMs,
+                            IgnoreCase = a.IgnoreCase
+                        })
+                        .ToArray(),
+                    Extractions = step.Extractions
+                        .Select(static e => new LoadExtractionDocument
+                        {
+                            JsonPath = e.JsonPath,
+                            VariableKey = e.VariableKey,
+                            IsSecret = e.IsSecret,
+                            FailIfMissing = e.FailIfMissing
+                        })
+                        .ToArray()
+                })
+                .ToArray(),
+            DataFilePath = scenario.DataFilePath,
+            DataDistribution = ToCamelEnum(scenario.DataDistribution),
+            ThinkTimeMs = scenario.ThinkTimeMs,
+            IterationDelayMs = scenario.IterationDelayMs,
+            CookiesPerVu = scenario.CookiesPerVu,
+            IncludeSessionRuntime = scenario.IncludeSessionRuntime,
+            Thresholds = scenario.Thresholds
+                .Select(static t => new LoadThresholdDocument
+                {
+                    Id = t.Id,
+                    Metric = ToCamelEnum(t.Metric),
+                    Operator = ToCamelEnum(t.Operator),
+                    Threshold = t.Threshold,
+                    StepIndex = t.StepIndex,
+                    Label = t.Label
+                })
+                .ToArray()
+        };
+    }
+
+    public static LoadScenarioDefinition ToDomain(LoadScenarioDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        if (string.IsNullOrWhiteSpace(document.Id))
+        {
+            throw new FormatException("Load scenario document is missing required 'id'.");
+        }
+
+        if (string.IsNullOrWhiteSpace(document.Name))
+        {
+            throw new FormatException("Load scenario document is missing required 'name'.");
+        }
+
+        LoadProfileDocument profileDoc = document.Profile ?? new LoadProfileDocument();
+        LoadProfileKind profileKind = ParseEnumOrThrow<LoadProfileKind>(profileDoc.Kind, "profile.kind");
+        DataDistributionMode distribution = string.IsNullOrWhiteSpace(document.DataDistribution)
+            ? DataDistributionMode.RoundRobin
+            : ParseEnumOrThrow<DataDistributionMode>(document.DataDistribution, "dataDistribution");
+
+        return new LoadScenarioDefinition
+        {
+            Id = document.Id,
+            Name = document.Name,
+            Description = document.Description,
+            EnvironmentId = document.EnvironmentId,
+            Profile = new LoadProfileDefinition
+            {
+                Kind = profileKind,
+                Vus = profileDoc.Vus,
+                StartVus = profileDoc.StartVus,
+                DurationSeconds = profileDoc.DurationSeconds,
+                RampUpSeconds = profileDoc.RampUpSeconds,
+                HoldSeconds = profileDoc.HoldSeconds,
+                Stages = profileDoc.Stages?
+                    .Select(static s => new LoadStageDefinition(s.DurationSeconds, s.TargetVus))
+                    .ToArray() ?? [],
+                TargetRps = profileDoc.TargetRps,
+                MaxVusLimit = profileDoc.MaxVusLimit
+            },
+            Steps = document.Steps?
+                .Select(static step => new LoadScenarioStepDefinition
+                {
+                    RequestId = step.RequestId,
+                    TransportOverride = step.TransportOverride is null ? null : ToDomain(step.TransportOverride),
+                    Assertions = step.Assertions?
+                        .Select(static a => new LoadAssertionSpec
+                        {
+                            Name = a.Name,
+                            Kind = a.Kind,
+                            Target = a.Target,
+                            ExpectedValue = a.ExpectedValue,
+                            ExpectedInt = a.ExpectedInt,
+                            MinInt = a.MinInt,
+                            MaxInt = a.MaxInt,
+                            MaxDurationMs = a.MaxDurationMs,
+                            IgnoreCase = a.IgnoreCase
+                        })
+                        .ToArray() ?? [],
+                    Extractions = step.Extractions?
+                        .Select(static e => new LoadExtractionSpec(e.JsonPath, e.VariableKey, e.IsSecret, e.FailIfMissing))
+                        .ToArray() ?? []
+                })
+                .ToArray() ?? [],
+            DataFilePath = document.DataFilePath,
+            DataDistribution = distribution,
+            ThinkTimeMs = document.ThinkTimeMs,
+            IterationDelayMs = document.IterationDelayMs,
+            CookiesPerVu = document.CookiesPerVu,
+            IncludeSessionRuntime = document.IncludeSessionRuntime,
+            Thresholds = document.Thresholds?
+                .Select(static t => new LoadThresholdDefinition(
+                    t.Id,
+                    ParseEnumOrThrow<LoadThresholdMetric>(t.Metric, "thresholds.metric"),
+                    ParseEnumOrThrow<LoadThresholdOperator>(t.Operator, "thresholds.operator"),
+                    t.Threshold,
+                    t.StepIndex,
+                    t.Label))
+                .ToArray() ?? []
+        };
+    }
+
+    private static string ToCamelEnum<TEnum>(TEnum value) where TEnum : struct, Enum
+    {
+        string name = value.ToString();
+        return name.Length == 0 ? name : $"{char.ToLowerInvariant(name[0])}{name[1..]}";
+    }
+
+    private static TEnum ParseEnumOrThrow<TEnum>(string? raw, string fieldName) where TEnum : struct, Enum
+    {
+        if (string.IsNullOrWhiteSpace(raw) ||
+            !Enum.TryParse(raw.Trim(), ignoreCase: true, out TEnum parsed) ||
+            !Enum.IsDefined(parsed))
+        {
+            throw new FormatException($"Unsupported value '{raw}' for '{fieldName}'.");
+        }
+
+        return parsed;
+    }
 }

@@ -11,4 +11,5 @@ public sealed record WorkspaceSnapshot
     public IReadOnlyList<PersistedItem<EnvironmentDefinition>> Environments { get; init; } = [];
     public IReadOnlyList<PersistedItem<FolderDefinition>> Folders { get; init; } = [];
     public IReadOnlyList<PersistedItem<RequestDefinition>> Requests { get; init; } = [];
+    public IReadOnlyList<PersistedItem<LoadScenarioDefinition>> LoadScenarios { get; init; } = [];
 }
