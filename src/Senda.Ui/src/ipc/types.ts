@@ -114,8 +114,10 @@ export interface RequestDto {
   name: string;
   method?: string;
   urlTemplate: string;
+  pathParams?: KeyValueEntryDto[];
   queryParams?: KeyValueEntryDto[];
   headers?: KeyValueEntryDto[];
+  variables?: VariableItemDto[];
   body?: RequestBodyDto;
   transport?: TransportProfileDto | null;
 }
@@ -178,10 +180,84 @@ export interface RecentWorkspaceDto {
   lastOpenedAtUtc: string;
 }
 
+export interface CustomThemeColorsDto {
+  background: string;
+  surface: string;
+  surfaceElevated: string;
+  border: string;
+  text: string;
+  textMuted: string;
+  accent: string;
+  accentHover: string;
+  editorBackground: string;
+  editorGutter: string;
+  syntaxKey: string;
+  syntaxString: string;
+  syntaxNumber: string;
+  syntaxBoolean: string;
+  syntaxKeyword: string;
+}
+
+export interface CustomThemeDto {
+  id: string;
+  name: string;
+  baseMode: 'dark' | 'light' | (string & {});
+  colors: CustomThemeColorsDto;
+}
+
+export interface AppearanceSettingsDto {
+  activeThemeId: string;
+  editorFontSize: number;
+  customThemes: CustomThemeDto[];
+}
+
+export interface GeneralSettingsDto {
+  reopenLastWorkspace: boolean;
+  confirmUnsavedTabClose: boolean;
+}
+
+export interface EditorSettingsDto {
+  wordWrap: boolean;
+  tabSize: number;
+  autoFormatResponseJson: boolean;
+}
+
+export interface LoadTestSettingsDto {
+  vuWarningThreshold: number;
+  rpsWarningThreshold: number;
+  maxHistoryEntries: number;
+}
+
+export interface AppSettingsDto {
+  appearance: AppearanceSettingsDto;
+  general: GeneralSettingsDto;
+  httpDefaults: TransportProfileDto;
+  editor: EditorSettingsDto;
+  loadTest: LoadTestSettingsDto;
+}
+
+export interface RemoveRecentWorkspaceParams {
+  rootPath: string;
+}
+
+export interface OpenInExplorerParams {
+  rootPath?: string | null;
+}
+
+export interface OpenInExplorerResultDto {
+  opened: boolean;
+  path: string;
+}
+
+export interface SaveAppSettingsParams {
+  settings: AppSettingsDto;
+}
+
 export interface GlobalConfigDto {
   variables: VariableItemDto[];
   recentWorkspaces: RecentWorkspaceDto[];
   lastActiveWorkspacePath?: string | null;
+  settings?: AppSettingsDto | null;
 }
 
 export interface BootstrapDto {
@@ -886,6 +962,22 @@ export interface RpcMethodMap {
   'workspace.saveConfig': {
     params: SaveWorkspaceConfigParams;
     result: WorkspaceSnapshotDto;
+  };
+  'workspace.removeRecent': {
+    params: RemoveRecentWorkspaceParams;
+    result: GlobalConfigDto;
+  };
+  'workspace.clearRecent': {
+    params: undefined | Record<string, never>;
+    result: GlobalConfigDto;
+  };
+  'workspace.openInExplorer': {
+    params: OpenInExplorerParams | undefined;
+    result: OpenInExplorerResultDto;
+  };
+  'settings.save': {
+    params: SaveAppSettingsParams;
+    result: GlobalConfigDto;
   };
   'environment.save': {
     params: SaveEnvironmentParams;

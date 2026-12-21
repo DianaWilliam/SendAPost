@@ -2,6 +2,29 @@
 
 :root {
   color-scheme: dark;
+  --senda-bg: #020617;
+  --senda-surface: #0f172a;
+  --senda-surface-elevated: #1e293b;
+  --senda-border: #334155;
+  --senda-text: #f1f5f9;
+  --senda-text-muted: #94a3b8;
+  --senda-accent: #2563eb;
+  --senda-accent-hover: #3b82f6;
+  --senda-accent-soft: rgba(37, 99, 235, 0.25);
+  --senda-editor-bg: #020617;
+  --senda-editor-gutter: #0b1220;
+  --senda-editor-font-size: 12px;
+  --senda-editor-selection: rgba(59, 130, 246, 0.32);
+  --senda-editor-active-line: rgba(30, 41, 59, 0.38);
+  --senda-scrollbar-thumb: #334155;
+  --senda-scrollbar-thumb-hover: #475569;
+  --senda-syntax-key: #7dd3fc;
+  --senda-syntax-string: #86efac;
+  --senda-syntax-number: #fdba74;
+  --senda-syntax-boolean: #f9a8d4;
+  --senda-syntax-keyword: #93c5fd;
+  --senda-syntax-punct: #94a3b8;
+  --senda-syntax-comment: #64748b;
 }
 
 html,
@@ -9,11 +32,13 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  background-color: var(--senda-bg);
+  color: var(--senda-text);
 }
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgb(51 65 85) transparent;
+  scrollbar-color: var(--senda-scrollbar-thumb) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -26,10 +51,10 @@ body,
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: rgb(51 65 85);
+  background-color: var(--senda-scrollbar-thumb);
   border-radius: 9999px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background-color: rgb(71 85 105);
+  background-color: var(--senda-scrollbar-thumb-hover);
 }

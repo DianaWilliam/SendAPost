@@ -3,6 +3,7 @@ import { AlertCircle, Check, Copy, Loader2, ShieldAlert, Table2, Terminal } from
 import { CodeEditor, type CodeEditorLanguage } from '../../editor/CodeEditor';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useResponseInspectionStore } from '../../state/responseInspectionStore';
+import { useSettingsStore } from '../../state/settingsStore';
 import {
   formatBytes,
   formatDurationMs,
@@ -24,12 +25,17 @@ export function ResponsePane() {
   const cancelActiveExecution = useRequestEditorStore((s) => s.cancelActiveExecution);
   const loadResponseBodyChunk = useRequestEditorStore((s) => s.loadResponseBodyChunk);
 
-  const [rawView, setRawView] = useState(false);
+  const autoFormatResponseJson = useSettingsStore((s) => s.settings.editor.autoFormatResponseJson);
+  const [rawView, setRawView] = useState(!autoFormatResponseJson);
   const [copied, setCopied] = useState(false);
   const [extractTarget, setExtractTarget] = useState<ExtractRuntimeTarget | null>(null);
 
   const summary = lastResult?.outcome === 'success' ? lastResult.response ?? null : null;
   const responseId = summary?.responseId ?? null;
+
+  useEffect(() => {
+    setRawView(!autoFormatResponseJson);
+  }, [autoFormatResponseJson, responseId]);
   const inspectionEntry = useResponseInspectionStore((s) =>
     responseId ? s.entries[responseId] : undefined,
   );

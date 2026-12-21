@@ -224,14 +224,22 @@ export interface LoadValidationResult {
   warnings: string[];
 }
 
+export interface LoadWarningThresholds {
+  vus: number;
+  rps: number;
+}
+
 export function validateLoadTestConfig(
   stepCount: number,
   profile: LoadProfileDto,
   thinkTimeMs: number,
   iterationDelayMs: number,
+  warningThresholds?: LoadWarningThresholds,
 ): LoadValidationResult {
   const errors: string[] = [];
   const warnings: string[] = [];
+  const vuWarning = warningThresholds?.vus ?? LOAD_LIMITS.highLoadWarningVus;
+  const rpsWarning = warningThresholds?.rps ?? LOAD_LIMITS.highLoadWarningRps;
 
   if (stepCount <= 0) {
     errors.push('Add at least one request step to run a load test.');
@@ -255,8 +263,8 @@ export function validateLoadTestConfig(
     ) {
       errors.push(`Duration must be between ${LOAD_LIMITS.minDurationSeconds} and ${LOAD_LIMITS.maxDurationSeconds}s.`);
     }
-    if (profile.vus > LOAD_LIMITS.highLoadWarningVus) {
-      warnings.push(`High load (${profile.vus} VUs) may saturate local CPU, sockets, or target server.`);
+    if (profile.vus > vuWarning) {
+      warnings.push(`High load (${profile.vus} VUs) exceeds warning threshold (${vuWarning} VUs).`);
     }
   } else if (profile.kind === 'rampUp') {
     if (
@@ -271,8 +279,8 @@ export function validateLoadTestConfig(
     if (total < LOAD_LIMITS.minDurationSeconds || total > LOAD_LIMITS.maxDurationSeconds) {
       errors.push(`Total duration (ramp + hold) must be between 1 and ${LOAD_LIMITS.maxDurationSeconds}s.`);
     }
-    if (Math.max(profile.startVus, profile.vus) > LOAD_LIMITS.highLoadWarningVus) {
-      warnings.push('Peak VUs above 100 may impact local machine resources.');
+    if (Math.max(profile.startVus, profile.vus) > vuWarning) {
+      warnings.push(`Peak VUs above ${vuWarning} may impact local machine resources.`);
     }
   } else if (profile.kind === 'stages') {
     if (profile.stages.length === 0 || profile.stages.length > LOAD_LIMITS.maxStages) {
@@ -296,8 +304,8 @@ export function validateLoadTestConfig(
       if (total > LOAD_LIMITS.maxDurationSeconds) {
         errors.push(`Total stages duration cannot exceed ${LOAD_LIMITS.maxDurationSeconds}s.`);
       }
-      if (peak > LOAD_LIMITS.highLoadWarningVus) {
-        warnings.push(`Peak stage (${peak} VUs) exceeds ${LOAD_LIMITS.highLoadWarningVus} VUs.`);
+      if (peak > vuWarning) {
+        warnings.push(`Peak stage (${peak} VUs) exceeds ${vuWarning} VUs.`);
       }
     }
   } else if (profile.kind === 'targetRps') {
@@ -313,8 +321,8 @@ export function validateLoadTestConfig(
     ) {
       errors.push(`Duration must be between ${LOAD_LIMITS.minDurationSeconds} and ${LOAD_LIMITS.maxDurationSeconds}s.`);
     }
-    if (profile.targetRps > LOAD_LIMITS.highLoadWarningRps) {
-      warnings.push(`High target rate (${profile.targetRps} RPS) may cause dropped iterations locally.`);
+    if (profile.targetRps > rpsWarning) {
+      warnings.push(`High target rate (${profile.targetRps} RPS) exceeds warning threshold (${rpsWarning} RPS).`);
     }
   }
 

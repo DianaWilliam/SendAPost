@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Clock, FolderOpen, FolderPlus, ArrowRight } from 'lucide-react';
+import { Clock, FolderOpen, FolderPlus, ArrowRight, X } from 'lucide-react';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 
 export function EmptyWorkspaceView() {
@@ -7,6 +7,7 @@ export function EmptyWorkspaceView() {
   const isLoadingWorkspace = useWorkspaceStore((s) => s.isLoadingWorkspace);
   const pickDirectory = useWorkspaceStore((s) => s.pickDirectory);
   const openWorkspace = useWorkspaceStore((s) => s.openWorkspace);
+  const removeRecentWorkspace = useWorkspaceStore((s) => s.removeRecentWorkspace);
   const initializeWorkspace = useWorkspaceStore((s) => s.initializeWorkspace);
 
   const [openPath, setOpenPath] = useState('');
@@ -89,23 +90,39 @@ export function EmptyWorkspaceView() {
               </div>
               <div className="flex max-h-44 flex-col gap-1.5 overflow-auto">
                 {recentWorkspaces.map((recent) => (
-                  <button
+                  <div
                     key={recent.rootPath}
-                    type="button"
-                    disabled={isLoadingWorkspace}
-                    onClick={() => void openWorkspace(recent.rootPath)}
-                    className="group flex items-center justify-between rounded-lg border border-slate-800/90 bg-slate-950/60 px-3 py-2 text-left hover:border-slate-700 hover:bg-slate-800/70"
+                    className="group flex items-center justify-between gap-1 rounded-lg border border-slate-800/90 bg-slate-950/60 px-2 py-1.5 hover:border-slate-700 hover:bg-slate-800/70"
                   >
-                    <div className="min-w-0">
-                      <div className="truncate text-xs font-medium text-slate-200">
-                        {recent.name}
+                    <button
+                      type="button"
+                      disabled={isLoadingWorkspace}
+                      onClick={() => void openWorkspace(recent.rootPath)}
+                      className="flex min-w-0 flex-1 items-center justify-between gap-2 px-1 py-0.5 text-left"
+                    >
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-medium text-slate-200">
+                          {recent.name}
+                        </div>
+                        <div className="truncate font-mono text-[11px] text-slate-500">
+                          {recent.rootPath}
+                        </div>
                       </div>
-                      <div className="truncate font-mono text-[11px] text-slate-500">
-                        {recent.rootPath}
-                      </div>
-                    </div>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-600 group-hover:text-slate-300" />
-                  </button>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-slate-600 group-hover:text-slate-300" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        void removeRecentWorkspace(recent.rootPath);
+                      }}
+                      className="rounded p-1 text-slate-500 opacity-0 transition-opacity hover:bg-slate-700 hover:text-rose-300 group-hover:opacity-100"
+                      title="Remove from recent workspaces"
+                      aria-label={`Remove ${recent.name} from recent workspaces`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
                 ))}
               </div>
             </div>

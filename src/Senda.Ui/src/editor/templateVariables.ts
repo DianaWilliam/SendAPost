@@ -1,4 +1,5 @@
-import type { InspectVariablesResultDto, InspectedVariableDto } from '../ipc/types';
+import type { InspectVariablesResultDto, InspectedVariableDto, VariableItemDto } from '../ipc/types';
+export { findPathParamMatches, type PathParamMatch } from '../utils/pathParams';
 
 export const TEMPLATE_VARIABLE_REGEX = /\{\{[ \t]*([^{}\r\n]+?)[ \t]*\}\}/g;
 
@@ -52,6 +53,57 @@ export function buildInspectedVariableMap(
     if (variable.key) {
       map.set(variable.key, variable);
     }
+  }
+
+  return map;
+}
+
+export function mergeRequestVariablesIntoMap(
+  inspected: InspectVariablesResultDto | null | undefined,
+  requestVariables: readonly VariableItemDto[] | undefined,
+): ReadonlyMap<string, InspectedVariableDto> {
+  const map = new Map<string, InspectedVariableDto>(buildInspectedVariableMap(inspected));
+  if (!requestVariables || requestVariables.length === 0) {
+    return map;
+  }
+
+  for (const item of requestVariables) {
+    const key = item.key?.trim();
+    if (!key || item.enabled === false) {
+      continue;
+    }
+
+    const rawVal = item.value ?? '';
+    const existing = map.get(key);
+    const requestLayerEntry = {
+      layer: 'Request',
+      isSecret: false,
+      previewValue: rawVal,
+    };
+
+    if (!existing) {
+      map.set(key, {
+        key,
+        effectiveLayer: 'Request',
+        isSecret: false,
+        previewValue: rawVal,
+        layers: [requestLayerEntry],
+      });
+      continue;
+    }
+
+    // Precedence: Global < Workspace < Environment < Request < DataFile < Runtime.
+    const layersWithoutRequest = existing.layers.filter((l) => l.layer !== 'Request');
+    const nextLayers = [...layersWithoutRequest, requestLayerEntry];
+    const runtimeWins = existing.effectiveLayer === 'Runtime' || existing.effectiveLayer === 'DataFile';
+
+    map.set(key, {
+      key,
+      effectiveLayer: runtimeWins ? existing.effectiveLayer : 'Request',
+      isSecret: runtimeWins ? existing.isSecret : false,
+      previewValue: runtimeWins ? existing.previewValue : rawVal,
+      layers: nextLayers,
+    });
   }
 
   return map;

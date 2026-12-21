@@ -13,6 +13,7 @@ import {
 } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
 import type { InspectedVariableDto } from '../ipc/types';
+import { useSettingsStore } from '../state/settingsStore';
 import { sendaEditorTheme, sendaHighlightStyle } from './sendaTheme';
 import {
   createVariableExtension,
@@ -68,6 +69,14 @@ export function CodeEditor({
   const viewRef = useRef<EditorView | null>(null);
   const prevDocumentKeyRef = useRef<string>(documentKey);
 
+  const wordWrap = useSettingsStore((s) => s.settings.editor.wordWrap);
+  const tabSize = useSettingsStore((s) => s.settings.editor.tabSize);
+
+  const wordWrapRef = useRef(wordWrap);
+  wordWrapRef.current = wordWrap;
+  const tabSizeRef = useRef(tabSize);
+  tabSizeRef.current = tabSize;
+
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
@@ -102,6 +111,8 @@ export function CodeEditor({
     variables: Compartment;
     lineNumbers: Compartment;
     ariaLabel: Compartment;
+    wordWrap: Compartment;
+    tabSize: Compartment;
   } | null>(null);
 
   if (!compartmentsRef.current) {
@@ -112,6 +123,8 @@ export function CodeEditor({
       variables: new Compartment(),
       lineNumbers: new Compartment(),
       ariaLabel: new Compartment(),
+      wordWrap: new Compartment(),
+      tabSize: new Compartment(),
     };
   }
 
@@ -120,7 +133,8 @@ export function CodeEditor({
     const extensions: Extension[] = [
       sendaEditorTheme,
       sendaHighlightStyle,
-      EditorView.lineWrapping,
+      comp.wordWrap.of(wordWrapRef.current ? EditorView.lineWrapping : []),
+      comp.tabSize.of(EditorState.tabSize.of(tabSizeRef.current)),
       bracketMatching(),
       indentOnInput(),
       search({ top: true }),
@@ -279,6 +293,30 @@ export function CodeEditor({
       ),
     });
   }, [enableVariables]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    const comp = compartmentsRef.current;
+    if (!view || !comp) {
+      return;
+    }
+
+    view.dispatch({
+      effects: comp.wordWrap.reconfigure(wordWrap ? EditorView.lineWrapping : []),
+    });
+  }, [wordWrap]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    const comp = compartmentsRef.current;
+    if (!view || !comp) {
+      return;
+    }
+
+    view.dispatch({
+      effects: comp.tabSize.reconfigure(EditorState.tabSize.of(tabSize)),
+    });
+  }, [tabSize]);
 
   useEffect(() => {
     const view = viewRef.current;

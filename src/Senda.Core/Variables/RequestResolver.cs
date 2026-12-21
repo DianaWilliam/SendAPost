@@ -24,12 +24,35 @@ public sealed class RequestResolver : IRequestResolver
 
         var reports = new List<VariableResolutionReport>();
 
-        string resolvedBaseUrl = ResolveText(definition.UrlTemplate, scopes, reports);
-        List<KeyValuePair<string, string>> resolvedQueryParams = ResolveEntries(definition.QueryParams, scopes, reports);
+        VariableScopeChain effectiveScopes = definition.Variables.Count > 0
+            ? scopes.WithLayer(VariableLayer.Request, definition.Variables)
+            : scopes;
+
+        string resolvedBaseUrl = ResolveText(definition.UrlTemplate, effectiveScopes, reports);
+        if (definition.PathParams.Count > 0)
+        {
+            var resolvedPathParams = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (KeyValueEntry entry in definition.PathParams)
+            {
+                if (!entry.Enabled || string.IsNullOrWhiteSpace(entry.Key))
+                {
+                    continue;
+                }
+
+                resolvedPathParams[entry.Key.Trim()] = ResolveText(entry.Value, effectiveScopes, reports);
+            }
+
+            if (resolvedPathParams.Count > 0)
+            {
+                resolvedBaseUrl = PathParamParser.Substitute(resolvedBaseUrl, resolvedPathParams, out _);
+            }
+        }
+
+        List<KeyValuePair<string, string>> resolvedQueryParams = ResolveEntries(definition.QueryParams, effectiveScopes, reports);
         string finalUrl = AppendQueryParams(resolvedBaseUrl, resolvedQueryParams);
 
-        List<KeyValuePair<string, string>> resolvedHeaders = ResolveEntries(definition.Headers, scopes, reports);
-        HttpRequestBody resolvedBody = ResolveBody(definition.Body, scopes, reports);
+        List<KeyValuePair<string, string>> resolvedHeaders = ResolveEntries(definition.Headers, effectiveScopes, reports);
+        HttpRequestBody resolvedBody = ResolveBody(definition.Body, effectiveScopes, reports);
 
         VariableResolutionReport mergedReport = VariableResolutionReport.Merge(reports);
 

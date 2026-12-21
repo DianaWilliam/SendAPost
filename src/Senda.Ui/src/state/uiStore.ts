@@ -37,6 +37,7 @@ interface UiState {
   showCommandPalette: boolean;
   commandPaletteInitialQuery: string;
   showShortcutsModal: boolean;
+  showSettingsModal: boolean;
   showCreateWorkspaceModal: boolean;
   showImportCurlModal: boolean;
   showExportCurlModal: boolean;
@@ -66,6 +67,7 @@ interface UiState {
   openCommandPalette: (initialQuery?: string) => void;
   closeCommandPalette: () => void;
   setShowShortcutsModal: (show: boolean) => void;
+  setShowSettingsModal: (show: boolean) => void;
   setShowCreateWorkspaceModal: (show: boolean) => void;
   setShowImportCurlModal: (show: boolean) => void;
   setShowExportCurlModal: (show: boolean) => void;
@@ -104,6 +106,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   showCommandPalette: false,
   commandPaletteInitialQuery: '',
   showShortcutsModal: false,
+  showSettingsModal: false,
   showCreateWorkspaceModal: false,
   showImportCurlModal: false,
   showExportCurlModal: false,
@@ -212,6 +215,10 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   setShowShortcutsModal: (show) => {
     set({ showShortcutsModal: show });
+  },
+
+  setShowSettingsModal: (show) => {
+    set({ showSettingsModal: show });
   },
 
   setShowCreateWorkspaceModal: (show) => {

@@ -66,3 +66,13 @@ public sealed record WorkspaceChangedEventDto(
     bool RequiresFullReload,
     IReadOnlyList<string> ChangedPaths,
     WorkspaceSnapshotDto Snapshot);
+
+public sealed record RemoveRecentWorkspaceParams(string RootPath);
+
+public sealed record OpenInExplorerParams(string? RootPath = null);
+
+public sealed record OpenInExplorerResultDto(
+    bool Opened,
+    string Path);
+
+public sealed record SaveAppSettingsParams(AppSettingsDto Settings);

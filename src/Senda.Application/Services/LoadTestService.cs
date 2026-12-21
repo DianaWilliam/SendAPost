@@ -514,8 +514,9 @@ public sealed class LoadTestService : ILoadTestService
             {
                 try
                 {
+                    int maxHistoryEntries = _session.GlobalConfig.Settings.LoadTest.MaxHistoryEntries;
                     LoadHistoryEntry entry = BuildHistoryEntry(record, terminalSummary);
-                    await _historyStore.AppendAsync(record.WorkspaceRootPath, entry, CancellationToken.None)
+                    await _historyStore.AppendAsync(record.WorkspaceRootPath, entry, maxHistoryEntries, CancellationToken.None)
                         .ConfigureAwait(false);
                     historyEntryDto = ToDto(entry);
                 }

@@ -156,8 +156,12 @@ public static class DocumentMapper
             Name = request.Name,
             Method = request.Method,
             UrlTemplate = request.UrlTemplate,
+            PathParams = request.PathParams.Count == 0 ? null : request.PathParams.Select(ToDocument).ToArray(),
             QueryParams = request.QueryParams.Select(ToDocument).ToArray(),
             Headers = request.Headers.Select(ToDocument).ToArray(),
+            Variables = request.Variables.Count == 0
+                ? null
+                : request.Variables.Select(ToRequestVariableDocument).ToArray(),
             Body = ToDocument(request.Body),
             Transport = request.Transport is null ? null : ToDocument(request.Transport)
         };
@@ -190,8 +194,10 @@ public static class DocumentMapper
             Name = document.Name,
             Method = method,
             UrlTemplate = document.UrlTemplate,
+            PathParams = document.PathParams?.Select(ToDomain).ToArray() ?? [],
             QueryParams = document.QueryParams?.Select(ToDomain).ToArray() ?? [],
             Headers = document.Headers?.Select(ToDomain).ToArray() ?? [],
+            Variables = ToDomainRequestVariables(document.Variables),
             Body = document.Body is null ? HttpRequestBody.None : ToDomain(document.Body),
             Transport = document.Transport is null ? null : ToDomain(document.Transport)
         };
@@ -213,7 +219,8 @@ public static class DocumentMapper
                     LastOpenedAtUtc = r.LastOpenedAtUtc
                 })
                 .ToArray(),
-            LastActiveWorkspacePath = config.LastActiveWorkspacePath
+            LastActiveWorkspacePath = config.LastActiveWorkspacePath,
+            Settings = ToDocument(config.Settings)
         };
     }
 
@@ -231,8 +238,191 @@ public static class DocumentMapper
                 .ToArray() ?? [],
             LastActiveWorkspacePath = string.IsNullOrWhiteSpace(document.LastActiveWorkspacePath)
                 ? null
-                : document.LastActiveWorkspacePath
+                : document.LastActiveWorkspacePath,
+            Settings = document.Settings is null ? AppSettings.Default : ToDomain(document.Settings)
         };
+    }
+
+    private static AppSettingsDocument ToDocument(AppSettings settings)
+    {
+        return new AppSettingsDocument
+        {
+            Appearance = new AppearanceSettingsDocument
+            {
+                ActiveThemeId = settings.Appearance.ActiveThemeId,
+                EditorFontSize = settings.Appearance.EditorFontSize,
+                CustomThemes = settings.Appearance.CustomThemes.Count == 0
+                    ? []
+                    : settings.Appearance.CustomThemes.Select(ToDocument).ToArray()
+            },
+            General = new GeneralSettingsDocument
+            {
+                ReopenLastWorkspace = settings.General.ReopenLastWorkspace,
+                ConfirmUnsavedTabClose = settings.General.ConfirmUnsavedTabClose
+            },
+            HttpDefaults = ToDocument(settings.HttpDefaults),
+            Editor = new EditorSettingsDocument
+            {
+                WordWrap = settings.Editor.WordWrap,
+                TabSize = settings.Editor.TabSize,
+                AutoFormatResponseJson = settings.Editor.AutoFormatResponseJson
+            },
+            LoadTest = new LoadTestSettingsDocument
+            {
+                VuWarningThreshold = settings.LoadTest.VuWarningThreshold,
+                RpsWarningThreshold = settings.LoadTest.RpsWarningThreshold,
+                MaxHistoryEntries = settings.LoadTest.MaxHistoryEntries
+            }
+        };
+    }
+
+    private static AppSettings ToDomain(AppSettingsDocument document)
+    {
+        AppearanceSettings appearance = document.Appearance is null
+            ? new AppearanceSettings()
+            : new AppearanceSettings
+            {
+                ActiveThemeId = string.IsNullOrWhiteSpace(document.Appearance.ActiveThemeId)
+                    ? AppearanceSettings.DefaultThemeId
+                    : document.Appearance.ActiveThemeId.Trim(),
+                EditorFontSize = Math.Clamp(document.Appearance.EditorFontSize, 10, 22),
+                CustomThemes = document.Appearance.CustomThemes?
+                    .Where(t => !string.IsNullOrWhiteSpace(t.Id) && !string.IsNullOrWhiteSpace(t.Name) && t.Colors is not null)
+                    .Select(ToDomain)
+                    .ToArray() ?? []
+            };
+
+        GeneralSettings general = document.General is null
+            ? new GeneralSettings()
+            : new GeneralSettings
+            {
+                ReopenLastWorkspace = document.General.ReopenLastWorkspace,
+                ConfirmUnsavedTabClose = document.General.ConfirmUnsavedTabClose
+            };
+
+        TransportProfile httpDefaults = document.HttpDefaults is null
+            ? TransportProfile.Default
+            : ToDomain(document.HttpDefaults);
+
+        EditorSettings editor = document.Editor is null
+            ? new EditorSettings()
+            : new EditorSettings
+            {
+                WordWrap = document.Editor.WordWrap,
+                TabSize = Math.Clamp(document.Editor.TabSize, 2, 8),
+                AutoFormatResponseJson = document.Editor.AutoFormatResponseJson
+            };
+
+        LoadTestSettings loadTest = document.LoadTest is null
+            ? new LoadTestSettings()
+            : new LoadTestSettings
+            {
+                VuWarningThreshold = Math.Clamp(document.LoadTest.VuWarningThreshold, 1, 500),
+                RpsWarningThreshold = Math.Clamp(document.LoadTest.RpsWarningThreshold, 1, 5000),
+                MaxHistoryEntries = Math.Clamp(document.LoadTest.MaxHistoryEntries, 10, 200)
+            };
+
+        return new AppSettings
+        {
+            Appearance = appearance,
+            General = general,
+            HttpDefaults = httpDefaults,
+            Editor = editor,
+            LoadTest = loadTest
+        };
+    }
+
+    private static CustomThemeDocument ToDocument(CustomThemeDefinition theme)
+    {
+        return new CustomThemeDocument
+        {
+            Id = theme.Id,
+            Name = theme.Name,
+            BaseMode = theme.BaseMode,
+            Colors = new CustomThemeColorsDocument
+            {
+                Background = theme.Colors.Background,
+                Surface = theme.Colors.Surface,
+                SurfaceElevated = theme.Colors.SurfaceElevated,
+                Border = theme.Colors.Border,
+                Text = theme.Colors.Text,
+                TextMuted = theme.Colors.TextMuted,
+                Accent = theme.Colors.Accent,
+                AccentHover = theme.Colors.AccentHover,
+                EditorBackground = theme.Colors.EditorBackground,
+                EditorGutter = theme.Colors.EditorGutter,
+                SyntaxKey = theme.Colors.SyntaxKey,
+                SyntaxString = theme.Colors.SyntaxString,
+                SyntaxNumber = theme.Colors.SyntaxNumber,
+                SyntaxBoolean = theme.Colors.SyntaxBoolean,
+                SyntaxKeyword = theme.Colors.SyntaxKeyword
+            }
+        };
+    }
+
+    private static CustomThemeDefinition ToDomain(CustomThemeDocument doc)
+    {
+        CustomThemeColorsDocument colors = doc.Colors ?? new CustomThemeColorsDocument();
+        string baseMode = string.Equals(doc.BaseMode, "light", StringComparison.OrdinalIgnoreCase)
+            ? "light"
+            : "dark";
+
+        return new CustomThemeDefinition(
+            doc.Id.Trim(),
+            doc.Name.Trim(),
+            baseMode,
+            new CustomThemeColors
+            {
+                Background = colors.Background,
+                Surface = colors.Surface,
+                SurfaceElevated = colors.SurfaceElevated,
+                Border = colors.Border,
+                Text = colors.Text,
+                TextMuted = colors.TextMuted,
+                Accent = colors.Accent,
+                AccentHover = colors.AccentHover,
+                EditorBackground = colors.EditorBackground,
+                EditorGutter = colors.EditorGutter,
+                SyntaxKey = colors.SyntaxKey,
+                SyntaxString = colors.SyntaxString,
+                SyntaxNumber = colors.SyntaxNumber,
+                SyntaxBoolean = colors.SyntaxBoolean,
+                SyntaxKeyword = colors.SyntaxKeyword
+            });
+    }
+
+    private static VariableEntryDocument ToRequestVariableDocument(VariableDefinition variable)
+    {
+        return new VariableEntryDocument
+        {
+            Key = variable.Key,
+            Value = variable.Value,
+            IsSecret = false,
+            Enabled = variable.Enabled,
+            Description = variable.Description
+        };
+    }
+
+    private static VariableDefinition[] ToDomainRequestVariables(IReadOnlyList<VariableEntryDocument>? documents)
+    {
+        if (documents is null || documents.Count == 0)
+        {
+            return [];
+        }
+
+        var result = new VariableDefinition[documents.Count];
+        for (int i = 0; i < documents.Count; i++)
+        {
+            VariableEntryDocument doc = documents[i];
+            result[i] = new VariableDefinition(
+                doc.Key,
+                doc.Value ?? string.Empty,
+                IsSecret: false,
+                doc.Enabled,
+                doc.Description);
+        }
+
+        return result;
     }
 
     private static VariableEntryDocument ToSanitizedDocument(VariableDefinition variable)

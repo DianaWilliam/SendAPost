@@ -2,6 +2,7 @@ using Senda.Application.Contracts;
 using Senda.Application.Ipc;
 using Senda.Application.State;
 using Senda.Core.Domain;
+using Senda.Persistence.Documents;
 using Senda.Persistence.Repositories;
 
 namespace Senda.Application.Services;
@@ -60,6 +61,20 @@ public interface IWorkspaceService
         SaveGlobalConfigParams request,
         CancellationToken cancellationToken = default);
 
+    Task<GlobalConfigDto> RemoveRecentWorkspaceAsync(
+        RemoveRecentWorkspaceParams request,
+        CancellationToken cancellationToken = default);
+
+    Task<GlobalConfigDto> ClearRecentWorkspacesAsync(CancellationToken cancellationToken = default);
+
+    Task<OpenInExplorerResultDto> OpenWorkspaceInExplorerAsync(
+        OpenInExplorerParams request,
+        CancellationToken cancellationToken = default);
+
+    Task<GlobalConfigDto> SaveAppSettingsAsync(
+        SaveAppSettingsParams request,
+        CancellationToken cancellationToken = default);
+
     RevealSecretResultDto RevealSecret(RevealSecretParams request);
 }
 
@@ -68,11 +83,13 @@ public sealed class WorkspaceService : IWorkspaceService
     private readonly IWorkspaceSession _session;
     private readonly IWorkspaceRepository _workspaceRepository;
     private readonly INativeDialogService _nativeDialogService;
+    private readonly IShellExplorerService _shellExplorerService;
 
     public WorkspaceService(
         IWorkspaceSession session,
         IWorkspaceRepository workspaceRepository,
-        INativeDialogService nativeDialogService)
+        INativeDialogService nativeDialogService,
+        IShellExplorerService? shellExplorerService = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(workspaceRepository);
@@ -81,6 +98,7 @@ public sealed class WorkspaceService : IWorkspaceService
         _session = session;
         _workspaceRepository = workspaceRepository;
         _nativeDialogService = nativeDialogService;
+        _shellExplorerService = shellExplorerService ?? new OsShellExplorerService();
     }
 
     public async Task<BootstrapDto> GetBootstrapAsync(CancellationToken cancellationToken = default)
@@ -89,30 +107,55 @@ public sealed class WorkspaceService : IWorkspaceService
         WorkspaceSnapshot? activeWorkspace = _session.CurrentWorkspace;
         string? startupWarning = null;
 
-        if (activeWorkspace is null && !string.IsNullOrWhiteSpace(globalConfig.LastActiveWorkspacePath))
+        bool configChanged = false;
+        List<RecentWorkspaceEntry> validRecents = PruneMissingRecentWorkspaces(globalConfig.RecentWorkspaces, out bool prunedAny);
+        if (prunedAny)
+        {
+            globalConfig = globalConfig with { RecentWorkspaces = validRecents };
+            configChanged = true;
+        }
+
+        if (activeWorkspace is null &&
+            globalConfig.Settings.General.ReopenLastWorkspace &&
+            !string.IsNullOrWhiteSpace(globalConfig.LastActiveWorkspacePath))
         {
             string lastPath = globalConfig.LastActiveWorkspacePath;
             try
             {
+                if (!WorkspaceDirectoryExists(lastPath))
+                {
+                    throw new DirectoryNotFoundException($"Workspace directory or '{SchemaConstants.WorkspaceFileName}' not found.");
+                }
+
                 WorkspaceLoadResult reopened = await _session
                     .OpenWorkspaceAsync(lastPath, cancellationToken)
                     .ConfigureAwait(false);
                 activeWorkspace = reopened.Snapshot;
+                globalConfig = _session.GlobalConfig;
             }
             catch (Exception ex) when (ex is ApplicationErrorException or DirectoryNotFoundException or IOException or UnauthorizedAccessException)
             {
-                GlobalConfig cleared = _session.GlobalConfig with { LastActiveWorkspacePath = null };
-                try
+                List<RecentWorkspaceEntry> filtered = RemoveRecentPath(globalConfig.RecentWorkspaces, lastPath, out _);
+                globalConfig = globalConfig with
                 {
-                    await _session.SaveGlobalConfigAsync(cleared, cancellationToken).ConfigureAwait(false);
-                }
-                catch (Exception saveEx) when (saveEx is IOException or UnauthorizedAccessException)
-                {
-                    // Keep warning visible even if clearing global config fails.
-                }
-
+                    LastActiveWorkspacePath = null,
+                    RecentWorkspaces = filtered
+                };
+                configChanged = true;
                 startupWarning = $"Could not reopen last workspace '{lastPath}': {ex.Message}";
                 activeWorkspace = null;
+            }
+        }
+
+        if (configChanged)
+        {
+            try
+            {
+                await _session.SaveGlobalConfigAsync(globalConfig, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception saveEx) when (saveEx is IOException or UnauthorizedAccessException)
+            {
+                // Keep bootstrap responsive even if persisting cleaned recents fails.
             }
 
             globalConfig = _session.GlobalConfig;
@@ -158,9 +201,29 @@ public sealed class WorkspaceService : IWorkspaceService
             throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Parameter 'workspaceName' is required.");
         }
 
+        GlobalConfig globalConfig = await _session.EnsureGlobalConfigLoadedAsync(cancellationToken).ConfigureAwait(false);
+
         WorkspaceSnapshot snapshot = await _session
             .InitializeWorkspaceAsync(request.RootPath, request.WorkspaceName, cancellationToken)
             .ConfigureAwait(false);
+
+        if (globalConfig.Settings.HttpDefaults != TransportProfile.Default)
+        {
+            WorkspaceConfig updatedConfig = snapshot.Config with
+            {
+                DefaultTransport = globalConfig.Settings.HttpDefaults
+            };
+            await _workspaceRepository
+                .SaveWorkspaceConfigAsync(snapshot.RootPath, updatedConfig, cancellationToken)
+                .ConfigureAwait(false);
+            WorkspaceLoadResult reloaded = await _session
+                .ReloadCurrentWorkspaceAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (reloaded.Snapshot is not null)
+            {
+                snapshot = reloaded.Snapshot;
+            }
+        }
 
         return ContractMapper.ToDto(snapshot, _session.CurrentDiagnostics, _session.ActiveEnvironmentId);
     }
@@ -176,11 +239,19 @@ public sealed class WorkspaceService : IWorkspaceService
             throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Parameter 'rootPath' is required.");
         }
 
-        WorkspaceLoadResult result = await _session
-            .OpenWorkspaceAsync(request.RootPath, cancellationToken)
-            .ConfigureAwait(false);
+        try
+        {
+            WorkspaceLoadResult result = await _session
+                .OpenWorkspaceAsync(request.RootPath, cancellationToken)
+                .ConfigureAwait(false);
 
-        return ContractMapper.ToDto(result.Snapshot!, result.Diagnostics, _session.ActiveEnvironmentId);
+            return ContractMapper.ToDto(result.Snapshot!, result.Diagnostics, _session.ActiveEnvironmentId);
+        }
+        catch (ApplicationErrorException ex) when (ex.Code == IpcErrorCodes.NotFound && !WorkspaceDirectoryExists(request.RootPath))
+        {
+            await TryRemoveRecentPathAsync(request.RootPath, cancellationToken).ConfigureAwait(false);
+            throw;
+        }
     }
 
     public WorkspaceSnapshotDto? GetCurrentWorkspaceSnapshot()
@@ -457,8 +528,111 @@ public sealed class WorkspaceService : IWorkspaceService
             updated = updated with { RecentWorkspaces = current.RecentWorkspaces };
         }
 
-        updated = updated with { LastActiveWorkspacePath = current.LastActiveWorkspacePath };
+        updated = updated with
+        {
+            LastActiveWorkspacePath = current.LastActiveWorkspacePath,
+            Settings = request.Config.Settings is null ? current.Settings : updated.Settings
+        };
 
+        await _session.SaveGlobalConfigAsync(updated, cancellationToken).ConfigureAwait(false);
+        return ContractMapper.ToDto(updated);
+    }
+
+    public async Task<GlobalConfigDto> RemoveRecentWorkspaceAsync(
+        RemoveRecentWorkspaceParams request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        if (string.IsNullOrWhiteSpace(request.RootPath))
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Parameter 'rootPath' is required.");
+        }
+
+        GlobalConfig current = await _session.EnsureGlobalConfigLoadedAsync(cancellationToken).ConfigureAwait(false);
+        List<RecentWorkspaceEntry> updatedRecents = RemoveRecentPath(current.RecentWorkspaces, request.RootPath, out bool removed);
+        if (!removed)
+        {
+            return ContractMapper.ToDto(current);
+        }
+
+        GlobalConfig updated = current with { RecentWorkspaces = updatedRecents };
+        await _session.SaveGlobalConfigAsync(updated, cancellationToken).ConfigureAwait(false);
+        return ContractMapper.ToDto(updated);
+    }
+
+    public async Task<GlobalConfigDto> ClearRecentWorkspacesAsync(CancellationToken cancellationToken = default)
+    {
+        GlobalConfig current = await _session.EnsureGlobalConfigLoadedAsync(cancellationToken).ConfigureAwait(false);
+        GlobalConfig updated = current with { RecentWorkspaces = [] };
+        await _session.SaveGlobalConfigAsync(updated, cancellationToken).ConfigureAwait(false);
+        return ContractMapper.ToDto(updated);
+    }
+
+    public async Task<OpenInExplorerResultDto> OpenWorkspaceInExplorerAsync(
+        OpenInExplorerParams request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        GlobalConfig globalConfig = await _session.EnsureGlobalConfigLoadedAsync(cancellationToken).ConfigureAwait(false);
+        string? targetPath = string.IsNullOrWhiteSpace(request.RootPath)
+            ? _session.CurrentWorkspace?.RootPath
+            : request.RootPath.Trim();
+
+        if (string.IsNullOrWhiteSpace(targetPath))
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.WorkspaceNotOpen, "No workspace directory specified.");
+        }
+
+        string normalizedTarget = NormalizePathKey(targetPath);
+        string? activeRoot = _session.CurrentWorkspace?.RootPath;
+        bool isActiveWorkspace = activeRoot is not null &&
+            string.Equals(NormalizePathKey(activeRoot), normalizedTarget, GetPathComparison());
+        bool isRecentWorkspace = globalConfig.RecentWorkspaces.Any(r =>
+            string.Equals(NormalizePathKey(r.RootPath), normalizedTarget, GetPathComparison()));
+
+        if (!isActiveWorkspace && !isRecentWorkspace)
+        {
+            throw new ApplicationErrorException(
+                IpcErrorCodes.InvalidParams,
+                "Only the active workspace or a recent workspace folder can be opened in file explorer.");
+        }
+
+        string fullPath = Path.GetFullPath(targetPath);
+        if (!Directory.Exists(fullPath))
+        {
+            await TryRemoveRecentPathAsync(fullPath, cancellationToken).ConfigureAwait(false);
+            throw new ApplicationErrorException(
+                IpcErrorCodes.NotFound,
+                $"Workspace directory was not found: '{fullPath}'.");
+        }
+
+        try
+        {
+            await _shellExplorerService.OpenDirectoryAsync(fullPath, cancellationToken).ConfigureAwait(false);
+            return new OpenInExplorerResultDto(true, fullPath);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            throw new ApplicationErrorException(
+                IpcErrorCodes.InternalError,
+                $"Failed to open folder in file explorer: {ex.Message}",
+                innerException: ex);
+        }
+    }
+
+    public async Task<GlobalConfigDto> SaveAppSettingsAsync(
+        SaveAppSettingsParams request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Settings);
+
+        AppSettings parsed = ContractMapper.ToDomain(request.Settings);
+        ValidateAppSettings(parsed);
+
+        GlobalConfig current = await _session.EnsureGlobalConfigLoadedAsync(cancellationToken).ConfigureAwait(false);
+        GlobalConfig updated = current with { Settings = parsed };
         await _session.SaveGlobalConfigAsync(updated, cancellationToken).ConfigureAwait(false);
         return ContractMapper.ToDto(updated);
     }
@@ -554,6 +728,197 @@ public sealed class WorkspaceService : IWorkspaceService
         }
 
         return fallback?.Value;
+    }
+
+    private async Task TryRemoveRecentPathAsync(string rootPath, CancellationToken cancellationToken)
+    {
+        try
+        {
+            GlobalConfig current = await _session.EnsureGlobalConfigLoadedAsync(cancellationToken).ConfigureAwait(false);
+            List<RecentWorkspaceEntry> updatedRecents = RemoveRecentPath(current.RecentWorkspaces, rootPath, out bool removed);
+            bool clearLast = !string.IsNullOrWhiteSpace(current.LastActiveWorkspacePath) &&
+                string.Equals(NormalizePathKey(current.LastActiveWorkspacePath), NormalizePathKey(rootPath), GetPathComparison());
+
+            if (!removed && !clearLast)
+            {
+                return;
+            }
+
+            GlobalConfig updated = current with
+            {
+                RecentWorkspaces = updatedRecents,
+                LastActiveWorkspacePath = clearLast ? null : current.LastActiveWorkspacePath
+            };
+            await _session.SaveGlobalConfigAsync(updated, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Do not mask the primary error if persisting pruned recents fails.
+        }
+    }
+
+    private static List<RecentWorkspaceEntry> PruneMissingRecentWorkspaces(
+        IReadOnlyList<RecentWorkspaceEntry> entries,
+        out bool prunedAny)
+    {
+        prunedAny = false;
+        var valid = new List<RecentWorkspaceEntry>(entries.Count);
+        foreach (RecentWorkspaceEntry entry in entries)
+        {
+            if (WorkspaceDirectoryExists(entry.RootPath))
+            {
+                valid.Add(entry);
+            }
+            else
+            {
+                prunedAny = true;
+            }
+        }
+
+        return valid;
+    }
+
+    private static List<RecentWorkspaceEntry> RemoveRecentPath(
+        IReadOnlyList<RecentWorkspaceEntry> entries,
+        string rootPath,
+        out bool removed)
+    {
+        string targetKey = NormalizePathKey(rootPath);
+        StringComparison comparison = GetPathComparison();
+        var result = new List<RecentWorkspaceEntry>(entries.Count);
+        removed = false;
+
+        foreach (RecentWorkspaceEntry entry in entries)
+        {
+            if (string.Equals(NormalizePathKey(entry.RootPath), targetKey, comparison))
+            {
+                removed = true;
+                continue;
+            }
+
+            result.Add(entry);
+        }
+
+        return result;
+    }
+
+    private static bool WorkspaceDirectoryExists(string? rootPath)
+    {
+        if (string.IsNullOrWhiteSpace(rootPath))
+        {
+            return false;
+        }
+
+        try
+        {
+            string fullPath = Path.GetFullPath(rootPath);
+            return Directory.Exists(fullPath) &&
+                File.Exists(Path.Combine(fullPath, SchemaConstants.WorkspaceFileName));
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
+    private static string NormalizePathKey(string rawPath)
+    {
+        try
+        {
+            return Path.GetFullPath(rawPath).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return rawPath.Trim().TrimEnd('\\', '/');
+        }
+    }
+
+    private static StringComparison GetPathComparison() =>
+        OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
+    private static void ValidateAppSettings(AppSettings settings)
+    {
+        if (settings.Appearance.EditorFontSize is < 10 or > 22)
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Appearance 'editorFontSize' must be between 10 and 22.");
+        }
+
+        if (settings.Editor.TabSize is < 2 or > 8)
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Editor 'tabSize' must be between 2 and 8.");
+        }
+
+        int timeoutMs = (int)settings.HttpDefaults.Timeout.TotalMilliseconds;
+        if (timeoutMs is < 100 or > 600_000)
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "HTTP default 'timeoutMs' must be between 100 and 600000.");
+        }
+
+        if (settings.HttpDefaults.MaxRedirects is < 0 or > 50)
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "HTTP default 'maxRedirects' must be between 0 and 50.");
+        }
+
+        if (settings.LoadTest.VuWarningThreshold is < 1 or > 500)
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "LoadTest 'vuWarningThreshold' must be between 1 and 500.");
+        }
+
+        if (settings.LoadTest.RpsWarningThreshold is < 1 or > 5000)
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "LoadTest 'rpsWarningThreshold' must be between 1 and 5000.");
+        }
+
+        if (settings.LoadTest.MaxHistoryEntries is < 10 or > 200)
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "LoadTest 'maxHistoryEntries' must be between 10 and 200.");
+        }
+
+        foreach (CustomThemeDefinition theme in settings.Appearance.CustomThemes)
+        {
+            if (string.IsNullOrWhiteSpace(theme.Id) || string.IsNullOrWhiteSpace(theme.Name))
+            {
+                throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Custom theme 'id' and 'name' are required.");
+            }
+
+            ValidateHexColor(theme.Colors.Background, "background");
+            ValidateHexColor(theme.Colors.Surface, "surface");
+            ValidateHexColor(theme.Colors.SurfaceElevated, "surfaceElevated");
+            ValidateHexColor(theme.Colors.Border, "border");
+            ValidateHexColor(theme.Colors.Text, "text");
+            ValidateHexColor(theme.Colors.TextMuted, "textMuted");
+            ValidateHexColor(theme.Colors.Accent, "accent");
+            ValidateHexColor(theme.Colors.AccentHover, "accentHover");
+            ValidateHexColor(theme.Colors.EditorBackground, "editorBackground");
+            ValidateHexColor(theme.Colors.EditorGutter, "editorGutter");
+            ValidateHexColor(theme.Colors.SyntaxKey, "syntaxKey");
+            ValidateHexColor(theme.Colors.SyntaxString, "syntaxString");
+            ValidateHexColor(theme.Colors.SyntaxNumber, "syntaxNumber");
+            ValidateHexColor(theme.Colors.SyntaxBoolean, "syntaxBoolean");
+            ValidateHexColor(theme.Colors.SyntaxKeyword, "syntaxKeyword");
+        }
+    }
+
+    private static void ValidateHexColor(string? value, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Length != 7 || value[0] != '#')
+        {
+            throw new ApplicationErrorException(
+                IpcErrorCodes.InvalidParams,
+                $"Custom theme color '{fieldName}' must be a valid #RRGGBB hex value.");
+        }
+
+        for (int i = 1; i < 7; i++)
+        {
+            char c = value[i];
+            bool isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+            if (!isHex)
+            {
+                throw new ApplicationErrorException(
+                    IpcErrorCodes.InvalidParams,
+                    $"Custom theme color '{fieldName}' must be a valid #RRGGBB hex value.");
+            }
+        }
     }
 
     private static string GetPlatformName()

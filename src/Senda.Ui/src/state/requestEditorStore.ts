@@ -16,7 +16,7 @@ import {
 import { useResponseInspectionStore } from './responseInspectionStore';
 import { useUiStore } from './uiStore';
 
-export type RequestTab = 'params' | 'headers' | 'body';
+export type RequestTab = 'params' | 'headers' | 'body' | 'vars';
 export type ResponseTab = 'body' | 'table' | 'jsonpath' | 'headers' | 'resolution';
 
 export interface DirtyDraftEntry {
@@ -71,8 +71,10 @@ function normalizeRequestDraft(request: RequestDto): RequestDto {
     name: cloned.name,
     method: (cloned.method ?? 'GET').toUpperCase(),
     urlTemplate: cloned.urlTemplate ?? '',
+    pathParams: cloned.pathParams ?? [],
     queryParams: cloned.queryParams ?? [],
     headers: cloned.headers ?? [],
+    variables: cloned.variables ?? [],
     body: cloned.body ?? { type: 'none' },
     transport: cloned.transport ?? null,
   };

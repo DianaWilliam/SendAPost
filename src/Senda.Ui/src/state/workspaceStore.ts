@@ -22,6 +22,7 @@ import {
 import { attachLoadTestSubscriptions, useLoadTestStore } from './loadTestStore';
 import { useRequestEditorStore } from './requestEditorStore';
 import { attachRunnerSubscriptions, useRunnerStore } from './runnerStore';
+import { useSettingsStore } from './settingsStore';
 import { useTabsStore } from './tabsStore';
 import { attachTerminalSubscriptions, useTerminalStore } from './terminalStore';
 import { useUiStore } from './uiStore';
@@ -58,6 +59,9 @@ interface WorkspaceState {
   openWorkspace: (rootPath: string) => Promise<void>;
   initializeWorkspace: (rootPath: string, workspaceName: string) => Promise<void>;
   closeWorkspace: () => Promise<void>;
+  removeRecentWorkspace: (rootPath: string) => Promise<void>;
+  clearRecentWorkspaces: () => Promise<void>;
+  openWorkspaceInExplorer: (rootPath?: string | null) => Promise<void>;
   setActiveEnvironment: (environmentId: string | null) => Promise<void>;
   refreshVariables: (environmentIdOverride?: string | null) => Promise<void>;
   selectRequest: (relativePath: string) => void;
@@ -136,6 +140,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       try {
         const boot = await sendaClient.app.getBootstrap();
         const activeWorkspace = boot.activeWorkspace ?? null;
+        useSettingsStore.getState().hydrateFromGlobalConfig(boot.globalConfig.settings);
 
         useRequestEditorStore.getState().resetAll();
         useRunnerStore.getState().resetAll();
@@ -249,7 +254,48 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     } catch (error) {
       const message = extractErrorMessage(error);
       set({ isLoadingWorkspace: false, errorMessage: message });
+      try {
+        const refreshedBoot = await sendaClient.app.getBootstrap();
+        set({ globalConfig: refreshedBoot.globalConfig });
+      } catch {
+        // Keep primary error message visible.
+      }
       useUiStore.getState().addToast('error', message);
+    }
+  },
+
+  removeRecentWorkspace: async (rootPath) => {
+    try {
+      const updated = await sendaClient.workspace.removeRecent({ rootPath });
+      set({ globalConfig: updated });
+    } catch (error) {
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+    }
+  },
+
+  clearRecentWorkspaces: async () => {
+    try {
+      const updated = await sendaClient.workspace.clearRecent();
+      set({ globalConfig: updated });
+      useUiStore.getState().addToast('info', 'Recent workspaces cleared.');
+    } catch (error) {
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+    }
+  },
+
+  openWorkspaceInExplorer: async (rootPath) => {
+    try {
+      await sendaClient.workspace.openInExplorer({
+        rootPath: rootPath ?? get().workspace?.rootPath ?? null,
+      });
+    } catch (error) {
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+      try {
+        const refreshedBoot = await sendaClient.app.getBootstrap();
+        set({ globalConfig: refreshedBoot.globalConfig });
+      } catch {
+        // Ignore refresh error.
+      }
     }
   },
 
@@ -608,9 +654,14 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     const dirtyEntry = editorState.dirtyDraftsById[requestId];
     const isDirty = Boolean(dirtyEntry);
 
-    if (mode === 'request' && isDirty) {
+    const confirmUnsaved = useSettingsStore.getState().settings.general.confirmUnsavedTabClose;
+    if (mode === 'request' && isDirty && confirmUnsaved) {
       useTabsStore.getState().requestCloseTab(requestId, true);
       return;
+    }
+
+    if (mode === 'request' && isDirty && !confirmUnsaved) {
+      mode = 'discard';
     }
 
     if (mode === 'save' && isDirty) {
@@ -702,6 +753,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       if (deletedRequestId) {
         useRequestEditorStore.getState().removeRequestState(deletedRequestId);
         useRunnerStore.getState().removeStepsByRequestId(deletedRequestId);
+        useLoadTestStore.getState().removeStepsByRequestId(deletedRequestId);
       }
 
       const nextActiveTabId = deletedRequestId
@@ -849,6 +901,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
   applyWorkspaceChanged: async (event) => {
     const currentSelected = get().selectedRequestPath;
+    const prevRequests = get().workspace?.requests ?? [];
+    const nextRequestIds = new Set(event.snapshot.requests.map((r) => r.request.id));
+    for (const prev of prevRequests) {
+      if (!nextRequestIds.has(prev.request.id)) {
+        useRunnerStore.getState().removeStepsByRequestId(prev.request.id);
+        useLoadTestStore.getState().removeStepsByRequestId(prev.request.id);
+      }
+    }
+
     useRequestEditorStore.getState().reconcileWithWorkspace(event.snapshot);
     const dirtyIds = new Set(Object.keys(useRequestEditorStore.getState().dirtyDraftsById));
     useTabsStore.getState().reconcileWithWorkspace(event.snapshot, dirtyIds);
@@ -892,6 +953,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         config: {
           variables,
           recentWorkspaces: currentGlobal?.recentWorkspaces ?? [],
+          settings: useSettingsStore.getState().settings,
         },
         replaceRecentWorkspaces: false,
       });

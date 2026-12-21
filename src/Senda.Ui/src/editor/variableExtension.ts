@@ -9,17 +9,16 @@ import {
   Decoration,
   type DecorationSet,
   EditorView,
-  hoverTooltip,
-  tooltips,
-  type Tooltip,
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view';
-import type { InspectedVariableDto } from '../ipc/types';
+import type { InspectedVariableDto, KeyValueEntryDto } from '../ipc/types';
 import {
+  findPathParamMatches,
   findTemplateVariableMatches,
   findVariableAutocompleteContext,
 } from './templateVariables';
+import { useVariableHoverStore } from './variableHoverStore';
 
 export interface ValueSuggestionItem {
   value: string;
@@ -28,6 +27,9 @@ export interface ValueSuggestionItem {
 
 export const setInspectedVariablesEffect =
   StateEffect.define<ReadonlyMap<string, InspectedVariableDto>>();
+
+export const setPathParamsEffect =
+  StateEffect.define<ReadonlyMap<string, KeyValueEntryDto>>();
 
 export const setValueSuggestionsEffect =
   StateEffect.define<ReadonlyArray<ValueSuggestionItem>>();
@@ -42,6 +44,29 @@ export const inspectedVariablesField = StateField.define<ReadonlyMap<string, Ins
         return effect.value;
       }
     }
+    return value;
+  },
+});
+
+export const pathParamsField = StateField.define<ReadonlyMap<string, KeyValueEntryDto>>({
+  create() {
+    return new Map();
+  },
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setPathParamsEffect)) {
+        return effect.value;
+      }
+    }
+    return value;
+  },
+});
+
+export const pathParamsEnabledField = StateField.define<boolean>({
+  create() {
+    return false;
+  },
+  update(value) {
     return value;
   },
 });
@@ -61,12 +86,23 @@ export const valueSuggestionsField = StateField.define<ReadonlyArray<ValueSugges
 });
 
 const resolvedVarMark = Decoration.mark({ class: 'cm-senda-var-resolved' });
+const requestVarMark = Decoration.mark({ class: 'cm-senda-var-request' });
 const secretVarMark = Decoration.mark({ class: 'cm-senda-var-secret' });
 const unresolvedVarMark = Decoration.mark({ class: 'cm-senda-var-unresolved' });
+const resolvedPathParamMark = Decoration.mark({ class: 'cm-senda-path-param' });
+const unresolvedPathParamMark = Decoration.mark({ class: 'cm-senda-path-param-unresolved' });
+
+interface DecoRange {
+  from: number;
+  to: number;
+  deco: Decoration;
+}
 
 function buildVariableDecorations(view: EditorView): DecorationSet {
   const variables = view.state.field(inspectedVariablesField);
-  const builder = new RangeSetBuilder<Decoration>();
+  const enablePathParams = view.state.field(pathParamsEnabledField);
+  const pathParams = view.state.field(pathParamsField);
+  const ranges: DecoRange[] = [];
   const seenLineStarts = new Set<number>();
 
   for (const { from, to } of view.visibleRanges) {
@@ -87,10 +123,36 @@ function buildVariableDecorations(view: EditorView): DecorationSet {
           ? unresolvedVarMark
           : entry.isSecret
             ? secretVarMark
-            : resolvedVarMark;
-        builder.add(line.from + match.from, line.from + match.to, deco);
+            : entry.effectiveLayer === 'Request'
+              ? requestVarMark
+              : resolvedVarMark;
+        ranges.push({ from: line.from + match.from, to: line.from + match.to, deco });
+      }
+
+      if (enablePathParams) {
+        const pathMatches = findPathParamMatches(line.text);
+        for (const match of pathMatches) {
+          const entry = pathParams.get(match.name);
+          const hasValue = Boolean(entry && entry.enabled !== false && entry.value.length > 0);
+          ranges.push({
+            from: line.from + match.from,
+            to: line.from + match.to,
+            deco: hasValue ? resolvedPathParamMark : unresolvedPathParamMark,
+          });
+        }
       }
     }
+  }
+
+  ranges.sort((a, b) => a.from - b.from || a.to - b.to);
+  const builder = new RangeSetBuilder<Decoration>();
+  let lastEnd = -1;
+  for (const r of ranges) {
+    if (r.from < lastEnd) {
+      continue;
+    }
+    builder.add(r.from, r.to, r.deco);
+    lastEnd = r.to;
   }
 
   return builder.finish();
@@ -105,11 +167,14 @@ const variableHighlightPlugin = ViewPlugin.fromClass(
     }
 
     update(update: ViewUpdate) {
-      const variablesChanged = update.transactions.some((tr) =>
-        tr.effects.some((effect) => effect.is(setInspectedVariablesEffect)),
+      const effectsChanged = update.transactions.some((tr) =>
+        tr.effects.some(
+          (effect) =>
+            effect.is(setInspectedVariablesEffect) || effect.is(setPathParamsEffect),
+        ),
       );
 
-      if (update.docChanged || update.viewportChanged || variablesChanged) {
+      if (update.docChanged || update.viewportChanged || effectsChanged) {
         this.decorations = buildVariableDecorations(update.view);
       }
     }
@@ -119,79 +184,87 @@ const variableHighlightPlugin = ViewPlugin.fromClass(
   },
 );
 
-const variableHoverTooltip = hoverTooltip((view, pos): Tooltip | null => {
-  const line = view.state.doc.lineAt(pos);
-  const offsetInLine = pos - line.from;
-  const matches = findTemplateVariableMatches(line.text);
-  const hit = matches.find((item) => offsetInLine >= item.from && offsetInLine <= item.to);
+function isPointInsideRect(
+  x: number,
+  y: number,
+  rect: { left: number; right: number; top: number; bottom: number },
+): boolean {
+  return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+}
 
-  if (!hit) {
-    return null;
-  }
+const interactiveHoverHandlers = EditorView.domEventHandlers({
+  mousemove(event, view) {
+    const pos = view.posAtCoords({ x: event.clientX, y: event.clientY }, false);
+    if (pos === null) {
+      useVariableHoverStore.getState().scheduleClose();
+      return false;
+    }
 
-  const variables = view.state.field(inspectedVariablesField);
-  const inspected = variables.get(hit.key);
+    const line = view.state.doc.lineAt(pos);
+    const offsetInLine = pos - line.from;
 
-  return {
-    pos: line.from + hit.from,
-    end: line.from + hit.to,
-    above: true,
-    create() {
-      const dom = document.createElement('div');
-      dom.className = 'cm-senda-tooltip';
-
-      const header = document.createElement('div');
-      header.className = 'cm-senda-tooltip-header';
-
-      const keyEl = document.createElement('span');
-      keyEl.className = 'cm-senda-tooltip-key';
-      keyEl.textContent = `{{${hit.key}}}`;
-      header.appendChild(keyEl);
-
-      const badge = document.createElement('span');
-      if (inspected) {
-        badge.className = 'cm-senda-tooltip-badge';
-        badge.textContent = inspected.isSecret
-          ? `${inspected.effectiveLayer} · secret`
-          : inspected.effectiveLayer;
-      } else {
-        badge.className = 'cm-senda-tooltip-badge-warn';
-        badge.textContent = 'Unresolved';
-      }
-      header.appendChild(badge);
-      dom.appendChild(header);
-
-      const valueEl = document.createElement('div');
-      valueEl.className = 'cm-senda-tooltip-value';
-      if (!inspected) {
-        valueEl.textContent = 'Unresolved variable in active scope chain.';
-      } else if (inspected.isSecret) {
-        valueEl.textContent = inspected.previewValue || '••••••';
-      } else {
-        valueEl.textContent = inspected.previewValue || '(empty string)';
-      }
-      dom.appendChild(valueEl);
-
-      if (inspected && inspected.layers.length > 1) {
-        const layersEl = document.createElement('div');
-        layersEl.className = 'cm-senda-tooltip-layers';
-        const overridden = inspected.layers
-          .filter((entry) => entry.layer !== inspected.effectiveLayer)
-          .map((entry) => `${entry.layer}: ${entry.isSecret ? '••••••' : entry.previewValue || '(empty)'}`);
-        if (overridden.length > 0) {
-          layersEl.textContent = `Overrides: ${overridden.join(' | ')}`;
-          dom.appendChild(layersEl);
+    const varMatches = findTemplateVariableMatches(line.text);
+    const varHit = varMatches.find((item) => offsetInLine >= item.from && offsetInLine <= item.to);
+    if (varHit) {
+      const fromCoords = view.coordsAtPos(line.from + varHit.from);
+      const toCoords = view.coordsAtPos(line.from + varHit.to);
+      if (fromCoords) {
+        const anchorRect = {
+          left: fromCoords.left,
+          right: toCoords?.right ?? fromCoords.right,
+          top: Math.min(fromCoords.top, toCoords?.top ?? fromCoords.top),
+          bottom: Math.max(fromCoords.bottom, toCoords?.bottom ?? fromCoords.bottom),
+        };
+        if (isPointInsideRect(event.clientX, event.clientY, anchorRect)) {
+          useVariableHoverStore.getState().openHover({
+            kind: 'variable',
+            key: varHit.key,
+            anchorRect,
+          });
+          return false;
         }
       }
+    }
 
-      return { dom };
-    },
-  };
+    if (view.state.field(pathParamsEnabledField)) {
+      const pathMatches = findPathParamMatches(line.text);
+      const pathHit = pathMatches.find((item) => offsetInLine >= item.from && offsetInLine <= item.to);
+      if (pathHit) {
+        const fromCoords = view.coordsAtPos(line.from + pathHit.from);
+        const toCoords = view.coordsAtPos(line.from + pathHit.to);
+        if (fromCoords) {
+          const anchorRect = {
+            left: fromCoords.left,
+            right: toCoords?.right ?? fromCoords.right,
+            top: Math.min(fromCoords.top, toCoords?.top ?? fromCoords.top),
+            bottom: Math.max(fromCoords.bottom, toCoords?.bottom ?? fromCoords.bottom),
+          };
+          if (isPointInsideRect(event.clientX, event.clientY, anchorRect)) {
+            useVariableHoverStore.getState().openHover({
+              kind: 'pathParam',
+              key: pathHit.name,
+              anchorRect,
+            });
+            return false;
+          }
+        }
+      }
+    }
+
+    useVariableHoverStore.getState().scheduleClose();
+    return false;
+  },
+  mouseleave() {
+    useVariableHoverStore.getState().scheduleClose();
+    return false;
+  },
 });
 
 function getLayerBoost(layer: string): number {
   switch (layer) {
     case 'Runtime':
+      return 5;
+    case 'Request':
       return 4;
     case 'Environment':
       return 3;
@@ -239,7 +312,6 @@ function variableCompletionSource(context: CompletionContext): CompletionResult 
 function valueSuggestionCompletionSource(context: CompletionContext): CompletionResult | null {
   const line = context.state.doc.lineAt(context.pos);
   const textBefore = line.text.slice(0, context.pos - line.from);
-  // Variable interpolation always takes priority when inside `{{`.
   if (findVariableAutocompleteContext(textBefore)) {
     return null;
   }
@@ -268,19 +340,25 @@ function valueSuggestionCompletionSource(context: CompletionContext): Completion
   };
 }
 
+export interface VariableExtensionOptions {
+  enablePathParams?: boolean;
+  initialPathParams?: ReadonlyMap<string, KeyValueEntryDto>;
+}
+
+const EMPTY_PATH_PARAMS: ReadonlyMap<string, KeyValueEntryDto> = new Map();
+
 export function createVariableExtension(
   initialVariables: ReadonlyMap<string, InspectedVariableDto>,
   initialValueSuggestions: ReadonlyArray<ValueSuggestionItem> = [],
+  options?: VariableExtensionOptions,
 ): Extension {
   return [
     inspectedVariablesField.init(() => initialVariables),
+    pathParamsEnabledField.init(() => Boolean(options?.enablePathParams)),
+    pathParamsField.init(() => options?.initialPathParams ?? EMPTY_PATH_PARAMS),
     valueSuggestionsField.init(() => initialValueSuggestions),
-    tooltips({
-      position: 'fixed',
-      parent: typeof document !== 'undefined' ? document.body : undefined,
-    }),
     variableHighlightPlugin,
-    variableHoverTooltip,
+    interactiveHoverHandlers,
     autocompletion({
       override: [variableCompletionSource, valueSuggestionCompletionSource],
       activateOnTyping: true,
