@@ -19,6 +19,7 @@ import {
   slugifySegment,
 } from '../utils/treeBuilder';
 import { useRequestEditorStore } from './requestEditorStore';
+import { attachRunnerSubscriptions, useRunnerStore } from './runnerStore';
 import { useUiStore } from './uiStore';
 
 let workspaceChangedUnsubscribe: (() => void) | null = null;
@@ -107,6 +108,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
           void get().applyWorkspaceChanged(event);
         });
       }
+      attachRunnerSubscriptions();
 
       try {
         const boot = await sendaClient.app.getBootstrap();
@@ -123,6 +125,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         });
 
         useRequestEditorStore.getState().resetAll();
+        useRunnerStore.getState().resetAll();
         if (firstRequest) {
           useRequestEditorStore.getState().loadRequest(firstRequest);
         }
@@ -173,6 +176,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       });
 
       useRequestEditorStore.getState().resetAll();
+      useRunnerStore.getState().resetAll();
       if (firstRequest) {
         useRequestEditorStore.getState().loadRequest(firstRequest);
       }
@@ -212,6 +216,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       });
 
       useRequestEditorStore.getState().resetAll();
+      useRunnerStore.getState().resetAll();
       await get().refreshVariables(snapshot.activeEnvironmentId ?? null);
       useUiStore.getState().addToast('success', `Created workspace "${snapshot.config.name}".`);
     } catch (error) {
@@ -232,6 +237,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         isLoadingWorkspace: false,
       });
       useRequestEditorStore.getState().resetAll();
+      useRunnerStore.getState().resetAll();
+      useUiStore.getState().setActiveView('editor');
     } catch (error) {
       set({ isLoadingWorkspace: false });
       useUiStore.getState().addToast('error', extractErrorMessage(error));
@@ -410,6 +417,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const result = await sendaClient.request.delete({ relativePath });
       if (deletedRequestId) {
         useRequestEditorStore.getState().removeRequestState(deletedRequestId);
+        useRunnerStore.getState().removeStepsByRequestId(deletedRequestId);
       }
 
       const activePath = get().selectedRequestPath;

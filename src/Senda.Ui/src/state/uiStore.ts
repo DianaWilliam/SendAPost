@@ -2,6 +2,7 @@ import { create } from 'zustand';
 
 export type ToastKind = 'info' | 'success' | 'error';
 export type EnvironmentsModalTab = 'environments' | 'workspace' | 'global';
+export type AppWorkspaceView = 'editor' | 'runner';
 
 export interface ToastItem {
   id: string;
@@ -14,12 +15,14 @@ interface UiState {
   showDiagnostics: boolean;
   environmentsModalTab: EnvironmentsModalTab | null;
   showVariablesDrawer: boolean;
+  activeView: AppWorkspaceView;
   addToast: (kind: ToastKind, message: string) => void;
   dismissToast: (id: string) => void;
   setShowDiagnostics: (show: boolean) => void;
   openEnvironmentsModal: (tab?: EnvironmentsModalTab) => void;
   closeEnvironmentsModal: () => void;
   setShowVariablesDrawer: (show: boolean) => void;
+  setActiveView: (view: AppWorkspaceView) => void;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -27,6 +30,7 @@ export const useUiStore = create<UiState>((set) => ({
   showDiagnostics: false,
   environmentsModalTab: null,
   showVariablesDrawer: false,
+  activeView: 'editor',
 
   addToast: (kind, message) => {
     const id = `toast-${crypto.randomUUID()}`;
@@ -61,5 +65,9 @@ export const useUiStore = create<UiState>((set) => ({
 
   setShowVariablesDrawer: (show) => {
     set({ showVariablesDrawer: show });
+  },
+
+  setActiveView: (view) => {
+    set({ activeView: view });
   },
 }));

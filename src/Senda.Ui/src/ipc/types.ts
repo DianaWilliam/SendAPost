@@ -17,6 +17,8 @@ export type IpcErrorCode = (typeof IpcErrorCodes)[keyof typeof IpcErrorCodes] | 
 
 export const IpcEventNames = {
   WorkspaceChanged: 'workspace.changed',
+  RunnerBatch: 'runner.batch',
+  RunnerCompleted: 'runner.completed',
 } as const;
 
 export type IpcEventName = (typeof IpcEventNames)[keyof typeof IpcEventNames];
@@ -539,6 +541,231 @@ export interface ExtractToRuntimeResultDto {
   isSecret: boolean;
 }
 
+export type RunnerAssertionKind =
+  | 'statusCodeEquals'
+  | 'statusCodeRange'
+  | 'maxDurationMs'
+  | 'headerExists'
+  | 'headerEquals'
+  | 'bodyContains'
+  | 'jsonPathExists'
+  | 'jsonPathEquals'
+  | 'jsonPathContains';
+
+export type RunnerFailurePolicy =
+  | 'continueAll'
+  | 'stopIterationOnFailure'
+  | 'stopRunOnFailure';
+
+export type RunnerStepStatus = 'passed' | 'failed' | 'skipped' | 'canceled';
+export type RunnerRunStatus = 'running' | 'completed' | 'canceled' | 'failed';
+
+export interface PickDataFileParams {
+  title?: string | null;
+  defaultPath?: string | null;
+}
+
+export interface PickDataFileResultDto {
+  selectedPath: string | null;
+}
+
+export interface PreviewDataFileParams {
+  filePath: string;
+  maxRows?: number | null;
+}
+
+export interface PreviewDataFileResultDto {
+  filePath: string;
+  totalRows: number;
+  columns: string[];
+  sampleRows: Array<Record<string, string>>;
+}
+
+export interface RunnerAssertionRuleDto {
+  name?: string | null;
+  kind: RunnerAssertionKind | (string & {});
+  target?: string | null;
+  expectedValue?: string | null;
+  expectedInt?: number | null;
+  minInt?: number | null;
+  maxInt?: number | null;
+  maxDurationMs?: number | null;
+  ignoreCase?: boolean;
+}
+
+export interface RunnerExtractionRuleDto {
+  jsonPath: string;
+  variableKey: string;
+  isSecret?: boolean;
+  failIfMissing?: boolean;
+}
+
+export interface RunnerStepInputDto {
+  requestId?: string | null;
+  request?: RequestDto | null;
+  transportOverride?: TransportProfileDto | null;
+  assertions?: RunnerAssertionRuleDto[] | null;
+  extractions?: RunnerExtractionRuleDto[] | null;
+}
+
+export interface StartRunParams {
+  requestIds?: string[] | null;
+  steps?: RunnerStepInputDto[] | null;
+  environmentId?: string | null;
+  dataFilePath?: string | null;
+  iterations?: number | null;
+  maxConcurrency?: number | null;
+  delayBetweenRequestsMs?: number | null;
+  failurePolicy?: RunnerFailurePolicy | (string & {}) | null;
+  includeSessionRuntime?: boolean;
+  captureResponseSnippet?: boolean;
+}
+
+export interface StartRunResultDto {
+  runId: string;
+  totalIterations: number;
+  totalSteps: number;
+}
+
+export interface CancelRunParams {
+  runId: string;
+}
+
+export interface CancelRunResultDto {
+  canceled: boolean;
+}
+
+export interface GetRunSnapshotParams {
+  runId: string;
+  offset?: number;
+  limit?: number | null;
+}
+
+export interface RunnerAssertionResultDto {
+  label: string;
+  kind: string;
+  passed: boolean;
+  expected?: string | null;
+  actual?: string | null;
+  errorMessage?: string | null;
+}
+
+export interface RunnerExtractionResultDto {
+  variableKey: string;
+  jsonPath: string;
+  succeeded: boolean;
+  isSecret: boolean;
+  valuePreview?: string | null;
+  errorMessage?: string | null;
+}
+
+export interface RunnerStepOutcomeDto {
+  iterationIndex: number;
+  stepIndex: number;
+  requestId: string;
+  requestName: string;
+  method: string;
+  resolvedUrl?: string | null;
+  status: RunnerStepStatus | (string & {});
+  statusCode?: number | null;
+  reasonPhrase?: string | null;
+  startedAtUtc: string;
+  timeToFirstByteMs: number;
+  totalDurationMs: number;
+  bodySizeBytes: number;
+  headersSizeBytes: number;
+  failureKind?: string | null;
+  errorMessage?: string | null;
+  assertions: RunnerAssertionResultDto[];
+  extractions: RunnerExtractionResultDto[];
+  responseSnippet?: string | null;
+  unresolvedVariables: string[];
+}
+
+export interface RunnerProgressDto {
+  completedSteps: number;
+  totalSteps: number;
+  passedSteps: number;
+  failedSteps: number;
+  skippedSteps: number;
+  canceledSteps: number;
+  completedIterations: number;
+  totalIterations: number;
+  elapsedMs: number;
+}
+
+export interface RunnerEventItemDto {
+  type: 'iterationStarted' | 'stepCompleted' | 'iterationCompleted' | (string & {});
+  timestampUtc: string;
+  iterationIndex: number;
+  iterationPassed?: boolean | null;
+  iterationDurationMs?: number | null;
+  outcome?: RunnerStepOutcomeDto | null;
+}
+
+export interface RunnerSummaryDto {
+  runId: string;
+  status: RunnerRunStatus | (string & {});
+  startedAtUtc: string;
+  finishedAtUtc: string;
+  totalDurationMs: number;
+  totalIterations: number;
+  completedIterations: number;
+  passedIterations: number;
+  failedIterations: number;
+  totalSteps: number;
+  completedSteps: number;
+  passedSteps: number;
+  failedSteps: number;
+  skippedSteps: number;
+  canceledSteps: number;
+  totalAssertions: number;
+  passedAssertions: number;
+  failedAssertions: number;
+  minStepDurationMs: number;
+  avgStepDurationMs: number;
+  p95StepDurationMs: number;
+  maxStepDurationMs: number;
+  errorMessage?: string | null;
+}
+
+export interface RunnerBatchEventDto {
+  runId: string;
+  events: RunnerEventItemDto[];
+  progress: RunnerProgressDto;
+}
+
+export interface RunnerCompletedEventDto {
+  runId: string;
+  status: RunnerRunStatus | (string & {});
+  summary: RunnerSummaryDto;
+  error?: string | null;
+}
+
+export interface GetRunSnapshotResultDto {
+  runId: string;
+  status: RunnerRunStatus | (string & {});
+  progress: RunnerProgressDto;
+  summary?: RunnerSummaryDto | null;
+  totalOutcomes: number;
+  outcomesTruncated: boolean;
+  offset: number;
+  limit: number;
+  outcomes: RunnerStepOutcomeDto[];
+}
+
+export interface ExportRunReportParams {
+  runId: string;
+  format?: 'json' | 'csv' | (string & {}) | null;
+  outputPath?: string | null;
+}
+
+export interface ExportRunReportResultDto {
+  exported: boolean;
+  filePath?: string | null;
+  format: string;
+}
+
 export interface RpcMethodMap {
   'app.getBootstrap': {
     params: undefined | Record<string, never>;
@@ -632,6 +859,30 @@ export interface RpcMethodMap {
     params: ExtractToRuntimeParams;
     result: ExtractToRuntimeResultDto;
   };
+  'runner.pickDataFile': {
+    params: PickDataFileParams | undefined;
+    result: PickDataFileResultDto;
+  };
+  'runner.previewDataFile': {
+    params: PreviewDataFileParams;
+    result: PreviewDataFileResultDto;
+  };
+  'runner.start': {
+    params: StartRunParams;
+    result: StartRunResultDto;
+  };
+  'runner.cancel': {
+    params: CancelRunParams;
+    result: CancelRunResultDto;
+  };
+  'runner.getRunSnapshot': {
+    params: GetRunSnapshotParams;
+    result: GetRunSnapshotResultDto;
+  };
+  'runner.exportReport': {
+    params: ExportRunReportParams;
+    result: ExportRunReportResultDto;
+  };
   'variables.inspect': {
     params: InspectVariablesParams | undefined;
     result: InspectVariablesResultDto;
@@ -658,4 +909,6 @@ export type RpcMethod = keyof RpcMethodMap;
 
 export interface IpcEventMap {
   [IpcEventNames.WorkspaceChanged]: WorkspaceChangedEventDto;
+  [IpcEventNames.RunnerBatch]: RunnerBatchEventDto;
+  [IpcEventNames.RunnerCompleted]: RunnerCompletedEventDto;
 }

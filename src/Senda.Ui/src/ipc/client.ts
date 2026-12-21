@@ -2,22 +2,29 @@ import { createBackendBridge, type IBackendBridge, type InvokeOptions } from './
 import {
   IpcEventNames,
   type CancelExecutionParams,
+  type CancelRunParams,
   type DeleteEnvironmentParams,
   type DeleteRequestParams,
   type ExecuteRequestParams,
+  type ExportRunReportParams,
   type ExtractToRuntimeParams,
   type GetResponseBodyParams,
+  type GetRunSnapshotParams,
   type InitializeWorkspaceParams,
   type InspectResponseParams,
   type InspectVariablesParams,
   type MoveOrRenameRequestParams,
   type OpenWorkspaceParams,
+  type PickDataFileParams,
   type PickDirectoryParams,
+  type PreviewDataFileParams,
   type PreviewResolveParams,
   type ProjectTableParams,
   type QueryJsonPathParams,
   type RemoveRuntimeVariableParams,
   type RevealSecretParams,
+  type RunnerBatchEventDto,
+  type RunnerCompletedEventDto,
   type SaveEnvironmentParams,
   type SaveFolderParams,
   type SaveGlobalConfigParams,
@@ -25,6 +32,7 @@ import {
   type SaveWorkspaceConfigParams,
   type SetActiveEnvironmentParams,
   type SetRuntimeVariableParams,
+  type StartRunParams,
   type WorkspaceChangedEventDto,
 } from './types';
 
@@ -92,6 +100,19 @@ export class SendaClient {
       this.bridge.invoke('response.extractToRuntime', params),
   };
 
+  readonly runner = {
+    pickDataFile: (params?: PickDataFileParams) =>
+      this.bridge.invoke('runner.pickDataFile', params),
+    previewDataFile: (params: PreviewDataFileParams) =>
+      this.bridge.invoke('runner.previewDataFile', params),
+    start: (params: StartRunParams) => this.bridge.invoke('runner.start', params),
+    cancel: (params: CancelRunParams) => this.bridge.invoke('runner.cancel', params),
+    getRunSnapshot: (params: GetRunSnapshotParams) =>
+      this.bridge.invoke('runner.getRunSnapshot', params),
+    exportReport: (params: ExportRunReportParams) =>
+      this.bridge.invoke('runner.exportReport', params),
+  };
+
   readonly variables = {
     inspect: (params?: InspectVariablesParams) => this.bridge.invoke('variables.inspect', params),
     setRuntime: (params: SetRuntimeVariableParams) =>
@@ -107,6 +128,14 @@ export class SendaClient {
 
   subscribeWorkspaceChanged(listener: (event: WorkspaceChangedEventDto) => void): () => void {
     return this.bridge.subscribe(IpcEventNames.WorkspaceChanged, listener);
+  }
+
+  subscribeRunnerBatch(listener: (event: RunnerBatchEventDto) => void): () => void {
+    return this.bridge.subscribe(IpcEventNames.RunnerBatch, listener);
+  }
+
+  subscribeRunnerCompleted(listener: (event: RunnerCompletedEventDto) => void): () => void {
+    return this.bridge.subscribe(IpcEventNames.RunnerCompleted, listener);
   }
 
   dispose(): void {

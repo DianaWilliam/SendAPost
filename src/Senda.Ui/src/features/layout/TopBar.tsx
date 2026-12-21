@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, FolderOpen, Layers, SlidersHorizontal, X } from 'lucide-react';
+import { AlertTriangle, FolderOpen, Layers, Play, SlidersHorizontal, X } from 'lucide-react';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
+import { useRunnerStore } from '../../state/runnerStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 
@@ -18,6 +19,11 @@ export function TopBar() {
   const showVariablesDrawer = useUiStore((s) => s.showVariablesDrawer);
   const setShowVariablesDrawer = useUiStore((s) => s.setShowVariablesDrawer);
   const openEnvironmentsModal = useUiStore((s) => s.openEnvironmentsModal);
+  const activeView = useUiStore((s) => s.activeView);
+  const setActiveView = useUiStore((s) => s.setActiveView);
+  const isRunnerActive = useRunnerStore(
+    (s) => s.status === 'running' || s.status === 'starting',
+  );
   const dirtyDraftsById = useRequestEditorStore((s) => s.dirtyDraftsById);
   const dirtyCount = Object.keys(dirtyDraftsById).length;
   const [confirmingClose, setConfirmingClose] = useState(false);
@@ -69,6 +75,39 @@ export function TopBar() {
       <div className="flex items-center gap-2">
         {workspace && (
           <>
+            <div className="flex items-center rounded-md border border-slate-700/80 bg-slate-950 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setActiveView('editor')}
+                className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                  activeView === 'editor'
+                    ? 'bg-slate-800 text-slate-100'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Editor
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('runner')}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium transition-colors ${
+                  activeView === 'runner'
+                    ? 'bg-slate-800 text-slate-100'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Open Collection Runner"
+              >
+                <Play className="h-3 w-3" />
+                Runner
+                {isRunnerActive && (
+                  <span
+                    className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"
+                    aria-label="Run in progress"
+                  />
+                )}
+              </button>
+            </div>
+
             <div className="flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-950 px-2 py-1">
               <Layers className="h-3.5 w-3.5 text-slate-400" />
               <select

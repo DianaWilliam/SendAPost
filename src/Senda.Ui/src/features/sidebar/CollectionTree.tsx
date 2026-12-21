@@ -8,10 +8,13 @@ import {
   FolderOpen,
   FolderPlus,
   Pencil,
+  Play,
   Trash2,
   X,
 } from 'lucide-react';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
+import { useRunnerStore } from '../../state/runnerStore';
+import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { getMethodBadgeClasses } from '../../utils/formatters';
 import {
@@ -98,6 +101,24 @@ export function CollectionTree() {
     const expanded = isExpanded(folder.folderRelativePath);
     const paddingLeft = 8 + depth * 14;
 
+    const handleRunFolder = () => {
+      const ids: string[] = [];
+      const collect = (node: CollectionFolderNode) => {
+        for (const child of node.children) {
+          if (child.kind === 'request') {
+            ids.push(child.request.id);
+          } else {
+            collect(child);
+          }
+        }
+      };
+      collect(folder);
+      if (ids.length > 0) {
+        useRunnerStore.getState().addRequestSteps(ids, true);
+        useUiStore.getState().setActiveView('runner');
+      }
+    };
+
     return (
       <div key={folder.folderRelativePath}>
         <div
@@ -123,6 +144,14 @@ export function CollectionTree() {
           </button>
 
           <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100">
+            <button
+              type="button"
+              onClick={handleRunFolder}
+              className="rounded p-1 text-slate-400 hover:bg-emerald-500/20 hover:text-emerald-300"
+              title="Run folder in Runner"
+            >
+              <Play className="h-3 w-3" />
+            </button>
             <button
               type="button"
               disabled={isSaving}
@@ -240,7 +269,12 @@ export function CollectionTree() {
       >
         <button
           type="button"
-          onClick={() => selectRequest(node.relativePath)}
+          onClick={() => {
+            selectRequest(node.relativePath);
+            if (useUiStore.getState().activeView === 'runner') {
+              useUiStore.getState().setActiveView('editor');
+            }
+          }}
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
           <span

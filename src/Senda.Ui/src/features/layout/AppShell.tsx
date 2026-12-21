@@ -4,6 +4,7 @@ import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { RequestPane } from '../request/RequestPane';
 import { ResponsePane } from '../response/ResponsePane';
+import { RunnerView } from '../runner/RunnerView';
 import { CollectionTree } from '../sidebar/CollectionTree';
 import { EnvironmentsModal } from '../variables/EnvironmentsModal';
 import { VariablesDrawer } from '../variables/VariablesDrawer';
@@ -18,6 +19,7 @@ export function AppShell() {
 
   const showDiagnostics = useUiStore((s) => s.showDiagnostics);
   const setShowDiagnostics = useUiStore((s) => s.setShowDiagnostics);
+  const activeView = useUiStore((s) => s.activeView);
 
   useEffect(() => {
     void bootstrap();
@@ -63,10 +65,14 @@ export function AppShell() {
       ) : workspace ? (
         <main className="flex min-h-0 flex-1 overflow-hidden">
           <CollectionTree />
-          <div className="grid min-h-0 min-w-0 flex-1 grid-rows-2 lg:grid-cols-2 lg:grid-rows-1">
-            <RequestPane />
-            <ResponsePane />
-          </div>
+          {activeView === 'runner' ? (
+            <RunnerView />
+          ) : (
+            <div className="grid min-h-0 min-w-0 flex-1 grid-rows-2 lg:grid-cols-2 lg:grid-rows-1">
+              <RequestPane />
+              <ResponsePane />
+            </div>
+          )}
         </main>
       ) : (
         <EmptyWorkspaceView />
