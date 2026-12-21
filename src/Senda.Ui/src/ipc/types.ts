@@ -19,6 +19,8 @@ export const IpcEventNames = {
   WorkspaceChanged: 'workspace.changed',
   RunnerBatch: 'runner.batch',
   RunnerCompleted: 'runner.completed',
+  LoadTestTick: 'loadTest.tick',
+  LoadTestCompleted: 'loadTest.completed',
   TerminalOutput: 'terminal.output',
   TerminalCompleted: 'terminal.completed',
 } as const;
@@ -166,6 +168,7 @@ export interface WorkspaceSnapshotDto {
   environments: PersistedEnvironmentDto[];
   folders: PersistedFolderDto[];
   requests: PersistedRequestDto[];
+  loadScenarios?: PersistedLoadScenarioDto[];
   diagnostics: DiagnosticDto[];
 }
 
@@ -1008,6 +1011,397 @@ export interface RpcMethodMap {
     params: undefined | Record<string, never>;
     result: GitStatusResultDto;
   };
+  'loadTest.start': {
+    params: StartLoadTestParams;
+    result: StartLoadTestResultDto;
+  };
+  'loadTest.cancel': {
+    params: CancelLoadTestParams;
+    result: CancelLoadTestResultDto;
+  };
+  'loadTest.getSnapshot': {
+    params: GetLoadTestSnapshotParams;
+    result: GetLoadTestSnapshotResultDto;
+  };
+  'loadTest.exportReport': {
+    params: ExportLoadReportParams;
+    result: ExportLoadReportResultDto;
+  };
+  'loadTest.saveScenario': {
+    params: SaveLoadScenarioParams;
+    result: SaveLoadScenarioResultDto;
+  };
+  'loadTest.deleteScenario': {
+    params: DeleteLoadScenarioParams;
+    result: DeleteLoadScenarioResultDto;
+  };
+  'loadTest.getHistory': {
+    params: undefined | Record<string, never>;
+    result: GetLoadHistoryResultDto;
+  };
+  'loadTest.deleteHistoryEntry': {
+    params: DeleteLoadHistoryEntryParams;
+    result: DeleteLoadHistoryEntryResultDto;
+  };
+  'loadTest.clearHistory': {
+    params: undefined | Record<string, never>;
+    result: ClearLoadHistoryResultDto;
+  };
+}
+
+export type LoadProfileKind = 'fixedVus' | 'rampUp' | 'stages' | 'targetRps';
+export type DataDistributionMode = 'roundRobin' | 'random';
+export type LoadThresholdMetric =
+  | 'latencyP50Ms'
+  | 'latencyP90Ms'
+  | 'latencyP95Ms'
+  | 'latencyP99Ms'
+  | 'latencyAvgMs'
+  | 'latencyMaxMs'
+  | 'errorRatePct'
+  | 'rpsAvg'
+  | 'checksPassRatePct';
+export type LoadThresholdOperator =
+  | 'lessThan'
+  | 'lessThanOrEqual'
+  | 'greaterThan'
+  | 'greaterThanOrEqual';
+
+export interface LoadStageDto {
+  durationSeconds: number;
+  targetVus: number;
+}
+
+export interface LoadProfileDto {
+  kind: LoadProfileKind;
+  vus: number;
+  startVus: number;
+  durationSeconds: number;
+  rampUpSeconds: number;
+  holdSeconds: number;
+  stages: LoadStageDto[];
+  targetRps: number;
+  maxVusLimit: number;
+}
+
+export interface LoadThresholdDto {
+  id: string;
+  metric: LoadThresholdMetric;
+  operator: LoadThresholdOperator;
+  threshold: number;
+  stepIndex?: number | null;
+  label?: string | null;
+}
+
+export interface LoadScenarioStepDto {
+  requestId: string;
+  transportOverride?: TransportProfileDto | null;
+  assertions: RunnerAssertionRuleDto[];
+  extractions: RunnerExtractionRuleDto[];
+}
+
+export interface LoadScenarioDto {
+  id: string;
+  name: string;
+  description?: string | null;
+  environmentId?: string | null;
+  profile: LoadProfileDto;
+  steps: LoadScenarioStepDto[];
+  dataFilePath?: string | null;
+  dataDistribution: DataDistributionMode;
+  thinkTimeMs: number;
+  iterationDelayMs: number;
+  cookiesPerVu: boolean;
+  includeSessionRuntime: boolean;
+  thresholds: LoadThresholdDto[];
+}
+
+export interface PersistedLoadScenarioDto {
+  relativePath: string;
+  scenario: LoadScenarioDto;
+}
+
+export interface StartLoadTestParams {
+  scenarioId?: string | null;
+  scenarioName?: string | null;
+  environmentId?: string | null;
+  profile: LoadProfileDto;
+  steps: LoadScenarioStepDto[];
+  dataFilePath?: string | null;
+  dataDistribution?: DataDistributionMode;
+  thinkTimeMs: number;
+  iterationDelayMs: number;
+  cookiesPerVu: boolean;
+  includeSessionRuntime: boolean;
+  thresholds: LoadThresholdDto[];
+}
+
+export interface StartLoadTestResultDto {
+  runId: string;
+  totalDurationSeconds: number;
+  peakVus: number;
+}
+
+export interface CancelLoadTestParams {
+  runId: string;
+}
+
+export interface CancelLoadTestResultDto {
+  canceled: boolean;
+}
+
+export interface GetLoadTestSnapshotParams {
+  runId: string;
+}
+
+export interface LoadTimeSeriesPointDto {
+  elapsedSeconds: number;
+  timestampUtc: string;
+  activeVus: number;
+  targetVus: number;
+  requestsPerSec: number;
+  errorsPerSec: number;
+  bytesPerSec: number;
+  latencyP50Ms: number;
+  latencyP95Ms: number;
+  latencyP99Ms: number;
+  latencyAvgMs: number;
+  droppedIterationsPerSec: number;
+}
+
+export interface LoadStepMetricsDto {
+  stepIndex: number;
+  requestId: string;
+  requestName: string;
+  method: string;
+  totalRequests: number;
+  passedRequests: number;
+  failedRequests: number;
+  errorRatePct: number;
+  avgRps: number;
+  minMs: number;
+  avgMs: number;
+  p50Ms: number;
+  p90Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+  avgTtfbMs: number;
+  totalBytes: number;
+  statusCodes: Record<string, number>;
+}
+
+export interface LoadErrorSampleDto {
+  timestampUtc: string;
+  stepIndex: number;
+  requestName: string;
+  statusCode?: number | null;
+  failureKind: string;
+  message: string;
+  resolvedUrl?: string | null;
+}
+
+export interface LoadThresholdResultDto {
+  thresholdId: string;
+  label: string;
+  metric: LoadThresholdMetric;
+  operator: LoadThresholdOperator;
+  threshold: number;
+  actualValue: number;
+  stepIndex?: number | null;
+  passed: boolean;
+}
+
+export interface LoadTestLiveSnapshotDto {
+  totalRequests: number;
+  totalIterations: number;
+  droppedIterations: number;
+  passedRequests: number;
+  failedRequests: number;
+  errorRatePct: number;
+  totalAssertions: number;
+  passedAssertions: number;
+  failedAssertions: number;
+  checksPassRatePct: number;
+  avgRps: number;
+  peakRps: number;
+  totalBytesReceived: number;
+  throughputBytesPerSec: number;
+  minMs: number;
+  avgMs: number;
+  p50Ms: number;
+  p90Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+  avgTtfbMs: number;
+  peakVus: number;
+  statusCodes: Record<string, number>;
+  steps: LoadStepMetricsDto[];
+  thresholds: LoadThresholdResultDto[];
+  recentErrors: LoadErrorSampleDto[];
+}
+
+export interface LoadTestSummaryDto {
+  runId: string;
+  status: string;
+  startedAtUtc: string;
+  finishedAtUtc: string;
+  totalDurationMs: number;
+  peakVus: number;
+  totalIterations: number;
+  droppedIterations: number;
+  totalRequests: number;
+  passedRequests: number;
+  failedRequests: number;
+  errorRatePct: number;
+  totalAssertions: number;
+  passedAssertions: number;
+  failedAssertions: number;
+  checksPassRatePct: number;
+  avgRps: number;
+  peakRps: number;
+  totalBytesReceived: number;
+  throughputBytesPerSec: number;
+  minMs: number;
+  avgMs: number;
+  p50Ms: number;
+  p90Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+  avgTtfbMs: number;
+  statusCodes: Record<string, number>;
+  steps: LoadStepMetricsDto[];
+  thresholds: LoadThresholdResultDto[];
+  allThresholdsPassed?: boolean | null;
+  timeSeries: LoadTimeSeriesPointDto[];
+  recentErrors: LoadErrorSampleDto[];
+  errorMessage?: string | null;
+}
+
+export interface LoadTestTickEventDto {
+  runId: string;
+  timestampUtc: string;
+  elapsedSeconds: number;
+  totalDurationSeconds: number;
+  activeVus: number;
+  targetVus: number;
+  latestPoint: LoadTimeSeriesPointDto;
+  liveSnapshot: LoadTestLiveSnapshotDto;
+}
+
+export interface LoadHistoryStepSummaryDto {
+  stepIndex: number;
+  requestId: string;
+  requestName: string;
+  method: string;
+  totalRequests: number;
+  failedRequests: number;
+  avgMs: number;
+  p50Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+}
+
+export interface LoadHistoryEntryDto {
+  id: string;
+  runId: string;
+  scenarioId?: string | null;
+  scenarioName: string;
+  profileKind: string;
+  profileSummary: string;
+  status: string;
+  startedAtUtc: string;
+  finishedAtUtc: string;
+  durationSeconds: number;
+  peakVus: number;
+  totalRequests: number;
+  totalIterations: number;
+  droppedIterations: number;
+  failedRequests: number;
+  errorRatePct: number;
+  avgRps: number;
+  peakRps: number;
+  minMs: number;
+  avgMs: number;
+  p50Ms: number;
+  p90Ms: number;
+  p95Ms: number;
+  p99Ms: number;
+  maxMs: number;
+  avgTtfbMs: number;
+  throughputBytesPerSec: number;
+  thresholdsPassed?: boolean | null;
+  passedThresholds: number;
+  totalThresholds: number;
+  steps: LoadHistoryStepSummaryDto[];
+}
+
+export interface LoadTestCompletedEventDto {
+  runId: string;
+  status: string;
+  summary: LoadTestSummaryDto;
+  historyEntry?: LoadHistoryEntryDto | null;
+  errorMessage?: string | null;
+}
+
+export interface GetLoadTestSnapshotResultDto {
+  runId: string;
+  status: string;
+  elapsedSeconds: number;
+  totalDurationSeconds: number;
+  activeVus: number;
+  targetVus: number;
+  timeSeries: LoadTimeSeriesPointDto[];
+  liveSnapshot?: LoadTestLiveSnapshotDto | null;
+  summary?: LoadTestSummaryDto | null;
+}
+
+export interface ExportLoadReportParams {
+  runId: string;
+  format?: 'json' | 'csv';
+  outputPath?: string | null;
+}
+
+export interface ExportLoadReportResultDto {
+  exported: boolean;
+  outputPath: string | null;
+  format: string;
+}
+
+export interface SaveLoadScenarioParams {
+  scenario: LoadScenarioDto;
+  existingRelativePath?: string | null;
+}
+
+export interface SaveLoadScenarioResultDto {
+  relativePath: string;
+  scenario: LoadScenarioDto;
+}
+
+export interface DeleteLoadScenarioParams {
+  relativePath: string;
+}
+
+export interface DeleteLoadScenarioResultDto {
+  deleted: boolean;
+}
+
+export interface GetLoadHistoryResultDto {
+  entries: LoadHistoryEntryDto[];
+}
+
+export interface DeleteLoadHistoryEntryParams {
+  entryId: string;
+}
+
+export interface DeleteLoadHistoryEntryResultDto {
+  deleted: boolean;
+}
+
+export interface ClearLoadHistoryResultDto {
+  cleared: boolean;
 }
 
 export type RpcMethod = keyof RpcMethodMap;
@@ -1016,6 +1410,8 @@ export interface IpcEventMap {
   [IpcEventNames.WorkspaceChanged]: WorkspaceChangedEventDto;
   [IpcEventNames.RunnerBatch]: RunnerBatchEventDto;
   [IpcEventNames.RunnerCompleted]: RunnerCompletedEventDto;
+  [IpcEventNames.LoadTestTick]: LoadTestTickEventDto;
+  [IpcEventNames.LoadTestCompleted]: LoadTestCompletedEventDto;
   [IpcEventNames.TerminalOutput]: TerminalOutputEventDto;
   [IpcEventNames.TerminalCompleted]: TerminalCompletedEventDto;
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
+import { LoadTestView } from '../load/LoadTestView';
 import { ExportCurlModal } from '../request/ExportCurlModal';
 import { ImportCurlModal } from '../request/ImportCurlModal';
 import { RequestPane } from '../request/RequestPane';
@@ -87,7 +88,7 @@ export function AppShell() {
       {isBootstrapping ? (
         <main className="flex flex-1 items-center justify-center gap-2 text-sm text-slate-400">
           <Loader2 className="h-5 w-5 animate-spin text-blue-400" />
-          Loading Senda...
+          Loading SendAPost...
         </main>
       ) : workspace ? (
         <main className="flex min-h-0 flex-1 overflow-hidden">
@@ -108,6 +109,8 @@ export function AppShell() {
             <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
               {activeView === 'runner' ? (
                 <RunnerView />
+              ) : activeView === 'load' ? (
+                <LoadTestView />
               ) : (
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                   <RequestTabBar />

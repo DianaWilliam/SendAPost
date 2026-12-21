@@ -69,6 +69,7 @@ public sealed class RunnerService : IRunnerService
     private readonly IDataFileReader _dataFileReader;
     private readonly IExecutionTracker _executionTracker;
     private readonly INativeDialogService _dialogService;
+    private readonly IExecutionGate? _executionGate;
     private readonly TimeSpan _batchFlushInterval;
     private readonly int _maxBatchSize;
     private readonly int _maxRetainedRuns;
@@ -90,7 +91,8 @@ public sealed class RunnerService : IRunnerService
         TimeSpan? batchFlushInterval = null,
         int maxBatchSize = DefaultBatchSize,
         int maxRetainedRuns = DefaultMaxRetainedRuns,
-        int maxRetainedOutcomesPerRun = DefaultMaxRetainedOutcomesPerRun)
+        int maxRetainedOutcomesPerRun = DefaultMaxRetainedOutcomesPerRun,
+        IExecutionGate? executionGate = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(collectionRunner);
@@ -112,6 +114,7 @@ public sealed class RunnerService : IRunnerService
         _dataFileReader = dataFileReader;
         _executionTracker = executionTracker;
         _dialogService = dialogService;
+        _executionGate = executionGate;
         _batchFlushInterval = effectiveInterval;
         _maxBatchSize = maxBatchSize;
         _maxRetainedRuns = maxRetainedRuns;
@@ -278,7 +281,23 @@ public sealed class RunnerService : IRunnerService
                     "A collection run is already in progress.");
             }
 
-            runCts = _executionTracker.Register(trackerKey, _disposeCts.Token);
+            if (_executionGate is not null &&
+                !_executionGate.TryAcquire("collection-runner", runId, out string? activeOwner))
+            {
+                throw new ApplicationErrorException(
+                    IpcErrorCodes.Conflict,
+                    $"Cannot start collection run while a {activeOwner ?? "background execution"} is in progress.");
+            }
+
+            try
+            {
+                runCts = _executionTracker.Register(trackerKey, _disposeCts.Token);
+            }
+            catch
+            {
+                _executionGate?.Release(runId);
+                throw;
+            }
             _activeRun = record;
             _runs[runId] = record;
             _runOrder.AddLast(runId);
@@ -555,6 +574,7 @@ public sealed class RunnerService : IRunnerService
             }
 
             _executionTracker.Complete(trackerKey, runCts);
+            _executionGate?.Release(record.RunId);
 
             EmitNotification(
                 IpcEventNames.RunnerCompleted,

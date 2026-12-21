@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Command, FolderOpen, Layers, Search, Send } from 'lucide-react';
+import { useLoadTestStore } from '../../state/loadTestStore';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
@@ -252,6 +253,28 @@ export function CommandPaletteModal() {
           run: () => setActiveView('runner'),
         },
         {
+          id: 'cmd:view-load',
+          category: 'command',
+          title: 'Open Load Test & Performance',
+          keywords: ['load', 'stress', 'performance', 'benchmark', 'rps', 'vu'],
+          run: () => setActiveView('load'),
+        },
+        ...(draft
+          ? [
+              {
+                id: 'cmd:load-active-request',
+                category: 'command' as const,
+                title: 'Load Test Active Request',
+                subtitle: draft.name,
+                keywords: ['load', 'stress', 'performance', 'benchmark'],
+                run: () => {
+                  useLoadTestStore.getState().addRequestSteps([draft.id], true);
+                  setActiveView('load');
+                },
+              },
+            ]
+          : []),
+        {
           id: 'cmd:toggle-sidebar',
           category: 'command',
           title: 'Toggle Sidebar',
@@ -305,7 +328,7 @@ export function CommandPaletteModal() {
         title: 'Open Workspace Folder...',
         keywords: ['workspace', 'open', 'switch'],
         run: async () => {
-          const picked = await pickDirectory('Open Senda Workspace', workspace?.rootPath);
+          const picked = await pickDirectory('Open SendAPost Workspace', workspace?.rootPath);
           if (!picked) {
             return;
           }

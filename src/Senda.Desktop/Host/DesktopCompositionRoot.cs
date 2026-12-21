@@ -13,6 +13,7 @@ using Senda.Persistence.Serialization;
 using Senda.Runner.Data;
 using Senda.Runner.Evaluation;
 using Senda.Runner.Execution;
+using Senda.Runner.Load;
 
 namespace Senda.Desktop.Host;
 
@@ -25,6 +26,8 @@ public sealed class DesktopCompositionRoot : IDisposable
     private readonly WorkspaceSession _session;
     private readonly ResponseInspectionService _responseInspectionService;
     private readonly RunnerService _runnerService;
+    private readonly LoadTestService _loadTestService;
+    private readonly LoadHistoryStore _loadHistoryStore;
     private readonly TerminalService _terminalService;
     private readonly PhotinoIpcBridge _bridge;
 
@@ -59,6 +62,7 @@ public sealed class DesktopCompositionRoot : IDisposable
         var variableResolver = new VariableResolver();
         var requestResolver = new RequestResolver(variableResolver);
         _executionTracker = new ExecutionTracker();
+        var executionGate = new ExecutionGate();
 
         _session = new WorkspaceSession(
             _workspaceRepository,
@@ -106,6 +110,24 @@ public sealed class DesktopCompositionRoot : IDisposable
             collectionRunner,
             dataFileReader,
             _executionTracker,
+            nativeDialogService,
+            executionGate: executionGate);
+
+        _loadHistoryStore = new LoadHistoryStore(serializer, atomicFileWriter);
+        var loadTransportFactory = new LoadTransportFactory();
+        var loadTestEngine = new LoadTestEngine(
+            requestResolver,
+            assertionEvaluator,
+            runtimeExtractor,
+            loadTransportFactory);
+        _loadTestService = new LoadTestService(
+            _session,
+            _workspaceRepository,
+            _loadHistoryStore,
+            loadTestEngine,
+            dataFileReader,
+            _executionTracker,
+            executionGate,
             nativeDialogService);
 
         _terminalService = new TerminalService(_session, _executionTracker);
@@ -117,7 +139,8 @@ public sealed class DesktopCompositionRoot : IDisposable
             _responseInspectionService,
             _runnerService,
             _session,
-            _terminalService);
+            _terminalService,
+            _loadTestService);
 
         _bridge = new PhotinoIpcBridge(
             transport,
@@ -125,7 +148,8 @@ public sealed class DesktopCompositionRoot : IDisposable
             _session,
             errorLogger,
             _runnerService,
-            _terminalService);
+            _terminalService,
+            _loadTestService);
     }
 
     public IIpcDispatcher Dispatcher { get; }
@@ -141,7 +165,9 @@ public sealed class DesktopCompositionRoot : IDisposable
 
         _bridge.Dispose();
         _terminalService.Dispose();
+        _loadTestService.Dispose();
         _runnerService.Dispose();
+        _loadHistoryStore.Dispose();
         _responseInspectionService.Dispose();
         _session.Dispose();
         _executionTracker.Dispose();

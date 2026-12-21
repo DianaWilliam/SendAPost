@@ -1,4 +1,5 @@
 import {
+  Activity,
   AlertTriangle,
   Columns2,
   Keyboard,
@@ -10,6 +11,7 @@ import {
   SlidersHorizontal,
   Terminal,
 } from 'lucide-react';
+import { useLoadTestStore } from '../../state/loadTestStore';
 import { useRunnerStore } from '../../state/runnerStore';
 import { useTerminalStore } from '../../state/terminalStore';
 import { useUiStore } from '../../state/uiStore';
@@ -40,6 +42,9 @@ export function TopBar() {
   const isRunnerActive = useRunnerStore(
     (s) => s.status === 'running' || s.status === 'starting',
   );
+  const isLoadTestActive = useLoadTestStore(
+    (s) => s.status === 'running' || s.status === 'starting',
+  );
   const isTerminalRunning = useTerminalStore((s) => s.isRunning);
 
   const diagnosticsCount = workspace?.diagnostics.length ?? 0;
@@ -64,10 +69,12 @@ export function TopBar() {
           </button>
         )}
         <div className="flex items-center gap-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-600 text-xs font-bold text-white">
-            S
-          </div>
-          <span className="text-sm font-semibold tracking-tight text-slate-100">Senda</span>
+          <img
+            src="/app-icon.svg"
+            alt=""
+            className="h-6 w-6 rounded-md"
+          />
+          <span className="text-sm font-semibold tracking-tight text-slate-100">SendAPost</span>
         </div>
 
         {workspace && (
@@ -122,6 +129,25 @@ export function TopBar() {
                   <span
                     className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"
                     aria-label="Run in progress"
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveView('load')}
+                className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-medium transition-colors ${
+                  activeView === 'load'
+                    ? 'bg-slate-800 text-slate-100'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+                title="Open Load Test & Performance"
+              >
+                <Activity className="h-3 w-3" />
+                Load Test
+                {isLoadTestActive && (
+                  <span
+                    className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400"
+                    aria-label="Load test in progress"
                   />
                 )}
               </button>

@@ -110,7 +110,7 @@ export function WorkspaceSwitcher() {
   };
 
   const handleOpenFolder = async () => {
-    const picked = await pickDirectory('Open Senda Workspace', workspace.rootPath);
+    const picked = await pickDirectory('Open SendAPost Workspace', workspace.rootPath);
     if (!picked) {
       return;
     }

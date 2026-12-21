@@ -21,6 +21,7 @@ public sealed class IpcDispatcher : IIpcDispatcher
     private readonly IResponseInspectionService _responseInspectionService;
     private readonly IRunnerService _runnerService;
     private readonly ITerminalService? _terminalService;
+    private readonly ILoadTestService? _loadTestService;
     private readonly IWorkspaceSession _session;
     private readonly Dictionary<string, Func<JsonElement?, CancellationToken, Task<object?>>> _handlers;
 
@@ -31,7 +32,8 @@ public sealed class IpcDispatcher : IIpcDispatcher
         IResponseInspectionService responseInspectionService,
         IRunnerService runnerService,
         IWorkspaceSession session,
-        ITerminalService? terminalService = null)
+        ITerminalService? terminalService = null,
+        ILoadTestService? loadTestService = null)
     {
         ArgumentNullException.ThrowIfNull(workspaceService);
         ArgumentNullException.ThrowIfNull(executionService);
@@ -46,6 +48,7 @@ public sealed class IpcDispatcher : IIpcDispatcher
         _responseInspectionService = responseInspectionService;
         _runnerService = runnerService;
         _terminalService = terminalService;
+        _loadTestService = loadTestService;
         _session = session;
         _handlers = BuildHandlers();
     }
@@ -321,7 +324,48 @@ public sealed class IpcDispatcher : IIpcDispatcher
             {
                 ITerminalService terminal = RequireTerminalService();
                 return await terminal.GetGitStatusAsync(ct).ConfigureAwait(false);
-            }
+            },
+
+            ["loadTest.start"] = async (p, ct) =>
+                await RequireLoadTestService()
+                    .StartAsync(DeserializeRequired<StartLoadTestParams>(p), ct)
+                    .ConfigureAwait(false),
+
+            ["loadTest.cancel"] = (p, _) =>
+                Task.FromResult<object?>(RequireLoadTestService().Cancel(DeserializeRequired<CancelLoadTestParams>(p))),
+
+            ["loadTest.getSnapshot"] = (p, _) =>
+                Task.FromResult<object?>(RequireLoadTestService().GetSnapshot(DeserializeRequired<GetLoadTestSnapshotParams>(p))),
+
+            ["loadTest.exportReport"] = async (p, ct) =>
+                await RequireLoadTestService()
+                    .ExportReportAsync(DeserializeRequired<ExportLoadReportParams>(p), ct)
+                    .ConfigureAwait(false),
+
+            ["loadTest.saveScenario"] = async (p, ct) =>
+                await RequireLoadTestService()
+                    .SaveScenarioAsync(DeserializeRequired<SaveLoadScenarioParams>(p), ct)
+                    .ConfigureAwait(false),
+
+            ["loadTest.deleteScenario"] = async (p, ct) =>
+                await RequireLoadTestService()
+                    .DeleteScenarioAsync(DeserializeRequired<DeleteLoadScenarioParams>(p), ct)
+                    .ConfigureAwait(false),
+
+            ["loadTest.getHistory"] = async (_, ct) =>
+                await RequireLoadTestService()
+                    .GetHistoryAsync(ct)
+                    .ConfigureAwait(false),
+
+            ["loadTest.deleteHistoryEntry"] = async (p, ct) =>
+                await RequireLoadTestService()
+                    .DeleteHistoryEntryAsync(DeserializeRequired<DeleteLoadHistoryEntryParams>(p), ct)
+                    .ConfigureAwait(false),
+
+            ["loadTest.clearHistory"] = async (_, ct) =>
+                await RequireLoadTestService()
+                    .ClearHistoryAsync(ct)
+                    .ConfigureAwait(false)
         };
     }
 
@@ -335,6 +379,18 @@ public sealed class IpcDispatcher : IIpcDispatcher
         }
 
         return _terminalService;
+    }
+
+    private ILoadTestService RequireLoadTestService()
+    {
+        if (_loadTestService is null)
+        {
+            throw new ApplicationErrorException(
+                IpcErrorCodes.NotSupported,
+                "Load test service is not configured.");
+        }
+
+        return _loadTestService;
     }
 
     private static T DeserializeRequired<T>(JsonElement? paramsElement)

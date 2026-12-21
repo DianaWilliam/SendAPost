@@ -14,7 +14,7 @@ export function EmptyWorkspaceView() {
   const [newName, setNewName] = useState('');
 
   const handlePickAndOpen = async () => {
-    const picked = await pickDirectory('Open Senda Workspace');
+    const picked = await pickDirectory('Open SendAPost Workspace');
     if (picked) {
       setOpenPath(picked);
       await openWorkspace(picked);

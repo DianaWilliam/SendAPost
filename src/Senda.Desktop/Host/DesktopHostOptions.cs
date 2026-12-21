@@ -15,7 +15,7 @@ public sealed record DesktopHostOptions
     public required string WwwRootPath { get; init; }
     public bool EnableDevTools { get; init; }
     public string? GlobalConfigDirectory { get; init; }
-    public string InitialTitle { get; init; } = "Senda";
+    public string InitialTitle { get; init; } = "SendAPost";
     public int InitialWidth { get; init; } = 1280;
     public int InitialHeight { get; init; } = 800;
     public int MinWidth { get; init; } = 960;

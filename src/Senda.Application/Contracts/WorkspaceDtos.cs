@@ -92,6 +92,7 @@ public sealed record WorkspaceSnapshotDto
     public IReadOnlyList<PersistedEnvironmentDto> Environments { get; init; } = [];
     public IReadOnlyList<PersistedFolderDto> Folders { get; init; } = [];
     public IReadOnlyList<PersistedRequestDto> Requests { get; init; } = [];
+    public IReadOnlyList<PersistedLoadScenarioDto> LoadScenarios { get; init; } = [];
     public IReadOnlyList<DiagnosticDto> Diagnostics { get; init; } = [];
 }
 

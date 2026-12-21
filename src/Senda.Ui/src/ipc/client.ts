@@ -2,21 +2,28 @@ import { createBackendBridge, type IBackendBridge, type InvokeOptions } from './
 import {
   IpcEventNames,
   type CancelExecutionParams,
+  type CancelLoadTestParams,
   type CancelRunParams,
   type CancelTerminalCommandParams,
   type DeleteEnvironmentParams,
+  type DeleteLoadHistoryEntryParams,
+  type DeleteLoadScenarioParams,
   type DeleteRequestParams,
   type ExecuteRequestParams,
   type ExecuteTerminalCommandParams,
   type ExportCurlParams,
+  type ExportLoadReportParams,
   type ExportRunReportParams,
   type ExtractToRuntimeParams,
+  type GetLoadTestSnapshotParams,
   type GetResponseBodyParams,
   type GetRunSnapshotParams,
   type ImportCurlParams,
   type InitializeWorkspaceParams,
   type InspectResponseParams,
   type InspectVariablesParams,
+  type LoadTestCompletedEventDto,
+  type LoadTestTickEventDto,
   type MoveOrRenameRequestParams,
   type OpenWorkspaceParams,
   type PickDataFileParams,
@@ -32,10 +39,12 @@ import {
   type SaveEnvironmentParams,
   type SaveFolderParams,
   type SaveGlobalConfigParams,
+  type SaveLoadScenarioParams,
   type SaveRequestParams,
   type SaveWorkspaceConfigParams,
   type SetActiveEnvironmentParams,
   type SetRuntimeVariableParams,
+  type StartLoadTestParams,
   type StartRunParams,
   type TerminalCompletedEventDto,
   type TerminalOutputEventDto,
@@ -142,6 +151,23 @@ export class SendaClient {
     getGitStatus: () => this.bridge.invoke('terminal.getGitStatus'),
   };
 
+  readonly loadTest = {
+    start: (params: StartLoadTestParams) => this.bridge.invoke('loadTest.start', params),
+    cancel: (params: CancelLoadTestParams) => this.bridge.invoke('loadTest.cancel', params),
+    getSnapshot: (params: GetLoadTestSnapshotParams) =>
+      this.bridge.invoke('loadTest.getSnapshot', params),
+    exportReport: (params: ExportLoadReportParams) =>
+      this.bridge.invoke('loadTest.exportReport', params),
+    saveScenario: (params: SaveLoadScenarioParams) =>
+      this.bridge.invoke('loadTest.saveScenario', params),
+    deleteScenario: (params: DeleteLoadScenarioParams) =>
+      this.bridge.invoke('loadTest.deleteScenario', params),
+    getHistory: () => this.bridge.invoke('loadTest.getHistory'),
+    deleteHistoryEntry: (params: DeleteLoadHistoryEntryParams) =>
+      this.bridge.invoke('loadTest.deleteHistoryEntry', params),
+    clearHistory: () => this.bridge.invoke('loadTest.clearHistory'),
+  };
+
   subscribeWorkspaceChanged(listener: (event: WorkspaceChangedEventDto) => void): () => void {
     return this.bridge.subscribe(IpcEventNames.WorkspaceChanged, listener);
   }
@@ -152,6 +178,14 @@ export class SendaClient {
 
   subscribeRunnerCompleted(listener: (event: RunnerCompletedEventDto) => void): () => void {
     return this.bridge.subscribe(IpcEventNames.RunnerCompleted, listener);
+  }
+
+  subscribeLoadTestTick(listener: (event: LoadTestTickEventDto) => void): () => void {
+    return this.bridge.subscribe(IpcEventNames.LoadTestTick, listener);
+  }
+
+  subscribeLoadTestCompleted(listener: (event: LoadTestCompletedEventDto) => void): () => void {
+    return this.bridge.subscribe(IpcEventNames.LoadTestCompleted, listener);
   }
 
   subscribeTerminalOutput(listener: (event: TerminalOutputEventDto) => void): () => void {
