@@ -38,7 +38,10 @@ import {
   type LoadTestTickEventDto,
   type LoadTimeSeriesPointDto,
   type MoveOrRenameRequestParams,
+  type OpenInExplorerParams,
   type OpenWorkspaceParams,
+  type RemoveRecentWorkspaceParams,
+  type SaveAppSettingsParams,
   type PersistedEnvironmentDto,
   type PersistedFolderDto,
   type PersistedLoadScenarioDto,
@@ -387,6 +390,31 @@ export class MockBackendBridge implements IBackendBridge {
           variables: normalizedVars,
         };
         return ws;
+      }
+
+      case 'workspace.removeRecent': {
+        const input = params as RemoveRecentWorkspaceParams;
+        const target = input.rootPath.trim().toLowerCase();
+        this.globalConfig.recentWorkspaces = this.globalConfig.recentWorkspaces.filter(
+          (entry) => entry.rootPath.trim().toLowerCase() !== target,
+        );
+        return cloneValue(this.globalConfig);
+      }
+
+      case 'workspace.clearRecent':
+        this.globalConfig.recentWorkspaces = [];
+        return cloneValue(this.globalConfig);
+
+      case 'workspace.openInExplorer': {
+        const input = (params as OpenInExplorerParams | undefined) ?? {};
+        const targetPath = input.rootPath ?? this.workspace?.rootPath ?? '';
+        return { opened: Boolean(targetPath), path: targetPath };
+      }
+
+      case 'settings.save': {
+        const input = params as SaveAppSettingsParams;
+        this.globalConfig.settings = cloneValue(input.settings);
+        return cloneValue(this.globalConfig);
       }
 
       case 'environment.save': {

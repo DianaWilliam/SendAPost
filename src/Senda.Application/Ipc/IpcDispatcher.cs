@@ -180,6 +180,26 @@ public sealed class IpcDispatcher : IIpcDispatcher
                     .SaveWorkspaceConfigAsync(DeserializeRequired<SaveWorkspaceConfigParams>(p), ct)
                     .ConfigureAwait(false),
 
+            ["workspace.removeRecent"] = async (p, ct) =>
+                await _workspaceService
+                    .RemoveRecentWorkspaceAsync(DeserializeRequired<RemoveRecentWorkspaceParams>(p), ct)
+                    .ConfigureAwait(false),
+
+            ["workspace.clearRecent"] = async (_, ct) =>
+                await _workspaceService
+                    .ClearRecentWorkspacesAsync(ct)
+                    .ConfigureAwait(false),
+
+            ["workspace.openInExplorer"] = async (p, ct) =>
+                await _workspaceService
+                    .OpenWorkspaceInExplorerAsync(DeserializeOptional(p, new OpenInExplorerParams()), ct)
+                    .ConfigureAwait(false),
+
+            ["settings.save"] = async (p, ct) =>
+                await _workspaceService
+                    .SaveAppSettingsAsync(DeserializeRequired<SaveAppSettingsParams>(p), ct)
+                    .ConfigureAwait(false),
+
             ["environment.save"] = async (p, ct) =>
                 await _workspaceService
                     .SaveEnvironmentAsync(DeserializeRequired<SaveEnvironmentParams>(p), ct)

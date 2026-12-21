@@ -25,6 +25,7 @@ import {
   type LoadTestCompletedEventDto,
   type LoadTestTickEventDto,
   type MoveOrRenameRequestParams,
+  type OpenInExplorerParams,
   type OpenWorkspaceParams,
   type PickDataFileParams,
   type PickDirectoryParams,
@@ -32,10 +33,12 @@ import {
   type PreviewResolveParams,
   type ProjectTableParams,
   type QueryJsonPathParams,
+  type RemoveRecentWorkspaceParams,
   type RemoveRuntimeVariableParams,
   type RevealSecretParams,
   type RunnerBatchEventDto,
   type RunnerCompletedEventDto,
+  type SaveAppSettingsParams,
   type SaveEnvironmentParams,
   type SaveFolderParams,
   type SaveGlobalConfigParams,
@@ -79,6 +82,15 @@ export class SendaClient {
     close: () => this.bridge.invoke('workspace.close'),
     saveConfig: (params: SaveWorkspaceConfigParams) =>
       this.bridge.invoke('workspace.saveConfig', params),
+    removeRecent: (params: RemoveRecentWorkspaceParams) =>
+      this.bridge.invoke('workspace.removeRecent', params),
+    clearRecent: () => this.bridge.invoke('workspace.clearRecent'),
+    openInExplorer: (params?: OpenInExplorerParams) =>
+      this.bridge.invoke('workspace.openInExplorer', params),
+  };
+
+  readonly settings = {
+    save: (params: SaveAppSettingsParams) => this.bridge.invoke('settings.save', params),
   };
 
   readonly environment = {

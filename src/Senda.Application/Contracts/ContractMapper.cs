@@ -186,8 +186,10 @@ public static class ContractMapper
             Name = request.Name,
             Method = request.Method,
             UrlTemplate = request.UrlTemplate,
+            PathParams = request.PathParams.Select(ToDto).ToArray(),
             QueryParams = request.QueryParams.Select(ToDto).ToArray(),
             Headers = request.Headers.Select(ToDto).ToArray(),
+            Variables = request.Variables.Select(ToDtoPlainVariable).ToArray(),
             Body = ToDto(request.Body),
             Transport = request.Transport is null ? null : ToDto(request.Transport)
         };
@@ -218,8 +220,10 @@ public static class ContractMapper
             Name = dto.Name.Trim(),
             Method = string.IsNullOrWhiteSpace(dto.Method) ? "GET" : dto.Method.Trim(),
             UrlTemplate = dto.UrlTemplate,
+            PathParams = dto.PathParams?.Select(ToDomain).ToArray() ?? [],
             QueryParams = dto.QueryParams?.Select(ToDomain).ToArray() ?? [],
             Headers = dto.Headers?.Select(ToDomain).ToArray() ?? [],
+            Variables = dto.Variables?.Select(ToDomainRequestVariable).ToArray() ?? [],
             Body = dto.Body is null ? HttpRequestBody.None : ToDomain(dto.Body),
             Transport = dto.Transport is null ? null : ToDomain(dto.Transport)
         };
@@ -234,7 +238,8 @@ public static class ContractMapper
             config.RecentWorkspaces
                 .Select(r => new RecentWorkspaceDto(r.Name, r.RootPath, r.LastOpenedAtUtc))
                 .ToArray(),
-            config.LastActiveWorkspacePath);
+            config.LastActiveWorkspacePath,
+            ToDto(config.Settings));
     }
 
     public static GlobalConfig ToDomain(
@@ -251,8 +256,158 @@ public static class ContractMapper
                 .ToArray() ?? [],
             LastActiveWorkspacePath = string.IsNullOrWhiteSpace(dto.LastActiveWorkspacePath)
                 ? null
-                : dto.LastActiveWorkspacePath
+                : dto.LastActiveWorkspacePath,
+            Settings = dto.Settings is null ? AppSettings.Default : ToDomain(dto.Settings)
         };
+    }
+
+    public static AppSettingsDto ToDto(AppSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return new AppSettingsDto(
+            new AppearanceSettingsDto(
+                settings.Appearance.ActiveThemeId,
+                settings.Appearance.EditorFontSize,
+                settings.Appearance.CustomThemes.Select(ToDto).ToArray(),
+                settings.Appearance.UiFontFamily,
+                settings.Appearance.UiFontSize,
+                settings.Appearance.EditorFontFamily),
+            new GeneralSettingsDto(
+                settings.General.ReopenLastWorkspace,
+                settings.General.ConfirmUnsavedTabClose),
+            ToDto(settings.HttpDefaults),
+            new EditorSettingsDto(
+                settings.Editor.WordWrap,
+                settings.Editor.TabSize,
+                settings.Editor.AutoFormatResponseJson),
+            new LoadTestSettingsDto(
+                settings.LoadTest.VuWarningThreshold,
+                settings.LoadTest.RpsWarningThreshold,
+                settings.LoadTest.MaxHistoryEntries));
+    }
+
+    public static AppSettings ToDomain(AppSettingsDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+
+        AppearanceSettingsDto appearanceDto = dto.Appearance ?? new AppearanceSettingsDto();
+        GeneralSettingsDto generalDto = dto.General ?? new GeneralSettingsDto();
+        EditorSettingsDto editorDto = dto.Editor ?? new EditorSettingsDto();
+        LoadTestSettingsDto loadTestDto = dto.LoadTest ?? new LoadTestSettingsDto();
+
+        return new AppSettings
+        {
+            Appearance = new AppearanceSettings
+            {
+                ActiveThemeId = string.IsNullOrWhiteSpace(appearanceDto.ActiveThemeId)
+                    ? AppearanceSettings.DefaultThemeId
+                    : appearanceDto.ActiveThemeId.Trim(),
+                UiFontFamily = string.IsNullOrWhiteSpace(appearanceDto.UiFontFamily)
+                    ? AppearanceSettings.DefaultUiFontFamily
+                    : appearanceDto.UiFontFamily.Trim().ToLowerInvariant(),
+                UiFontSize = appearanceDto.UiFontSize,
+                EditorFontFamily = string.IsNullOrWhiteSpace(appearanceDto.EditorFontFamily)
+                    ? AppearanceSettings.DefaultEditorFontFamily
+                    : appearanceDto.EditorFontFamily.Trim().ToLowerInvariant(),
+                EditorFontSize = appearanceDto.EditorFontSize,
+                CustomThemes = appearanceDto.CustomThemes?.Select(ToDomain).ToArray() ?? []
+            },
+            General = new GeneralSettings
+            {
+                ReopenLastWorkspace = generalDto.ReopenLastWorkspace,
+                ConfirmUnsavedTabClose = generalDto.ConfirmUnsavedTabClose
+            },
+            HttpDefaults = dto.HttpDefaults is null ? TransportProfile.Default : ToDomain(dto.HttpDefaults),
+            Editor = new EditorSettings
+            {
+                WordWrap = editorDto.WordWrap,
+                TabSize = editorDto.TabSize,
+                AutoFormatResponseJson = editorDto.AutoFormatResponseJson
+            },
+            LoadTest = new LoadTestSettings
+            {
+                VuWarningThreshold = loadTestDto.VuWarningThreshold,
+                RpsWarningThreshold = loadTestDto.RpsWarningThreshold,
+                MaxHistoryEntries = loadTestDto.MaxHistoryEntries
+            }
+        };
+    }
+
+    private static CustomThemeDto ToDto(CustomThemeDefinition theme)
+    {
+        return new CustomThemeDto(
+            theme.Id,
+            theme.Name,
+            theme.BaseMode,
+            new CustomThemeColorsDto(
+                theme.Colors.Background,
+                theme.Colors.Surface,
+                theme.Colors.SurfaceElevated,
+                theme.Colors.Border,
+                theme.Colors.Text,
+                theme.Colors.TextMuted,
+                theme.Colors.Accent,
+                theme.Colors.AccentHover,
+                theme.Colors.EditorBackground,
+                theme.Colors.EditorGutter,
+                theme.Colors.SyntaxKey,
+                theme.Colors.SyntaxString,
+                theme.Colors.SyntaxNumber,
+                theme.Colors.SyntaxBoolean,
+                theme.Colors.SyntaxKeyword));
+    }
+
+    private static CustomThemeDefinition ToDomain(CustomThemeDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+        CustomThemeColorsDto c = dto.Colors ?? throw new ApplicationErrorException(
+            IpcErrorCodes.InvalidParams,
+            "Custom theme 'colors' is required.");
+
+        return new CustomThemeDefinition(
+            dto.Id?.Trim() ?? string.Empty,
+            dto.Name?.Trim() ?? string.Empty,
+            string.Equals(dto.BaseMode, "light", StringComparison.OrdinalIgnoreCase) ? "light" : "dark",
+            new CustomThemeColors
+            {
+                Background = c.Background,
+                Surface = c.Surface,
+                SurfaceElevated = c.SurfaceElevated,
+                Border = c.Border,
+                Text = c.Text,
+                TextMuted = c.TextMuted,
+                Accent = c.Accent,
+                AccentHover = c.AccentHover,
+                EditorBackground = c.EditorBackground,
+                EditorGutter = c.EditorGutter,
+                SyntaxKey = c.SyntaxKey,
+                SyntaxString = c.SyntaxString,
+                SyntaxNumber = c.SyntaxNumber,
+                SyntaxBoolean = c.SyntaxBoolean,
+                SyntaxKeyword = c.SyntaxKeyword
+            });
+    }
+
+    private static VariableItemDto ToDtoPlainVariable(VariableDefinition variable)
+    {
+        return new VariableItemDto(
+            variable.Key,
+            variable.Value,
+            IsSecret: false,
+            HasValue: !string.IsNullOrEmpty(variable.Value),
+            Enabled: variable.Enabled,
+            Description: variable.Description);
+    }
+
+    private static VariableDefinition ToDomainRequestVariable(VariableItemDto dto)
+    {
+        return new VariableDefinition(
+            dto.Key?.Trim() ?? string.Empty,
+            dto.Value ?? string.Empty,
+            IsSecret: false,
+            Enabled: dto.Enabled,
+            Description: dto.Description);
     }
 
     public static VariableResolutionReportDto ToDto(VariableResolutionReport report)

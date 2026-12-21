@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { AlertTriangle, Plus, Trash2 } from 'lucide-react';
 import type { LoadProfileKind } from '../../ipc/types';
 import { useLoadTestStore } from '../../state/loadTestStore';
+import { useSettingsStore } from '../../state/settingsStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import {
   buildProfilePreviewPoints,
@@ -22,6 +23,8 @@ const PROFILE_TABS: Array<{ kind: LoadProfileKind; label: string }> = [
 
 export function LoadProfileEditor() {
   const environments = useWorkspaceStore((s) => s.workspace?.environments ?? []);
+  const vuWarningThreshold = useSettingsStore((s) => s.settings.loadTest.vuWarningThreshold);
+  const rpsWarningThreshold = useSettingsStore((s) => s.settings.loadTest.rpsWarningThreshold);
 
   const profile = useLoadTestStore((s) => s.profile);
   const stepsCount = useLoadTestStore((s) => s.steps.length);
@@ -43,8 +46,12 @@ export function LoadProfileEditor() {
 
   const preview = useMemo(() => buildProfilePreviewPoints(profile), [profile]);
   const validation = useMemo(
-    () => validateLoadTestConfig(stepsCount, profile, thinkTimeMs, iterationDelayMs),
-    [stepsCount, profile, thinkTimeMs, iterationDelayMs],
+    () =>
+      validateLoadTestConfig(stepsCount, profile, thinkTimeMs, iterationDelayMs, {
+        vus: vuWarningThreshold,
+        rps: rpsWarningThreshold,
+      }),
+    [stepsCount, profile, thinkTimeMs, iterationDelayMs, vuWarningThreshold, rpsWarningThreshold],
   );
   const totalDuration = computeProfileDurationSeconds(profile);
   const peakVus = computeProfilePeakVus(profile);

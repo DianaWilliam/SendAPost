@@ -33,9 +33,18 @@ export function useGlobalShortcuts(): void {
         return;
       }
 
+      // Settings: Ctrl+,
+      if (mod && event.key === ',') {
+        event.preventDefault();
+        event.stopPropagation();
+        ui.setShowSettingsModal(!ui.showSettingsModal);
+        return;
+      }
+
       const blockingModalOpen =
         ui.showCommandPalette ||
         ui.showShortcutsModal ||
+        ui.showSettingsModal ||
         ui.showImportCurlModal ||
         ui.showExportCurlModal ||
         ui.saveRequestModalTarget !== null ||

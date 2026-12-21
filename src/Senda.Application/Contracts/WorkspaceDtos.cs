@@ -44,8 +44,10 @@ public sealed record RequestDto
     public required string Name { get; init; }
     public string Method { get; init; } = "GET";
     public required string UrlTemplate { get; init; }
+    public IReadOnlyList<KeyValueEntryDto> PathParams { get; init; } = [];
     public IReadOnlyList<KeyValueEntryDto> QueryParams { get; init; } = [];
     public IReadOnlyList<KeyValueEntryDto> Headers { get; init; } = [];
+    public IReadOnlyList<VariableItemDto> Variables { get; init; } = [];
     public RequestBodyDto Body { get; init; } = new();
     public TransportProfileDto? Transport { get; init; }
 }
@@ -101,10 +103,63 @@ public sealed record RecentWorkspaceDto(
     string RootPath,
     DateTimeOffset LastOpenedAtUtc);
 
+public sealed record CustomThemeColorsDto(
+    string Background,
+    string Surface,
+    string SurfaceElevated,
+    string Border,
+    string Text,
+    string TextMuted,
+    string Accent,
+    string AccentHover,
+    string EditorBackground,
+    string EditorGutter,
+    string SyntaxKey,
+    string SyntaxString,
+    string SyntaxNumber,
+    string SyntaxBoolean,
+    string SyntaxKeyword);
+
+public sealed record CustomThemeDto(
+    string Id,
+    string Name,
+    string BaseMode,
+    CustomThemeColorsDto Colors);
+
+public sealed record AppearanceSettingsDto(
+    string ActiveThemeId = "postman-dark",
+    int EditorFontSize = 12,
+    IReadOnlyList<CustomThemeDto>? CustomThemes = null,
+    string UiFontFamily = "inter",
+    int UiFontSize = 15,
+    string EditorFontFamily = "system-mono");
+
+public sealed record GeneralSettingsDto(
+    bool ReopenLastWorkspace = true,
+    bool ConfirmUnsavedTabClose = true);
+
+public sealed record EditorSettingsDto(
+    bool WordWrap = true,
+    int TabSize = 2,
+    bool AutoFormatResponseJson = true);
+
+public sealed record LoadTestSettingsDto(
+    int VuWarningThreshold = 100,
+    int RpsWarningThreshold = 1000,
+    int MaxHistoryEntries = 50);
+
+public sealed record AppSettingsDto(
+    AppearanceSettingsDto Appearance,
+    GeneralSettingsDto General,
+    TransportProfileDto HttpDefaults,
+    EditorSettingsDto Editor,
+    LoadTestSettingsDto LoadTest);
+
 public sealed record GlobalConfigDto(
     IReadOnlyList<VariableItemDto> Variables,
     IReadOnlyList<RecentWorkspaceDto> RecentWorkspaces,
-    string? LastActiveWorkspacePath = null);
+    string? LastActiveWorkspacePath = null,
+    AppSettingsDto? Settings = null);
 
 public sealed record BootstrapDto(
     string Platform,

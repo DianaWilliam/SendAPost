@@ -3,6 +3,7 @@ import {
   Check,
   ChevronDown,
   Clock,
+  ExternalLink,
   FolderOpen,
   FolderPlus,
   X,
@@ -19,6 +20,8 @@ export function WorkspaceSwitcher() {
   const pickDirectory = useWorkspaceStore((s) => s.pickDirectory);
   const openWorkspace = useWorkspaceStore((s) => s.openWorkspace);
   const closeWorkspace = useWorkspaceStore((s) => s.closeWorkspace);
+  const removeRecentWorkspace = useWorkspaceStore((s) => s.removeRecentWorkspace);
+  const openWorkspaceInExplorer = useWorkspaceStore((s) => s.openWorkspaceInExplorer);
   const saveAllDirtyRequests = useWorkspaceStore((s) => s.saveAllDirtyRequests);
 
   const setShowCreateWorkspaceModal = useUiStore((s) => s.setShowCreateWorkspaceModal);
@@ -140,12 +143,16 @@ export function WorkspaceSwitcher() {
         />
       </button>
 
-      <span
-        className="hidden max-w-[200px] truncate rounded bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-400 lg:inline-block"
-        title={workspace.rootPath}
+      <button
+        type="button"
+        onClick={() => void openWorkspaceInExplorer(workspace.rootPath)}
+        className="hidden max-w-[220px] items-center gap-1 rounded bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100 lg:inline-flex"
+        title={`Open in file explorer: ${workspace.rootPath}`}
+        aria-label="Open workspace folder in file explorer"
       >
-        {workspace.rootPath}
-      </span>
+        <span className="truncate">{workspace.rootPath}</span>
+        <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-70" />
+      </button>
 
       {isOpen && (
         <div
@@ -204,38 +211,68 @@ export function WorkspaceSwitcher() {
                   recentWorkspaces.map((entry) => {
                     const isActive = normalizeWorkspaceKey(entry.rootPath) === currentKey;
                     return (
-                      <button
+                      <div
                         key={entry.rootPath}
-                        type="button"
-                        role="menuitem"
-                        onClick={() => void requestOpen(entry.rootPath, entry.name)}
-                        className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                        className={`group flex w-full items-center justify-between gap-1 rounded-md px-1.5 py-1 transition-colors ${
                           isActive
                             ? 'bg-blue-600/20 text-slate-100'
                             : 'text-slate-300 hover:bg-slate-800/80'
                         }`}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-1.5">
-                            <span className="truncate font-medium">{entry.name}</span>
-                            {isActive && (
-                              <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.2 text-[9px] font-medium text-emerald-300">
-                                Active
-                              </span>
-                            )}
+                        <button
+                          type="button"
+                          role="menuitem"
+                          onClick={() => void requestOpen(entry.rootPath, entry.name)}
+                          className="flex min-w-0 flex-1 items-center justify-between gap-2 px-1 py-0.5 text-left text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="truncate font-medium">{entry.name}</span>
+                              {isActive && (
+                                <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.2 text-[9px] font-medium text-emerald-300">
+                                  Active
+                                </span>
+                              )}
+                            </div>
+                            <div className="truncate font-mono text-[10px] text-slate-500">
+                              {entry.rootPath}
+                            </div>
                           </div>
-                          <div className="truncate font-mono text-[10px] text-slate-500">
-                            {entry.rootPath}
-                          </div>
-                        </div>
-                        {isActive && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
-                      </button>
+                          {isActive && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
+                        </button>
+                        {!isActive && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void removeRecentWorkspace(entry.rootPath);
+                            }}
+                            className="rounded p-1 text-slate-500 opacity-0 transition-opacity hover:bg-slate-700 hover:text-rose-300 group-hover:opacity-100"
+                            title="Remove from recent workspaces"
+                            aria-label={`Remove ${entry.name} from recent workspaces`}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })
                 )}
               </div>
 
               <div className="border-t border-slate-800 p-1.5 text-xs">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsOpen(false);
+                    void openWorkspaceInExplorer(workspace.rootPath);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-slate-200 hover:bg-slate-800"
+                >
+                  <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
+                  Open Folder in Explorer
+                </button>
                 <button
                   type="button"
                   role="menuitem"

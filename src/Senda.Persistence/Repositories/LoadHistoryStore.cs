@@ -19,6 +19,13 @@ public interface ILoadHistoryStore : IDisposable
         LoadHistoryEntry entry,
         CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<LoadHistoryEntry>> AppendAsync(
+        string workspaceRootPath,
+        LoadHistoryEntry entry,
+        int maxEntries,
+        CancellationToken cancellationToken = default) =>
+        AppendAsync(workspaceRootPath, entry, cancellationToken);
+
     Task<bool> DeleteAsync(
         string workspaceRootPath,
         string entryId,
@@ -66,15 +73,25 @@ public sealed class LoadHistoryStore : ILoadHistoryStore
         }
     }
 
+    public Task<IReadOnlyList<LoadHistoryEntry>> AppendAsync(
+        string workspaceRootPath,
+        LoadHistoryEntry entry,
+        CancellationToken cancellationToken = default)
+    {
+        return AppendAsync(workspaceRootPath, entry, MaxEntries, cancellationToken);
+    }
+
     public async Task<IReadOnlyList<LoadHistoryEntry>> AppendAsync(
         string workspaceRootPath,
         LoadHistoryEntry entry,
+        int maxEntries,
         CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(workspaceRootPath);
         ArgumentNullException.ThrowIfNull(entry);
 
+        int effectiveMaxEntries = Math.Clamp(maxEntries, 10, 200);
         string normalizedRoot = Path.GetFullPath(workspaceRootPath);
         SemaphoreSlim gate = GetLock(normalizedRoot);
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -86,9 +103,9 @@ public sealed class LoadHistoryStore : ILoadHistoryStore
             current.RemoveAll(e => string.Equals(e.Id, entry.Id, StringComparison.Ordinal));
             current.Insert(0, entry);
 
-            if (current.Count > MaxEntries)
+            if (current.Count > effectiveMaxEntries)
             {
-                current.RemoveRange(MaxEntries, current.Count - MaxEntries);
+                current.RemoveRange(effectiveMaxEntries, current.Count - effectiveMaxEntries);
             }
 
             await SaveUnlockedAsync(normalizedRoot, current, cancellationToken).ConfigureAwait(false);

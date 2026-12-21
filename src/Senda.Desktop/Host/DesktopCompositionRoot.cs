@@ -72,11 +72,13 @@ public sealed class DesktopCompositionRoot : IDisposable
             _executionTracker);
 
         var nativeDialogService = new PhotinoNativeDialogService(transport);
+        var shellExplorerService = new OsShellExplorerService();
 
         var workspaceService = new WorkspaceService(
             _session,
             _workspaceRepository,
-            nativeDialogService);
+            nativeDialogService,
+            shellExplorerService);
 
         var requestExecutionService = new RequestExecutionService(
             _session,

@@ -8,6 +8,7 @@ import {
   Play,
   Rows2,
   Search,
+  Settings,
   SlidersHorizontal,
   Terminal,
 } from 'lucide-react';
@@ -39,6 +40,7 @@ export function TopBar() {
   const toggleTerminalOpen = useUiStore((s) => s.toggleTerminalOpen);
   const openCommandPalette = useUiStore((s) => s.openCommandPalette);
   const setShowShortcutsModal = useUiStore((s) => s.setShowShortcutsModal);
+  const setShowSettingsModal = useUiStore((s) => s.setShowSettingsModal);
   const isRunnerActive = useRunnerStore(
     (s) => s.status === 'running' || s.status === 'starting',
   );
@@ -250,6 +252,16 @@ export function TopBar() {
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
           Variables
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowSettingsModal(true)}
+          className="rounded-md border border-slate-800 bg-slate-950/70 p-1.5 text-slate-400 hover:border-slate-700 hover:text-slate-100"
+          title="Settings (Ctrl+,)"
+          aria-label="Settings"
+        >
+          <Settings className="h-3.5 w-3.5" />
         </button>
 
         <button

@@ -14,7 +14,7 @@ public sealed record ResolvedScopeEntry(
 
 public sealed class VariableScopeChain
 {
-    private const int LayerCount = 5;
+    private const int LayerCount = 6;
     private readonly IReadOnlyDictionary<string, VariableValue>?[] _layers;
 
     public static VariableScopeChain Empty { get; } = new(new IReadOnlyDictionary<string, VariableValue>?[LayerCount]);

@@ -30,6 +30,7 @@ export function CommandPaletteModal() {
   const setShowVariablesDrawer = useUiStore((s) => s.setShowVariablesDrawer);
   const openEnvironmentsModal = useUiStore((s) => s.openEnvironmentsModal);
   const setShowShortcutsModal = useUiStore((s) => s.setShowShortcutsModal);
+  const setShowSettingsModal = useUiStore((s) => s.setShowSettingsModal);
   const setShowCreateWorkspaceModal = useUiStore((s) => s.setShowCreateWorkspaceModal);
   const setShowImportCurlModal = useUiStore((s) => s.setShowImportCurlModal);
   const setShowExportCurlModal = useUiStore((s) => s.setShowExportCurlModal);
@@ -41,6 +42,7 @@ export function CommandPaletteModal() {
   const pickDirectory = useWorkspaceStore((s) => s.pickDirectory);
   const openWorkspace = useWorkspaceStore((s) => s.openWorkspace);
   const closeWorkspace = useWorkspaceStore((s) => s.closeWorkspace);
+  const openWorkspaceInExplorer = useWorkspaceStore((s) => s.openWorkspaceInExplorer);
   const selectRequestById = useWorkspaceStore((s) => s.selectRequestById);
   const setActiveEnvironment = useWorkspaceStore((s) => s.setActiveEnvironment);
   const createRequest = useWorkspaceStore((s) => s.createRequest);
@@ -306,6 +308,14 @@ export function CommandPaletteModal() {
           run: () => setShowVariablesDrawer(true),
         },
         {
+          id: 'cmd:open-explorer',
+          category: 'command',
+          title: 'Open Workspace Folder in File Explorer',
+          subtitle: workspace.rootPath,
+          keywords: ['explorer', 'finder', 'folder', 'directory', 'open', 'path'],
+          run: () => void openWorkspaceInExplorer(workspace.rootPath),
+        },
+        {
           id: 'cmd:close-workspace',
           category: 'command',
           title: 'Close Workspace',
@@ -347,6 +357,14 @@ export function CommandPaletteModal() {
         title: 'Create New Workspace...',
         keywords: ['workspace', 'init', 'new'],
         run: () => setShowCreateWorkspaceModal(true),
+      },
+      {
+        id: 'cmd:open-settings',
+        category: 'command',
+        title: 'Open Settings & Themes',
+        shortcut: 'Ctrl+,',
+        keywords: ['settings', 'options', 'preferences', 'theme', 'appearance'],
+        run: () => setShowSettingsModal(true),
       },
       {
         id: 'cmd:manage-envs',

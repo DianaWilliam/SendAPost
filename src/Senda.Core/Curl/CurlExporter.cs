@@ -31,9 +31,12 @@ public sealed class CurlExporter : ICurlExporter
 
         CurlExportOptions effectiveOptions = options ?? new CurlExportOptions();
         bool resolveVars = effectiveOptions.Mode == CurlExportMode.Resolved;
-        VariableScopeChain effectiveScopes = resolveVars && !effectiveOptions.RevealSecrets
-            ? scopes.WithMaskedSecrets("***")
+        VariableScopeChain requestScoped = definition.Variables.Count > 0
+            ? scopes.WithLayer(VariableLayer.Request, definition.Variables)
             : scopes;
+        VariableScopeChain effectiveScopes = resolveVars && !effectiveOptions.RevealSecrets
+            ? requestScoped.WithMaskedSecrets("***")
+            : requestScoped;
 
         var reports = new List<VariableResolutionReport>();
         var warnings = new List<string>();
@@ -58,6 +61,24 @@ public sealed class CurlExporter : ICurlExporter
             : definition.Method.Trim().ToUpperInvariant();
 
         string baseUrl = Resolve(definition.UrlTemplate ?? string.Empty);
+        if (resolveVars && definition.PathParams.Count > 0)
+        {
+            var resolvedPathParams = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (KeyValueEntry entry in definition.PathParams)
+            {
+                if (!entry.Enabled || string.IsNullOrWhiteSpace(entry.Key))
+                {
+                    continue;
+                }
+
+                resolvedPathParams[entry.Key.Trim()] = Resolve(entry.Value);
+            }
+
+            if (resolvedPathParams.Count > 0)
+            {
+                baseUrl = PathParamParser.Substitute(baseUrl, resolvedPathParams, out _);
+            }
+        }
         var queryParams = new List<KeyValuePair<string, string>>();
         foreach (KeyValueEntry entry in definition.QueryParams)
         {

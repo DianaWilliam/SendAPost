@@ -128,6 +128,7 @@ interface LoadTestState {
   addRequestStep: (requestId: string) => void;
   addRequestSteps: (requestIds: string[], replace?: boolean) => void;
   removeStep: (draftId: string) => void;
+  removeStepsByRequestId: (requestId: string) => void;
   moveStep: (draftId: string, direction: 'up' | 'down') => void;
   clearSteps: () => void;
   setStepAssertions: (draftId: string, assertions: RunnerAssertionRuleDto[]) => void;
@@ -304,6 +305,15 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
       steps: state.steps.filter((s) => s.draftId !== draftId),
       isDirty: true,
     })),
+
+  removeStepsByRequestId: (requestId) =>
+    set((state) => {
+      const next = state.steps.filter((s) => s.requestId !== requestId);
+      if (next.length === state.steps.length) {
+        return state;
+      }
+      return { steps: next, isDirty: true };
+    }),
 
   moveStep: (draftId, direction) =>
     set((state) => {

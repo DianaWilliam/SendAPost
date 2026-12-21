@@ -7,12 +7,13 @@ import {
   placeholder as cmPlaceholder,
 } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
-import type { InspectedVariableDto } from '../ipc/types';
+import type { InspectedVariableDto, KeyValueEntryDto } from '../ipc/types';
 import { sendaEditorTheme } from './sendaTheme';
 import { createSingleLineExtension } from './singleLineExtension';
 import {
   createVariableExtension,
   setInspectedVariablesEffect,
+  setPathParamsEffect,
   setValueSuggestionsEffect,
   type ValueSuggestionItem,
 } from './variableExtension';
@@ -23,6 +24,8 @@ export interface TemplateInputProps {
   onSubmit?: () => void;
   onPasteText?: (pastedText: string) => boolean;
   variables?: ReadonlyMap<string, InspectedVariableDto>;
+  enablePathParams?: boolean;
+  pathParams?: ReadonlyMap<string, KeyValueEntryDto>;
   valueSuggestions?: ReadonlyArray<ValueSuggestionItem>;
   documentKey?: string;
   placeholder?: string;
@@ -31,6 +34,7 @@ export interface TemplateInputProps {
 }
 
 const EMPTY_VARIABLES: ReadonlyMap<string, InspectedVariableDto> = new Map();
+const EMPTY_PATH_PARAMS: ReadonlyMap<string, KeyValueEntryDto> = new Map();
 const EMPTY_VALUE_SUGGESTIONS: ReadonlyArray<ValueSuggestionItem> = [];
 const externalSyncAnnotation = Annotation.define<boolean>();
 
@@ -63,6 +67,8 @@ export function TemplateInput({
   onSubmit,
   onPasteText,
   variables = EMPTY_VARIABLES,
+  enablePathParams = false,
+  pathParams = EMPTY_PATH_PARAMS,
   valueSuggestions = EMPTY_VALUE_SUGGESTIONS,
   documentKey = 'default',
   placeholder = '',
@@ -84,6 +90,12 @@ export function TemplateInput({
 
   const variablesRef = useRef(variables);
   variablesRef.current = variables;
+
+  const enablePathParamsRef = useRef(enablePathParams);
+  enablePathParamsRef.current = enablePathParams;
+
+  const pathParamsRef = useRef(pathParams);
+  pathParamsRef.current = pathParams;
 
   const valueSuggestionsRef = useRef(valueSuggestions);
   valueSuggestionsRef.current = valueSuggestions;
@@ -119,7 +131,10 @@ export function TemplateInput({
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         createSingleLineExtension(onSubmitRef),
-        createVariableExtension(variablesRef.current, valueSuggestionsRef.current),
+        createVariableExtension(variablesRef.current, valueSuggestionsRef.current, {
+          enablePathParams: enablePathParamsRef.current,
+          initialPathParams: pathParamsRef.current,
+        }),
         EditorView.domEventHandlers({
           paste(event) {
             if (!onPasteTextRef.current) {
@@ -240,6 +255,17 @@ export function TemplateInput({
       effects: setInspectedVariablesEffect.of(variables),
     });
   }, [variables]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || !enablePathParams) {
+      return;
+    }
+
+    view.dispatch({
+      effects: setPathParamsEffect.of(pathParams),
+    });
+  }, [pathParams, enablePathParams]);
 
   useEffect(() => {
     const view = viewRef.current;

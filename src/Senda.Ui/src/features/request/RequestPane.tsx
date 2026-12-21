@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Code2, Eye, Play, Save, Square, X } from 'lucide-react';
 import { TemplateInput } from '../../editor/TemplateInput';
-import { buildInspectedVariableMap } from '../../editor/templateVariables';
+import { mergeRequestVariablesIntoMap } from '../../editor/templateVariables';
 import { sendaClient } from '../../ipc/client';
-import type { PreviewResolveResultDto } from '../../ipc/types';
+import type { PreviewResolveResultDto, VariableItemDto } from '../../ipc/types';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { extractErrorMessage, getMethodBadgeClasses } from '../../utils/formatters';
 import { buildHeaderSuggestions, getHeaderValueSuggestions } from '../../utils/headerCatalog';
+import { buildPathParamMap, syncPathParamsWithUrl } from '../../utils/pathParams';
 import { BodyEditor } from './BodyEditor';
 import { KeyValueTable } from './KeyValueTable';
 
@@ -45,8 +46,13 @@ export function RequestPane() {
   const [isPreviewing, setIsPreviewing] = useState(false);
 
   const variableMap = useMemo(
-    () => buildInspectedVariableMap(inspectedVariables),
-    [inspectedVariables],
+    () => mergeRequestVariablesIntoMap(inspectedVariables, draft?.variables),
+    [inspectedVariables, draft?.variables],
+  );
+
+  const pathParamMap = useMemo(
+    () => buildPathParamMap(draft?.pathParams),
+    [draft?.pathParams],
   );
 
   const headerSuggestions = useMemo(
@@ -85,8 +91,10 @@ export function RequestPane() {
     );
   }
 
+  const pathParams = draft.pathParams ?? [];
   const queryParams = draft.queryParams ?? [];
   const headers = draft.headers ?? [];
+  const requestVariables = draft.variables ?? [];
   const body = draft.body ?? { type: 'none' };
   const method = (draft.method ?? 'GET').toUpperCase();
   const methodOptions = HTTP_METHODS.includes(method as (typeof HTTP_METHODS)[number])
@@ -238,7 +246,11 @@ export function RequestPane() {
         <TemplateInput
           value={draft.urlTemplate}
           onChange={(nextUrl) =>
-            updateDraft((curr) => ({ ...curr, urlTemplate: nextUrl }))
+            updateDraft((curr) => ({
+              ...curr,
+              urlTemplate: nextUrl,
+              pathParams: syncPathParamsWithUrl(nextUrl, curr.pathParams ?? []),
+            }))
           }
           onSubmit={() => {
             if (!isExecuting) {
@@ -247,8 +259,10 @@ export function RequestPane() {
           }}
           onPasteText={handlePasteUrl}
           variables={variableMap}
+          enablePathParams
+          pathParams={pathParamMap}
           documentKey={`${draft.id}:url`}
-          placeholder="https://api.example.com/{{version}}/users"
+          placeholder="https://api.example.com/{{version}}/users/:id"
           ariaLabel="Request URL"
           className="flex-1 py-2"
         />
@@ -358,7 +372,7 @@ export function RequestPane() {
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          Params{queryParams.length > 0 ? ` (${queryParams.length})` : ''}
+          Params{pathParams.length + queryParams.length > 0 ? ` (${pathParams.length + queryParams.length})` : ''}
         </button>
 
         <button
@@ -384,22 +398,119 @@ export function RequestPane() {
         >
           Body{body.type && body.type !== 'none' ? ` (${body.type})` : ''}
         </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveRequestTab('vars')}
+          className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+            activeRequestTab === 'vars'
+              ? 'border-blue-500 text-slate-100'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Vars{requestVariables.length > 0 ? ` (${requestVariables.length})` : ''}
+        </button>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col overflow-auto p-4">
         {activeRequestTab === 'params' && (
-          <KeyValueTable
-            entries={queryParams}
-            onChange={(nextParams) =>
-              updateDraft((curr) => ({ ...curr, queryParams: nextParams }))
-            }
-            variables={variableMap}
-            enableTemplateValues
-            documentKeyPrefix={`${draft.id}:params`}
-            keyPlaceholder="Query Param"
-            valuePlaceholder="Value"
-            emptyLabel="No query parameters configured."
-          />
+          <div className="space-y-5">
+            {pathParams.length > 0 && (
+              <section className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
+                    Path Params (:param)
+                  </span>
+                  <span className="text-[10px] text-slate-500">
+                    Synced from URL path segments
+                  </span>
+                </div>
+                <div className="overflow-hidden rounded-lg border border-slate-800 bg-slate-950/60">
+                  <div className="grid grid-cols-[160px_1fr_180px] border-b border-slate-800 bg-slate-900/70 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <span>Param</span>
+                    <span>Value</span>
+                    <span>Description</span>
+                  </div>
+                  <div className="divide-y divide-slate-800/80">
+                    {pathParams.map((param, index) => (
+                      <div
+                        key={param.key}
+                        className="grid grid-cols-[160px_1fr_180px] items-center gap-2 px-3 py-2"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="checkbox"
+                            checked={param.enabled !== false}
+                            onChange={(e) =>
+                              updateDraft((curr) => ({
+                                ...curr,
+                                pathParams: (curr.pathParams ?? []).map((item, i) =>
+                                  i === index ? { ...item, enabled: e.target.checked } : item,
+                                ),
+                              }))
+                            }
+                            className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-950 accent-blue-600"
+                          />
+                          <span className="truncate rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[11px] text-sky-300">
+                            :{param.key}
+                          </span>
+                        </div>
+                        <TemplateInput
+                          value={param.value}
+                          onChange={(nextValue) =>
+                            updateDraft((curr) => ({
+                              ...curr,
+                              pathParams: (curr.pathParams ?? []).map((item, i) =>
+                                i === index ? { ...item, value: nextValue } : item,
+                              ),
+                            }))
+                          }
+                          variables={variableMap}
+                          documentKey={`${draft.id}:path:${param.key}`}
+                          placeholder="Value or {{variable}}"
+                          className="py-1"
+                        />
+                        <input
+                          type="text"
+                          value={param.description ?? ''}
+                          onChange={(e) =>
+                            updateDraft((curr) => ({
+                              ...curr,
+                              pathParams: (curr.pathParams ?? []).map((item, i) =>
+                                i === index ? { ...item, description: e.target.value } : item,
+                              ),
+                            }))
+                          }
+                          placeholder="Description"
+                          className="w-full rounded border border-slate-800 bg-slate-950 px-2 py-1 text-xs text-slate-300 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+            )}
+
+            <section className="space-y-2">
+              {pathParams.length > 0 && (
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                  Query Params
+                </span>
+              )}
+              <KeyValueTable
+                entries={queryParams}
+                onChange={(nextParams) =>
+                  updateDraft((curr) => ({ ...curr, queryParams: nextParams }))
+                }
+                variables={variableMap}
+                enableTemplateValues
+                documentKeyPrefix={`${draft.id}:params`}
+                keyPlaceholder="Query Param"
+                valuePlaceholder="Value"
+                emptyLabel="No query parameters configured."
+              />
+            </section>
+          </div>
         )}
 
         {activeRequestTab === 'headers' && (
@@ -430,6 +541,43 @@ export function RequestPane() {
             documentKey={draft.id}
             variables={variableMap}
           />
+        )}
+
+        {activeRequestTab === 'vars' && (
+          <div className="space-y-2.5">
+            <p className="rounded-md border border-slate-800 bg-slate-900/60 px-3 py-2 text-[11px] text-slate-400">
+              Saved inside this <code className="text-slate-300">.request.json</code> file. Precedence:{' '}
+              <span className="font-mono text-slate-300">
+                Global &lt; Workspace &lt; Environment &lt; <strong className="text-sky-400">Request</strong> &lt; DataFile &lt; Runtime
+              </span>
+              . Store secrets in Environment or Workspace instead.
+            </p>
+            <KeyValueTable
+              entries={requestVariables.map((v) => ({
+                key: v.key,
+                value: v.value ?? '',
+                enabled: v.enabled !== false,
+                description: v.description ?? '',
+              }))}
+              onChange={(nextEntries) => {
+                const nextVars: VariableItemDto[] = nextEntries.map((entry) => ({
+                  key: entry.key,
+                  value: entry.value,
+                  isSecret: false,
+                  hasValue: entry.value.length > 0,
+                  enabled: entry.enabled !== false,
+                  description: entry.description ?? null,
+                }));
+                updateDraft((curr) => ({ ...curr, variables: nextVars }));
+              }}
+              variables={variableMap}
+              enableTemplateValues
+              documentKeyPrefix={`${draft.id}:reqvars`}
+              keyPlaceholder="Variable name"
+              valuePlaceholder="Value"
+              emptyLabel="No request-scoped variables configured."
+            />
+          </div>
         )}
       </div>
     </section>
