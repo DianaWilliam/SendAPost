@@ -838,6 +838,21 @@ public sealed class WorkspaceService : IWorkspaceService
 
     private static void ValidateAppSettings(AppSettings settings)
     {
+        if (!AppearanceSettings.IsValidUiFontFamily(settings.Appearance.UiFontFamily))
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Appearance 'uiFontFamily' is invalid.");
+        }
+
+        if (settings.Appearance.UiFontSize is < 13 or > 18)
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Appearance 'uiFontSize' must be between 13 and 18.");
+        }
+
+        if (!AppearanceSettings.IsValidEditorFontFamily(settings.Appearance.EditorFontFamily))
+        {
+            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Appearance 'editorFontFamily' is invalid.");
+        }
+
         if (settings.Appearance.EditorFontSize is < 10 or > 22)
         {
             throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Appearance 'editorFontSize' must be between 10 and 22.");

@@ -6,6 +6,14 @@ import {
   parseThemeJson,
   serializeThemeJson,
 } from '../themes/applyTheme';
+import {
+  DEFAULT_EDITOR_FONT_FAMILY,
+  DEFAULT_EDITOR_FONT_SIZE,
+  DEFAULT_UI_FONT_FAMILY,
+  DEFAULT_UI_FONT_SIZE,
+  normalizeEditorFontFamily,
+  normalizeUiFontFamily,
+} from '../themes/fonts';
 import { resolveThemeById } from '../themes/presets';
 import { DEFAULT_THEME_ID, type ThemeDefinition } from '../themes/themeTypes';
 
@@ -15,7 +23,10 @@ export function createDefaultAppSettings(): AppSettingsDto {
   return {
     appearance: {
       activeThemeId: DEFAULT_THEME_ID,
-      editorFontSize: 12,
+      uiFontFamily: DEFAULT_UI_FONT_FAMILY,
+      uiFontSize: DEFAULT_UI_FONT_SIZE,
+      editorFontFamily: DEFAULT_EDITOR_FONT_FAMILY,
+      editorFontSize: DEFAULT_EDITOR_FONT_SIZE,
       customThemes: [],
     },
     general: {
@@ -52,6 +63,11 @@ function normalizeSettings(raw: Partial<AppSettingsDto> | null | undefined): App
   return {
     appearance: {
       activeThemeId: raw.appearance?.activeThemeId || defaults.appearance.activeThemeId,
+      uiFontFamily: normalizeUiFontFamily(raw.appearance?.uiFontFamily ?? defaults.appearance.uiFontFamily),
+      uiFontSize: Math.max(13, Math.min(18, raw.appearance?.uiFontSize ?? defaults.appearance.uiFontSize)),
+      editorFontFamily: normalizeEditorFontFamily(
+        raw.appearance?.editorFontFamily ?? defaults.appearance.editorFontFamily,
+      ),
       editorFontSize: Math.max(10, Math.min(22, raw.appearance?.editorFontSize ?? defaults.appearance.editorFontSize)),
       customThemes: Array.isArray(raw.appearance?.customThemes) ? raw.appearance.customThemes : [],
     },
@@ -130,7 +146,12 @@ function cacheSettings(settings: AppSettingsDto): void {
 export function applySettingsTheme(settings: AppSettingsDto): void {
   const customDefs = settings.appearance.customThemes.map(toThemeDefinition);
   const theme = resolveThemeById(settings.appearance.activeThemeId, customDefs);
-  applyThemeToDocument(theme, settings.appearance.editorFontSize);
+  applyThemeToDocument(theme, {
+    uiFontFamily: settings.appearance.uiFontFamily,
+    uiFontSize: settings.appearance.uiFontSize,
+    editorFontFamily: settings.appearance.editorFontFamily,
+    editorFontSize: settings.appearance.editorFontSize,
+  });
 }
 
 export function bootstrapThemeFromCache(): AppSettingsDto {

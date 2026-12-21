@@ -207,6 +207,9 @@ export interface CustomThemeDto {
 
 export interface AppearanceSettingsDto {
   activeThemeId: string;
+  uiFontFamily: string;
+  uiFontSize: number;
+  editorFontFamily: string;
   editorFontSize: number;
   customThemes: CustomThemeDto[];
 }

@@ -50,6 +50,9 @@ public sealed class SettingsAndRequestVarsPersistenceTests
                 Appearance = new AppearanceSettings
                 {
                     ActiveThemeId = "custom-ocean",
+                    UiFontFamily = "segoe",
+                    UiFontSize = 16,
+                    EditorFontFamily = "jetbrains-mono",
                     EditorFontSize = 14,
                     CustomThemes =
                     [
@@ -86,6 +89,9 @@ public sealed class SettingsAndRequestVarsPersistenceTests
             GlobalConfig loaded = await store.LoadAsync();
 
             Assert.Equal("custom-ocean", loaded.Settings.Appearance.ActiveThemeId);
+            Assert.Equal("segoe", loaded.Settings.Appearance.UiFontFamily);
+            Assert.Equal(16, loaded.Settings.Appearance.UiFontSize);
+            Assert.Equal("jetbrains-mono", loaded.Settings.Appearance.EditorFontFamily);
             Assert.Equal(14, loaded.Settings.Appearance.EditorFontSize);
             Assert.Single(loaded.Settings.Appearance.CustomThemes);
             Assert.False(loaded.Settings.General.ReopenLastWorkspace);
@@ -95,6 +101,12 @@ public sealed class SettingsAndRequestVarsPersistenceTests
             Assert.False(loaded.Settings.Editor.AutoFormatResponseJson);
             Assert.Equal(150, loaded.Settings.LoadTest.VuWarningThreshold);
             Assert.Equal(80, loaded.Settings.LoadTest.MaxHistoryEntries);
+
+            // Verify defaults when Appearance is absent in legacy config.
+            Assert.Equal("postman-dark", AppearanceSettings.DefaultThemeId);
+            Assert.Equal("inter", AppearanceSettings.DefaultUiFontFamily);
+            Assert.Equal(15, AppearanceSettings.DefaultUiFontSize);
+            Assert.Equal("system-mono", AppearanceSettings.DefaultEditorFontFamily);
         }
         finally
         {

@@ -18,6 +18,7 @@ import type { CustomThemeDto } from '../../ipc/types';
 import { useSettingsStore } from '../../state/settingsStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
+import { EDITOR_FONT_PRESETS, UI_FONT_PRESETS } from '../../themes/fonts';
 import { BUILT_IN_THEMES, resolveThemeById } from '../../themes/presets';
 import {
   THEME_COLOR_KEYS,
@@ -526,8 +527,83 @@ export function SettingsModal() {
                   </section>
                 )}
 
-                <section className="space-y-2 border-t border-slate-800 pt-4">
-                  <div className="flex items-center justify-between">
+                <section className="space-y-4 border-t border-slate-800 pt-4">
+                  <div>
+                    <h4 className="text-xs font-semibold text-slate-200">Typography &amp; Density</h4>
+                    <p className="text-[11px] text-slate-400">
+                      Customize interface and editor fonts. Monospace presets use OS-installed fonts with automatic fallbacks.
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    <label className="space-y-1 text-[11px] text-slate-400">
+                      <span>UI Font Family</span>
+                      <select
+                        value={settings.appearance.uiFontFamily}
+                        onChange={(e) =>
+                          void updateSettings((cur) => ({
+                            ...cur,
+                            appearance: { ...cur.appearance, uiFontFamily: e.target.value },
+                          }))
+                        }
+                        className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+                      >
+                        {UI_FONT_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="space-y-1 text-[11px] text-slate-400">
+                      <span>Editor Font Family</span>
+                      <select
+                        value={settings.appearance.editorFontFamily}
+                        onChange={(e) =>
+                          void updateSettings((cur) => ({
+                            ...cur,
+                            appearance: { ...cur.appearance, editorFontFamily: e.target.value },
+                          }))
+                        }
+                        className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
+                      >
+                        {EDITOR_FONT_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id}>
+                            {preset.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <div className="font-medium text-slate-200">UI Base Font Size</div>
+                      <div className="text-[11px] text-slate-400">
+                        Controls global UI density (default 15px matches compact Postman-like layout).
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range"
+                        min={13}
+                        max={18}
+                        value={settings.appearance.uiFontSize}
+                        onChange={(e) =>
+                          void updateSettings((cur) => ({
+                            ...cur,
+                            appearance: { ...cur.appearance, uiFontSize: Number(e.target.value) },
+                          }))
+                        }
+                      />
+                      <span className="w-10 text-right font-mono text-xs text-slate-200">
+                        {settings.appearance.uiFontSize}px
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4">
                     <div>
                       <div className="font-medium text-slate-200">Editor Font Size</div>
                       <div className="text-[11px] text-slate-400">

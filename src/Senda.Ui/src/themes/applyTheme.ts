@@ -1,9 +1,24 @@
 import {
+  DEFAULT_EDITOR_FONT_FAMILY,
+  DEFAULT_EDITOR_FONT_SIZE,
+  DEFAULT_UI_FONT_FAMILY,
+  DEFAULT_UI_FONT_SIZE,
+  resolveEditorFontStack,
+  resolveUiFontStack,
+} from './fonts';
+import {
   THEME_COLOR_KEYS,
   type ThemeBaseMode,
   type ThemeColors,
   type ThemeDefinition,
 } from './themeTypes';
+
+export interface ThemeTypographyOptions {
+  uiFontFamily?: string;
+  uiFontSize?: number;
+  editorFontFamily?: string;
+  editorFontSize?: number;
+}
 
 const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
 
@@ -45,14 +60,33 @@ export function hexToRgba(hex: string, alpha: number): string {
 
 export function buildThemeCssVariables(
   theme: ThemeDefinition,
-  editorFontSize = 12,
+  typography: ThemeTypographyOptions | number = {},
 ): Record<string, string> {
   const c = theme.colors;
-  const clampedFontSize = Math.max(10, Math.min(22, Math.round(editorFontSize)));
+  const options: ThemeTypographyOptions =
+    typeof typography === 'number' ? { editorFontSize: typography } : typography;
+
+  const clampedEditorFontSize = Math.max(
+    10,
+    Math.min(22, Math.round(options.editorFontSize ?? DEFAULT_EDITOR_FONT_SIZE)),
+  );
+  const clampedUiFontSize = Math.max(
+    13,
+    Math.min(18, Math.round(options.uiFontSize ?? DEFAULT_UI_FONT_SIZE)),
+  );
+  const uiFontStack = resolveUiFontStack(options.uiFontFamily ?? DEFAULT_UI_FONT_FAMILY);
+  const editorFontStack = resolveEditorFontStack(
+    options.editorFontFamily ?? DEFAULT_EDITOR_FONT_FAMILY,
+  );
   const isLight = theme.baseMode === 'light';
 
   // Semantic SendAPost variables (used by CodeMirror and custom CSS).
   const vars: Record<string, string> = {
+    '--font-sans': uiFontStack,
+    '--senda-ui-font-family': uiFontStack,
+    '--senda-ui-font-size': `${clampedUiFontSize}px`,
+    '--senda-editor-font-family': editorFontStack,
+    '--senda-editor-font-size': `${clampedEditorFontSize}px`,
     '--senda-bg': c.background,
     '--senda-surface': c.surface,
     '--senda-surface-elevated': c.surfaceElevated,
@@ -64,7 +98,6 @@ export function buildThemeCssVariables(
     '--senda-accent-soft': hexToRgba(c.accent, isLight ? 0.14 : 0.25),
     '--senda-editor-bg': c.editorBackground,
     '--senda-editor-gutter': c.editorGutter,
-    '--senda-editor-font-size': `${clampedFontSize}px`,
     '--senda-editor-selection': hexToRgba(c.accent, isLight ? 0.22 : 0.32),
     '--senda-editor-active-line': hexToRgba(c.surfaceElevated, isLight ? 0.55 : 0.38),
     '--senda-scrollbar-thumb': c.border,
@@ -91,26 +124,38 @@ export function buildThemeCssVariables(
   vars['--color-slate-100'] = c.text;
   vars['--color-slate-50'] = isLight ? mixHexColors(c.text, '#000000', 0.15) : mixHexColors(c.text, '#ffffff', 0.35);
 
-  // Override Tailwind v4 blue accent scale from the active theme accent.
-  const accentHighlight = isLight ? mixHexColors(c.accent, '#000000', 0.2) : mixHexColors(c.accentHover, '#ffffff', 0.35);
-  vars['--color-blue-700'] = isLight ? mixHexColors(c.accent, '#000000', 0.22) : mixHexColors(c.accent, '#000000', 0.18);
-  vars['--color-blue-600'] = c.accent;
-  vars['--color-blue-500'] = c.accentHover;
-  vars['--color-blue-400'] = isLight ? c.accent : mixHexColors(c.accentHover, '#ffffff', 0.2);
-  vars['--color-blue-300'] = accentHighlight;
-  vars['--color-blue-200'] = isLight ? mixHexColors(c.accent, '#ffffff', 0.55) : mixHexColors(c.accentHover, '#ffffff', 0.55);
+  // Override the full Tailwind v4 blue accent scale (50..950) so @theme defaults never leak across themes.
+  vars['--color-blue-50'] = isLight ? mixHexColors(c.accent, '#ffffff', 0.9) : mixHexColors(c.accentHover, '#ffffff', 0.88);
   vars['--color-blue-100'] = isLight ? mixHexColors(c.accent, '#ffffff', 0.78) : mixHexColors(c.accentHover, '#ffffff', 0.75);
+  vars['--color-blue-200'] = isLight ? mixHexColors(c.accent, '#ffffff', 0.55) : mixHexColors(c.accentHover, '#ffffff', 0.55);
+  vars['--color-blue-300'] = isLight ? mixHexColors(c.accent, '#000000', 0.2) : mixHexColors(c.accentHover, '#ffffff', 0.35);
+  vars['--color-blue-400'] = isLight ? c.accent : mixHexColors(c.accentHover, '#ffffff', 0.2);
+  vars['--color-blue-500'] = c.accentHover;
+  vars['--color-blue-600'] = c.accent;
+  vars['--color-blue-700'] = isLight ? mixHexColors(c.accent, '#000000', 0.22) : mixHexColors(c.accent, '#000000', 0.18);
+  vars['--color-blue-800'] = mixHexColors(c.accent, '#000000', 0.34);
+  vars['--color-blue-900'] = mixHexColors(c.accent, '#000000', 0.48);
+  vars['--color-blue-950'] = mixHexColors(c.accent, '#000000', 0.68);
+
+  if (theme.paletteOverrides) {
+    for (const [key, value] of Object.entries(theme.paletteOverrides)) {
+      vars[key] = value;
+    }
+  }
 
   return vars;
 }
 
-export function applyThemeToDocument(theme: ThemeDefinition, editorFontSize = 12): void {
+export function applyThemeToDocument(
+  theme: ThemeDefinition,
+  typography: ThemeTypographyOptions | number = {},
+): void {
   if (typeof document === 'undefined') {
     return;
   }
 
   const root = document.documentElement;
-  const vars = buildThemeCssVariables(theme, editorFontSize);
+  const vars = buildThemeCssVariables(theme, typography);
 
   for (const [key, value] of Object.entries(vars)) {
     root.style.setProperty(key, value);

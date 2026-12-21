@@ -269,7 +269,10 @@ public static class ContractMapper
             new AppearanceSettingsDto(
                 settings.Appearance.ActiveThemeId,
                 settings.Appearance.EditorFontSize,
-                settings.Appearance.CustomThemes.Select(ToDto).ToArray()),
+                settings.Appearance.CustomThemes.Select(ToDto).ToArray(),
+                settings.Appearance.UiFontFamily,
+                settings.Appearance.UiFontSize,
+                settings.Appearance.EditorFontFamily),
             new GeneralSettingsDto(
                 settings.General.ReopenLastWorkspace,
                 settings.General.ConfirmUnsavedTabClose),
@@ -300,6 +303,13 @@ public static class ContractMapper
                 ActiveThemeId = string.IsNullOrWhiteSpace(appearanceDto.ActiveThemeId)
                     ? AppearanceSettings.DefaultThemeId
                     : appearanceDto.ActiveThemeId.Trim(),
+                UiFontFamily = string.IsNullOrWhiteSpace(appearanceDto.UiFontFamily)
+                    ? AppearanceSettings.DefaultUiFontFamily
+                    : appearanceDto.UiFontFamily.Trim().ToLowerInvariant(),
+                UiFontSize = appearanceDto.UiFontSize,
+                EditorFontFamily = string.IsNullOrWhiteSpace(appearanceDto.EditorFontFamily)
+                    ? AppearanceSettings.DefaultEditorFontFamily
+                    : appearanceDto.EditorFontFamily.Trim().ToLowerInvariant(),
                 EditorFontSize = appearanceDto.EditorFontSize,
                 CustomThemes = appearanceDto.CustomThemes?.Select(ToDomain).ToArray() ?? []
             },

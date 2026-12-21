@@ -100,21 +100,58 @@ public sealed class WorkspaceSettingsAndCleanupTests
             AppSettingsDto validSettings = ContractMapper.ToDto(AppSettings.Default);
             validSettings = validSettings with
             {
-                Appearance = validSettings.Appearance with { ActiveThemeId = "nord", EditorFontSize = 15 }
+                Appearance = validSettings.Appearance with
+                {
+                    ActiveThemeId = "nord",
+                    UiFontFamily = "system",
+                    UiFontSize = 16,
+                    EditorFontFamily = "fira-code",
+                    EditorFontSize = 15
+                }
             };
 
             GlobalConfigDto saved = await service.SaveAppSettingsAsync(new SaveAppSettingsParams(validSettings));
             Assert.NotNull(saved.Settings);
             Assert.Equal("nord", saved.Settings.Appearance.ActiveThemeId);
+            Assert.Equal("system", saved.Settings.Appearance.UiFontFamily);
+            Assert.Equal(16, saved.Settings.Appearance.UiFontSize);
+            Assert.Equal("fira-code", saved.Settings.Appearance.EditorFontFamily);
             Assert.Equal(15, saved.Settings.Appearance.EditorFontSize);
 
-            AppSettingsDto invalidSettings = validSettings with
+            AppSettingsDto invalidEditorFontSize = validSettings with
             {
                 Appearance = validSettings.Appearance with { EditorFontSize = 42 }
             };
 
             ApplicationErrorException ex = await Assert.ThrowsAsync<ApplicationErrorException>(() =>
-                service.SaveAppSettingsAsync(new SaveAppSettingsParams(invalidSettings)));
+                service.SaveAppSettingsAsync(new SaveAppSettingsParams(invalidEditorFontSize)));
+            Assert.Equal(IpcErrorCodes.InvalidParams, ex.Code);
+
+            AppSettingsDto invalidUiFontSize = validSettings with
+            {
+                Appearance = validSettings.Appearance with { UiFontSize = 20 }
+            };
+
+            ex = await Assert.ThrowsAsync<ApplicationErrorException>(() =>
+                service.SaveAppSettingsAsync(new SaveAppSettingsParams(invalidUiFontSize)));
+            Assert.Equal(IpcErrorCodes.InvalidParams, ex.Code);
+
+            AppSettingsDto invalidUiFontFamily = validSettings with
+            {
+                Appearance = validSettings.Appearance with { UiFontFamily = "comic-sans" }
+            };
+
+            ex = await Assert.ThrowsAsync<ApplicationErrorException>(() =>
+                service.SaveAppSettingsAsync(new SaveAppSettingsParams(invalidUiFontFamily)));
+            Assert.Equal(IpcErrorCodes.InvalidParams, ex.Code);
+
+            AppSettingsDto invalidEditorFontFamily = validSettings with
+            {
+                Appearance = validSettings.Appearance with { EditorFontFamily = "comic-mono" }
+            };
+
+            ex = await Assert.ThrowsAsync<ApplicationErrorException>(() =>
+                service.SaveAppSettingsAsync(new SaveAppSettingsParams(invalidEditorFontFamily)));
             Assert.Equal(IpcErrorCodes.InvalidParams, ex.Code);
         }
         finally

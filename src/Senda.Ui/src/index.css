@@ -1,30 +1,77 @@
 @import "tailwindcss";
 
+/*
+ * Tema padrão "Postman Dark": sobrescreve os tokens base do Tailwind v4
+ * para evitar flash de cores antes do bootstrap do tema dinâmico.
+ * Quando outro tema é ativado, `applyThemeToDocument` sobrescreve
+ * dinamicamente essas variáveis CSS em `document.documentElement`.
+ */
+@theme {
+  /* Neutro cinza estilo Postman */
+  --color-slate-50: #f6f6f6;
+  --color-slate-100: #e9e9e9;
+  --color-slate-200: #d4d4d4;
+  --color-slate-300: #b8b8b8;
+  --color-slate-400: #9a9a9a;
+  --color-slate-500: #767676;
+  --color-slate-600: #525252;
+  --color-slate-700: #3d3d3d;
+  --color-slate-800: #2f2f2f;
+  --color-slate-900: #242424;
+  --color-slate-950: #1c1c1c;
+
+  /* Accent laranja de marca do Postman */
+  --color-blue-50: #fff3ec;
+  --color-blue-100: #ffe3d4;
+  --color-blue-200: #ffc9ae;
+  --color-blue-300: #ffa884;
+  --color-blue-400: #ff8a5e;
+  --color-blue-500: #ff6c37;
+  --color-blue-600: #ed5620;
+  --color-blue-700: #c4441a;
+  --color-blue-800: #9c3817;
+  --color-blue-900: #7c3015;
+  --color-blue-950: #431407;
+
+  /* Fonte padrão da UI (Inter embutida, com fallback do sistema) */
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
+    Arial, sans-serif;
+}
+
 :root {
   color-scheme: dark;
-  --senda-bg: #020617;
-  --senda-surface: #0f172a;
-  --senda-surface-elevated: #1e293b;
-  --senda-border: #334155;
-  --senda-text: #f1f5f9;
-  --senda-text-muted: #94a3b8;
-  --senda-accent: #2563eb;
-  --senda-accent-hover: #3b82f6;
-  --senda-accent-soft: rgba(37, 99, 235, 0.25);
-  --senda-editor-bg: #020617;
-  --senda-editor-gutter: #0b1220;
+  --senda-ui-font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
+    Arial, sans-serif;
+  --senda-ui-font-size: 15px;
+  --senda-editor-font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
+    "Liberation Mono", "Courier New", monospace;
   --senda-editor-font-size: 12px;
-  --senda-editor-selection: rgba(59, 130, 246, 0.32);
-  --senda-editor-active-line: rgba(30, 41, 59, 0.38);
-  --senda-scrollbar-thumb: #334155;
-  --senda-scrollbar-thumb-hover: #475569;
+  --senda-bg: #1c1c1c;
+  --senda-surface: #242424;
+  --senda-surface-elevated: #2f2f2f;
+  --senda-border: #3d3d3d;
+  --senda-text: #e9e9e9;
+  --senda-text-muted: #9a9a9a;
+  --senda-accent: #ed5620;
+  --senda-accent-hover: #ff6c37;
+  --senda-accent-soft: rgba(255, 108, 55, 0.18);
+  --senda-editor-bg: #1c1c1c;
+  --senda-editor-gutter: #202020;
+  --senda-editor-selection: rgba(255, 108, 55, 0.3);
+  --senda-editor-active-line: rgba(47, 47, 47, 0.45);
+  --senda-scrollbar-thumb: #3d3d3d;
+  --senda-scrollbar-thumb-hover: #525252;
   --senda-syntax-key: #7dd3fc;
   --senda-syntax-string: #86efac;
   --senda-syntax-number: #fdba74;
   --senda-syntax-boolean: #f9a8d4;
   --senda-syntax-keyword: #93c5fd;
-  --senda-syntax-punct: #94a3b8;
-  --senda-syntax-comment: #64748b;
+  --senda-syntax-punct: #9a9a9a;
+  --senda-syntax-comment: #6e6e6e;
+}
+
+html {
+  font-size: var(--senda-ui-font-size, 15px);
 }
 
 html,
@@ -34,6 +81,10 @@ body,
   margin: 0;
   background-color: var(--senda-bg);
   color: var(--senda-text);
+}
+
+body {
+  font-family: var(--senda-ui-font-family, var(--font-sans));
 }
 
 * {

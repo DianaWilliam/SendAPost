@@ -127,9 +127,12 @@ public sealed record CustomThemeDto(
     CustomThemeColorsDto Colors);
 
 public sealed record AppearanceSettingsDto(
-    string ActiveThemeId = "sendapost-dark",
+    string ActiveThemeId = "postman-dark",
     int EditorFontSize = 12,
-    IReadOnlyList<CustomThemeDto>? CustomThemes = null);
+    IReadOnlyList<CustomThemeDto>? CustomThemes = null,
+    string UiFontFamily = "inter",
+    int UiFontSize = 15,
+    string EditorFontFamily = "system-mono");
 
 public sealed record GeneralSettingsDto(
     bool ReopenLastWorkspace = true,

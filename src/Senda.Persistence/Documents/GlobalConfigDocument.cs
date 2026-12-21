@@ -36,7 +36,10 @@ public sealed record CustomThemeDocument
 
 public sealed record AppearanceSettingsDocument
 {
-    public string ActiveThemeId { get; init; } = "sendapost-dark";
+    public string ActiveThemeId { get; init; } = "postman-dark";
+    public string UiFontFamily { get; init; } = "inter";
+    public int UiFontSize { get; init; } = 15;
+    public string EditorFontFamily { get; init; } = "system-mono";
     public int EditorFontSize { get; init; } = 12;
     public IReadOnlyList<CustomThemeDocument>? CustomThemes { get; init; }
 }

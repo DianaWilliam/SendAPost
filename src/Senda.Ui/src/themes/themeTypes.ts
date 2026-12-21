@@ -24,6 +24,8 @@ export interface ThemeDefinition {
   baseMode: ThemeBaseMode;
   builtIn?: boolean;
   colors: ThemeColors;
+  /** Internal CSS variable overrides for built-in presets (not serialized in custom theme JSON). */
+  paletteOverrides?: Record<string, string>;
 }
 
 export const THEME_COLOR_KEYS: Array<keyof ThemeColors> = [
@@ -44,4 +46,4 @@ export const THEME_COLOR_KEYS: Array<keyof ThemeColors> = [
   'syntaxKeyword',
 ];
 
-export const DEFAULT_THEME_ID = 'sendapost-dark';
+export const DEFAULT_THEME_ID = 'postman-dark';

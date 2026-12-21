@@ -250,6 +250,9 @@ public static class DocumentMapper
             Appearance = new AppearanceSettingsDocument
             {
                 ActiveThemeId = settings.Appearance.ActiveThemeId,
+                UiFontFamily = settings.Appearance.UiFontFamily,
+                UiFontSize = settings.Appearance.UiFontSize,
+                EditorFontFamily = settings.Appearance.EditorFontFamily,
                 EditorFontSize = settings.Appearance.EditorFontSize,
                 CustomThemes = settings.Appearance.CustomThemes.Count == 0
                     ? []
@@ -285,7 +288,24 @@ public static class DocumentMapper
                 ActiveThemeId = string.IsNullOrWhiteSpace(document.Appearance.ActiveThemeId)
                     ? AppearanceSettings.DefaultThemeId
                     : document.Appearance.ActiveThemeId.Trim(),
-                EditorFontSize = Math.Clamp(document.Appearance.EditorFontSize, 10, 22),
+                UiFontFamily = AppearanceSettings.IsValidUiFontFamily(document.Appearance.UiFontFamily)
+                    ? document.Appearance.UiFontFamily.Trim().ToLowerInvariant()
+                    : AppearanceSettings.DefaultUiFontFamily,
+                UiFontSize = Math.Clamp(
+                    document.Appearance.UiFontSize <= 0
+                        ? AppearanceSettings.DefaultUiFontSize
+                        : document.Appearance.UiFontSize,
+                    13,
+                    18),
+                EditorFontFamily = AppearanceSettings.IsValidEditorFontFamily(document.Appearance.EditorFontFamily)
+                    ? document.Appearance.EditorFontFamily.Trim().ToLowerInvariant()
+                    : AppearanceSettings.DefaultEditorFontFamily,
+                EditorFontSize = Math.Clamp(
+                    document.Appearance.EditorFontSize <= 0
+                        ? AppearanceSettings.DefaultEditorFontSize
+                        : document.Appearance.EditorFontSize,
+                    10,
+                    22),
                 CustomThemes = document.Appearance.CustomThemes?
                     .Where(t => !string.IsNullOrWhiteSpace(t.Id) && !string.IsNullOrWhiteSpace(t.Name) && t.Colors is not null)
                     .Select(ToDomain)
