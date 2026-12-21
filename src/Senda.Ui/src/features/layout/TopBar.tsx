@@ -69,9 +69,11 @@ export function TopBar() {
           </button>
         )}
         <div className="flex items-center gap-2">
-          <div className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-600 text-xs font-bold text-white">
-            S
-          </div>
+          <img
+            src="/app-icon.svg"
+            alt=""
+            className="h-6 w-6 rounded-md"
+          />
           <span className="text-sm font-semibold tracking-tight text-slate-100">SendAPost</span>
         </div>
 

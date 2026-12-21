@@ -28,6 +28,13 @@ internal static class Program
             .SetGrantBrowserPermissions(false)
             .SetLogVerbosity(options.EnableDevTools ? 2 : 0);
 
+        string iconFileName = OperatingSystem.IsWindows() ? "app.ico" : "app.png";
+        string iconPath = Path.Combine(AppContext.BaseDirectory, "Assets", iconFileName);
+        if (File.Exists(iconPath))
+        {
+            window.SetIconFile(iconPath);
+        }
+
         var transport = new PhotinoWebViewTransport(window);
         using var runtime = new DesktopCompositionRoot(
             options,
