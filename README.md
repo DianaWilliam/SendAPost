@@ -1,4 +1,4 @@
-# Senda
+# SendAPost
 
 Cliente de API Desktop **local-first**, **Git-friendly** e multiplataforma, focado em leveza, alta performance e versionamento simples em arquivos JSON locais.
 
