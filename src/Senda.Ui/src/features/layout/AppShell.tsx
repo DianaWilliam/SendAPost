@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
@@ -8,11 +8,18 @@ import { RunnerView } from '../runner/RunnerView';
 import { CollectionTree } from '../sidebar/CollectionTree';
 import { EnvironmentsModal } from '../variables/EnvironmentsModal';
 import { VariablesDrawer } from '../variables/VariablesDrawer';
+import { CommandPaletteModal } from './CommandPaletteModal';
 import { EmptyWorkspaceView } from './EmptyWorkspaceView';
+import { RequestTabBar } from './RequestTabBar';
+import { ShortcutsModal } from './ShortcutsModal';
+import { SplitResizer } from './SplitResizer';
 import { ToastContainer } from './ToastContainer';
 import { TopBar } from './TopBar';
+import { useGlobalShortcuts } from './useGlobalShortcuts';
 
 export function AppShell() {
+  useGlobalShortcuts();
+
   const isBootstrapping = useWorkspaceStore((s) => s.isBootstrapping);
   const workspace = useWorkspaceStore((s) => s.workspace);
   const bootstrap = useWorkspaceStore((s) => s.bootstrap);
@@ -20,6 +27,15 @@ export function AppShell() {
   const showDiagnostics = useUiStore((s) => s.showDiagnostics);
   const setShowDiagnostics = useUiStore((s) => s.setShowDiagnostics);
   const activeView = useUiStore((s) => s.activeView);
+  const sidebarWidth = useUiStore((s) => s.sidebarWidth);
+  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
+  const splitRatio = useUiStore((s) => s.splitRatio);
+  const splitOrientation = useUiStore((s) => s.splitOrientation);
+  const setSidebarWidth = useUiStore((s) => s.setSidebarWidth);
+  const setSplitRatio = useUiStore((s) => s.setSplitRatio);
+  const resetSplitRatio = useUiStore((s) => s.resetSplitRatio);
+
+  const splitContainerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     void bootstrap();
@@ -64,13 +80,57 @@ export function AppShell() {
         </main>
       ) : workspace ? (
         <main className="flex min-h-0 flex-1 overflow-hidden">
-          <CollectionTree />
+          {!sidebarCollapsed && (
+            <>
+              <div style={{ width: `${sidebarWidth}px` }} className="h-full shrink-0 overflow-hidden">
+                <CollectionTree />
+              </div>
+              <SplitResizer
+                orientation="vertical-bar"
+                ariaLabel="Resize collections sidebar"
+                onDrag={(clientX) => setSidebarWidth(clientX)}
+                onStep={(delta) => setSidebarWidth(sidebarWidth + delta * 16)}
+              />
+            </>
+          )}
           {activeView === 'runner' ? (
             <RunnerView />
           ) : (
-            <div className="grid min-h-0 min-w-0 flex-1 grid-rows-2 lg:grid-cols-2 lg:grid-rows-1">
-              <RequestPane />
-              <ResponsePane />
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+              <RequestTabBar />
+              <div
+                ref={splitContainerRef}
+                className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${
+                  splitOrientation === 'vertical' ? 'flex-col' : 'flex-row'
+                }`}
+              >
+                <div
+                  style={{ flexBasis: `${splitRatio * 100}%` }}
+                  className="min-h-0 min-w-0 shrink-0 overflow-hidden"
+                >
+                  <RequestPane />
+                </div>
+                <SplitResizer
+                  orientation={splitOrientation === 'vertical' ? 'horizontal-bar' : 'vertical-bar'}
+                  ariaLabel="Resize request and response panes"
+                  onDrag={(clientX, clientY) => {
+                    const rect = splitContainerRef.current?.getBoundingClientRect();
+                    if (!rect) {
+                      return;
+                    }
+                    const nextRatio =
+                      splitOrientation === 'vertical'
+                        ? (clientY - rect.top) / rect.height
+                        : (clientX - rect.left) / rect.width;
+                    setSplitRatio(nextRatio);
+                  }}
+                  onDoubleClick={resetSplitRatio}
+                  onStep={(delta) => setSplitRatio(splitRatio + delta * 0.05)}
+                />
+                <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+                  <ResponsePane />
+                </div>
+              </div>
             </div>
           )}
         </main>
@@ -78,6 +138,8 @@ export function AppShell() {
         <EmptyWorkspaceView />
       )}
 
+      <CommandPaletteModal />
+      <ShortcutsModal />
       <EnvironmentsModal />
       <VariablesDrawer />
       <ToastContainer />

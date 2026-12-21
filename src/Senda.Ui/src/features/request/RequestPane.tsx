@@ -48,24 +48,9 @@ export function RequestPane() {
     setPreviewResult(null);
   }, [draft?.id]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-        if (!useRequestEditorStore.getState().draft) {
-          return;
-        }
-        event.preventDefault();
-        void useWorkspaceStore.getState().saveActiveRequest();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
-
   if (!draft) {
     return (
-      <section className="flex h-full flex-col items-center justify-center gap-3 border-b border-slate-800 bg-slate-950/60 p-6 text-center lg:border-r lg:border-b-0">
+      <section className="flex h-full flex-col items-center justify-center gap-3 bg-slate-950/60 p-6 text-center">
         <p className="text-sm font-medium text-slate-300">No request selected</p>
         <p className="max-w-xs text-xs text-slate-500">
           Pick a request from the collection sidebar or create a new one to start sending HTTP calls.
@@ -114,7 +99,7 @@ export function RequestPane() {
   };
 
   return (
-    <section className="flex h-full min-h-0 flex-col border-b border-slate-800 bg-slate-950/40 lg:border-r lg:border-b-0">
+    <section className="flex h-full min-h-0 flex-col bg-slate-950/40">
       {hasExternalConflict && (
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-xs text-amber-200">
           <div className="flex items-center gap-2">
@@ -246,6 +231,7 @@ export function RequestPane() {
         ) : (
           <button
             type="submit"
+            title="Send request (Ctrl+Enter)"
             className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
           >
             <Play className="h-3.5 w-3.5 fill-current" />

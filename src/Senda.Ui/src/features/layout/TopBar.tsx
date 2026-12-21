@@ -1,5 +1,17 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, FolderOpen, Layers, Play, SlidersHorizontal, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  Columns2,
+  FolderOpen,
+  Keyboard,
+  Layers,
+  PanelLeft,
+  Play,
+  Rows2,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useRunnerStore } from '../../state/runnerStore';
 import { useUiStore } from '../../state/uiStore';
@@ -21,6 +33,12 @@ export function TopBar() {
   const openEnvironmentsModal = useUiStore((s) => s.openEnvironmentsModal);
   const activeView = useUiStore((s) => s.activeView);
   const setActiveView = useUiStore((s) => s.setActiveView);
+  const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
+  const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
+  const splitOrientation = useUiStore((s) => s.splitOrientation);
+  const toggleSplitOrientation = useUiStore((s) => s.toggleSplitOrientation);
+  const openCommandPalette = useUiStore((s) => s.openCommandPalette);
+  const setShowShortcutsModal = useUiStore((s) => s.setShowShortcutsModal);
   const isRunnerActive = useRunnerStore(
     (s) => s.status === 'running' || s.status === 'starting',
   );
@@ -46,7 +64,22 @@ export function TopBar() {
 
   return (
     <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/80 px-4">
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-center gap-2.5">
+        {workspace && (
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            className={`rounded-md border p-1.5 transition-colors ${
+              sidebarCollapsed
+                ? 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-slate-100'
+                : 'border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700'
+            }`}
+            title="Toggle Sidebar (Ctrl+B)"
+            aria-label="Toggle Sidebar"
+          >
+            <PanelLeft className="h-3.5 w-3.5" />
+          </button>
+        )}
         <div className="flex items-center gap-2">
           <div className="flex h-6 w-6 items-center justify-center rounded-md bg-blue-600 text-xs font-bold text-white">
             S
@@ -75,6 +108,19 @@ export function TopBar() {
       <div className="flex items-center gap-2">
         {workspace && (
           <>
+            <button
+              type="button"
+              onClick={() => openCommandPalette('')}
+              className="hidden items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-950 px-2 py-1 text-[11px] text-slate-400 hover:border-slate-600 hover:text-slate-200 sm:inline-flex"
+              title="Open Command Palette (Ctrl+K)"
+            >
+              <Search className="h-3 w-3" />
+              <span className="hidden xl:inline">Search...</span>
+              <kbd className="rounded border border-slate-700 bg-slate-900 px-1 py-0.2 font-mono text-[9px] text-slate-400">
+                Ctrl K
+              </kbd>
+            </button>
+
             <div className="flex items-center rounded-md border border-slate-700/80 bg-slate-950 p-0.5 text-[11px]">
               <button
                 type="button"
@@ -130,6 +176,26 @@ export function TopBar() {
                 ))}
               </select>
             </div>
+
+            {activeView === 'editor' && (
+              <button
+                type="button"
+                onClick={toggleSplitOrientation}
+                className="rounded-md border border-slate-800 bg-slate-950/70 p-1.5 text-slate-400 hover:border-slate-700 hover:text-slate-100"
+                title={
+                  splitOrientation === 'horizontal'
+                    ? 'Switch to Stacked Layout (Ctrl+\\)'
+                    : 'Switch to Side-by-Side Layout (Ctrl+\\)'
+                }
+                aria-label="Toggle Split Layout"
+              >
+                {splitOrientation === 'horizontal' ? (
+                  <Rows2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Columns2 className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
 
             <button
               type="button"
@@ -213,6 +279,16 @@ export function TopBar() {
         >
           <SlidersHorizontal className="h-3.5 w-3.5" />
           Variables
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowShortcutsModal(true)}
+          className="rounded-md border border-slate-800 bg-slate-950/70 p-1.5 text-slate-400 hover:border-slate-700 hover:text-slate-100"
+          title="Keyboard Shortcuts (Ctrl+/)"
+          aria-label="Keyboard Shortcuts"
+        >
+          <Keyboard className="h-3.5 w-3.5" />
         </button>
 
         <span

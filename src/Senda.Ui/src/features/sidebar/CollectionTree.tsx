@@ -3,12 +3,16 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  Copy,
   FilePlus2,
   Folder,
   FolderOpen,
   FolderPlus,
   Pencil,
   Play,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -19,6 +23,8 @@ import { useWorkspaceStore } from '../../state/workspaceStore';
 import { getMethodBadgeClasses } from '../../utils/formatters';
 import {
   buildCollectionTree,
+  collectAllFolderPaths,
+  filterCollectionTree,
   type CollectionFolderNode,
   type CollectionRequestNode,
   type CollectionTreeNode,
@@ -30,6 +36,7 @@ export function CollectionTree() {
   const isSaving = useWorkspaceStore((s) => s.isSaving);
   const selectRequest = useWorkspaceStore((s) => s.selectRequest);
   const createRequest = useWorkspaceStore((s) => s.createRequest);
+  const duplicateRequest = useWorkspaceStore((s) => s.duplicateRequest);
   const createFolder = useWorkspaceStore((s) => s.createFolder);
   const deleteRequest = useWorkspaceStore((s) => s.deleteRequest);
   const renameRequest = useWorkspaceStore((s) => s.renameRequest);
@@ -37,6 +44,7 @@ export function CollectionTree() {
   const dirtyDraftsById = useRequestEditorStore((s) => s.dirtyDraftsById);
 
   const [expandedFolders, setExpandedFolders] = useState<Record<string, boolean>>({});
+  const [filterQuery, setFilterQuery] = useState('');
   const [creatingFolderParent, setCreatingFolderParent] = useState<string | null | undefined>(undefined);
   const [newFolderName, setNewFolderName] = useState('');
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
@@ -50,12 +58,42 @@ export function CollectionTree() {
     return buildCollectionTree(workspace.folders, workspace.requests);
   }, [workspace]);
 
+  const allFolderPaths = useMemo(() => collectAllFolderPaths(treeNodes), [treeNodes]);
+  const isFiltering = Boolean(filterQuery.trim());
+
+  const filteredTree = useMemo(
+    () => filterCollectionTree(treeNodes, filterQuery),
+    [treeNodes, filterQuery],
+  );
+
+  const autoExpandedSet = useMemo(
+    () => new Set(filteredTree.matchedFolderPaths),
+    [filteredTree.matchedFolderPaths],
+  );
+
+  const allFoldersExpanded = useMemo(
+    () => allFolderPaths.length > 0 && allFolderPaths.every((p) => expandedFolders[p] ?? true),
+    [allFolderPaths, expandedFolders],
+  );
+
   if (!workspace) {
     return null;
   }
 
   const isExpanded = (folderRelativePath: string): boolean => {
+    if (isFiltering && autoExpandedSet.has(folderRelativePath)) {
+      return true;
+    }
     return expandedFolders[folderRelativePath] ?? true;
+  };
+
+  const toggleExpandAll = () => {
+    const nextState: Record<string, boolean> = {};
+    const target = !allFoldersExpanded;
+    for (const path of allFolderPaths) {
+      nextState[path] = target;
+    }
+    setExpandedFolders(nextState);
   };
 
   const toggleFolder = (folderRelativePath: string) => {
@@ -319,6 +357,15 @@ export function CollectionTree() {
             <button
               type="button"
               disabled={isSaving}
+              onClick={() => void duplicateRequest(node.relativePath)}
+              className="rounded p-1 text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+              title="Duplicate request"
+            >
+              <Copy className="h-3 w-3" />
+            </button>
+            <button
+              type="button"
+              disabled={isSaving}
               onClick={() => startRename(node)}
               className="rounded p-1 text-slate-400 hover:bg-slate-700 hover:text-slate-100"
               title="Rename request"
@@ -348,18 +395,33 @@ export function CollectionTree() {
   };
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-slate-800 bg-slate-900/50">
+    <aside className="flex h-full w-full flex-col bg-slate-900/50">
       <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2.5">
         <span className="text-xs font-semibold uppercase tracking-wider text-slate-400">
           Collections
         </span>
         <div className="flex items-center gap-1">
+          {allFolderPaths.length > 0 && (
+            <button
+              type="button"
+              onClick={toggleExpandAll}
+              className="rounded border border-slate-800 bg-slate-950/70 p-1 text-slate-400 hover:border-slate-700 hover:text-slate-100"
+              title={allFoldersExpanded ? 'Collapse all folders' : 'Expand all folders'}
+              aria-label={allFoldersExpanded ? 'Collapse all folders' : 'Expand all folders'}
+            >
+              {allFoldersExpanded ? (
+                <ChevronsDownUp className="h-3.5 w-3.5" />
+              ) : (
+                <ChevronsUpDown className="h-3.5 w-3.5" />
+              )}
+            </button>
+          )}
           <button
             type="button"
             disabled={isSaving}
             onClick={() => void createRequest(null)}
             className="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
-            title="New Request"
+            title="New Request (Ctrl+N)"
           >
             <FilePlus2 className="h-3 w-3" />
             New
@@ -374,6 +436,36 @@ export function CollectionTree() {
             <FolderPlus className="h-3.5 w-3.5" />
           </button>
         </div>
+      </div>
+
+      <div className="border-b border-slate-800/80 px-2.5 py-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+          <input
+            type="text"
+            aria-label="Filter requests"
+            value={filterQuery}
+            onChange={(e) => setFilterQuery(e.target.value)}
+            placeholder="Filter name, method, URL..."
+            className="w-full rounded border border-slate-800 bg-slate-950 py-1 pl-7 pr-6 text-xs text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
+          />
+          {isFiltering && (
+            <button
+              type="button"
+              onClick={() => setFilterQuery('')}
+              className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-100"
+              aria-label="Clear filter"
+            >
+              <X className="h-3 w-3" />
+            </button>
+          )}
+        </div>
+        {isFiltering && (
+          <div className="mt-1 text-[10px] text-slate-500">
+            {filteredTree.matchedRequestCount} matching{' '}
+            {filteredTree.matchedRequestCount === 1 ? 'request' : 'requests'}
+          </div>
+        )}
       </div>
 
       {creatingFolderParent === '' && (
@@ -416,8 +508,19 @@ export function CollectionTree() {
             No requests yet. Click <span className="text-slate-300">New</span> to create your first
             request.
           </div>
+        ) : filteredTree.nodes.length === 0 ? (
+          <div className="space-y-2 rounded-lg border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
+            <p>No requests match &quot;{filterQuery.trim()}&quot;.</p>
+            <button
+              type="button"
+              onClick={() => setFilterQuery('')}
+              className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-700"
+            >
+              Clear filter
+            </button>
+          </div>
         ) : (
-          treeNodes.map((node) => renderNode(node, 0))
+          filteredTree.nodes.map((node) => renderNode(node, 0))
         )}
       </div>
     </aside>

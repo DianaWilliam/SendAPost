@@ -250,3 +250,101 @@ export function buildCollectionTree(
   sortChildren(rootChildren, rootOrderEntry?.folder.itemOrder);
   return rootChildren;
 }
+
+export interface FilteredCollectionTree {
+  nodes: CollectionTreeNode[];
+  matchedRequestCount: number;
+  matchedFolderPaths: string[];
+}
+
+function countRequestsInNodes(nodes: readonly CollectionTreeNode[]): number {
+  let count = 0;
+  for (const node of nodes) {
+    if (node.kind === 'request') {
+      count++;
+    } else {
+      count += countRequestsInNodes(node.children);
+    }
+  }
+  return count;
+}
+
+function matchesRequestQuery(node: CollectionRequestNode, query: string): boolean {
+  return (
+    node.name.toLowerCase().includes(query) ||
+    node.method.toLowerCase().includes(query) ||
+    (node.request.urlTemplate ?? '').toLowerCase().includes(query) ||
+    node.relativePath.toLowerCase().includes(query)
+  );
+}
+
+export function collectAllFolderPaths(nodes: readonly CollectionTreeNode[]): string[] {
+  const paths: string[] = [];
+  const walk = (items: readonly CollectionTreeNode[]) => {
+    for (const item of items) {
+      if (item.kind === 'folder') {
+        paths.push(item.folderRelativePath);
+        walk(item.children);
+      }
+    }
+  };
+  walk(nodes);
+  return paths;
+}
+
+export function filterCollectionTree(
+  nodes: readonly CollectionTreeNode[],
+  rawQuery: string,
+): FilteredCollectionTree {
+  const query = rawQuery.trim().toLowerCase();
+  if (!query) {
+    return {
+      nodes: [...nodes],
+      matchedRequestCount: countRequestsInNodes(nodes),
+      matchedFolderPaths: [],
+    };
+  }
+
+  let matchedRequestCount = 0;
+  const matchedFolderPaths: string[] = [];
+
+  const filterList = (items: readonly CollectionTreeNode[]): CollectionTreeNode[] => {
+    const result: CollectionTreeNode[] = [];
+    for (const item of items) {
+      if (item.kind === 'request') {
+        if (matchesRequestQuery(item, query)) {
+          matchedRequestCount++;
+          result.push(item);
+        }
+        continue;
+      }
+
+      const folderNameMatches = item.name.toLowerCase().includes(query);
+      if (folderNameMatches) {
+        matchedRequestCount += countRequestsInNodes(item.children);
+        matchedFolderPaths.push(item.folderRelativePath);
+        for (const nested of collectAllFolderPaths(item.children)) {
+          matchedFolderPaths.push(nested);
+        }
+        result.push(item);
+        continue;
+      }
+
+      const filteredChildren = filterList(item.children);
+      if (filteredChildren.length > 0) {
+        matchedFolderPaths.push(item.folderRelativePath);
+        result.push({
+          ...item,
+          children: filteredChildren,
+        });
+      }
+    }
+    return result;
+  };
+
+  return {
+    nodes: filterList(nodes),
+    matchedRequestCount,
+    matchedFolderPaths,
+  };
+}

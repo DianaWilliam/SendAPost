@@ -78,6 +78,7 @@ interface RequestEditorState {
   applyRenameToRequest: (requestId: string, newRelativePath: string, newName: string) => void;
   updateDraft: (updater: (current: RequestDto) => RequestDto) => void;
   markSaved: (newRelativePath: string, savedRequest: RequestDto) => void;
+  discardDraft: (requestId: string, persisted?: PersistedRequestDto | null) => void;
   reconcileWithWorkspace: (snapshot: WorkspaceSnapshotDto | null) => void;
   reloadFromExternal: () => void;
   keepLocalChanges: () => void;
@@ -243,9 +244,47 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
       const nextDirty = { ...state.dirtyDraftsById };
       delete nextDirty[savedRequest.id];
 
+      if (state.draft?.id !== savedRequest.id) {
+        return { dirtyDraftsById: nextDirty };
+      }
+
       return {
         sourceRelativePath: newRelativePath,
         draft: normalizeRequestDraft(savedRequest),
+        isDirty: false,
+        hasExternalConflict: false,
+        externalRequest: null,
+        externalRelativePath: null,
+        dirtyDraftsById: nextDirty,
+      };
+    });
+  },
+
+  discardDraft: (requestId, persisted) => {
+    set((state) => {
+      const nextDirty = { ...state.dirtyDraftsById };
+      delete nextDirty[requestId];
+
+      if (state.draft?.id !== requestId) {
+        return { dirtyDraftsById: nextDirty };
+      }
+
+      if (!persisted) {
+        return {
+          sourceRelativePath: null,
+          draft: null,
+          isDirty: false,
+          hasExternalConflict: false,
+          externalRequest: null,
+          externalRelativePath: null,
+          ...createEmptyExecutionState(),
+          dirtyDraftsById: nextDirty,
+        };
+      }
+
+      return {
+        sourceRelativePath: persisted.relativePath,
+        draft: normalizeRequestDraft(persisted.request),
         isDirty: false,
         hasExternalConflict: false,
         externalRequest: null,

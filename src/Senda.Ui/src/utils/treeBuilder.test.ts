@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { PersistedFolderDto, PersistedRequestDto } from '../ipc/types';
 import {
   buildCollectionTree,
+  collectAllFolderPaths,
+  filterCollectionTree,
   getParentFolderRelativePath,
   getRequestFileBaseName,
 } from './treeBuilder';
@@ -92,5 +94,48 @@ describe('treeBuilder', () => {
     const authNode = tree[0];
     if (authNode.kind !== 'folder') throw new Error('Expected folder');
     expect(authNode.children.map((n) => n.name)).toEqual(['Refresh', 'Login', 'Logout']);
+  });
+
+  it('filters collection tree by name, HTTP method, URL, and folder name', () => {
+    const folders: PersistedFolderDto[] = [
+      {
+        relativePath: 'collections/auth/_folder.json',
+        folder: { id: 'f-auth', name: 'Auth', relativePath: 'auth', itemOrder: [] },
+      },
+      {
+        relativePath: 'collections/orders/_folder.json',
+        folder: { id: 'f-orders', name: 'Orders', relativePath: 'orders', itemOrder: [] },
+      },
+    ];
+    const requests: PersistedRequestDto[] = [
+      {
+        relativePath: 'collections/auth/login.request.json',
+        request: { id: 'r1', name: 'Login', method: 'POST', urlTemplate: '{{baseUrl}}/auth/login' },
+      },
+      {
+        relativePath: 'collections/orders/list.request.json',
+        request: { id: 'r2', name: 'List Orders', method: 'GET', urlTemplate: '{{baseUrl}}/v2/orders' },
+      },
+    ];
+
+    const tree = buildCollectionTree(folders, requests);
+    expect(collectAllFolderPaths(tree)).toEqual(['auth', 'orders']);
+
+    const byMethod = filterCollectionTree(tree, 'post');
+    expect(byMethod.matchedRequestCount).toBe(1);
+    expect(byMethod.nodes).toHaveLength(1);
+    expect(byMethod.matchedFolderPaths).toEqual(['auth']);
+
+    const byUrl = filterCollectionTree(tree, '/v2/orders');
+    expect(byUrl.matchedRequestCount).toBe(1);
+    expect(byUrl.matchedFolderPaths).toEqual(['orders']);
+
+    const byFolder = filterCollectionTree(tree, 'auth');
+    expect(byFolder.matchedRequestCount).toBe(1);
+    expect(byFolder.nodes[0].name).toBe('Auth');
+
+    const empty = filterCollectionTree(tree, 'does-not-exist');
+    expect(empty.matchedRequestCount).toBe(0);
+    expect(empty.nodes).toHaveLength(0);
   });
 });
