@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Senda.Core\Senda.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -58,10 +58,14 @@ internal sealed class FakeWorkspaceWatcherFactory : IWorkspaceWatcherFactory
     }
 }
 
-internal sealed class FakeNativeDialogService(string? selectedPath = null) : INativeDialogService
+internal sealed class FakeNativeDialogService(
+    string? selectedPath = null,
+    string? selectedFile = null,
+    string? saveFilePath = null) : INativeDialogService
 {
     public string? LastTitle { get; private set; }
     public string? LastDefaultPath { get; private set; }
+    public IReadOnlyList<FileDialogFilter>? LastFilters { get; private set; }
 
     public Task<string?> PickDirectoryAsync(
         string? title = null,
@@ -71,5 +75,29 @@ internal sealed class FakeNativeDialogService(string? selectedPath = null) : INa
         LastTitle = title;
         LastDefaultPath = defaultPath;
         return Task.FromResult(selectedPath);
+    }
+
+    public Task<string?> PickFileAsync(
+        string? title = null,
+        string? defaultPath = null,
+        IReadOnlyList<FileDialogFilter>? filters = null,
+        CancellationToken cancellationToken = default)
+    {
+        LastTitle = title;
+        LastDefaultPath = defaultPath;
+        LastFilters = filters;
+        return Task.FromResult(selectedFile);
+    }
+
+    public Task<string?> SaveFileAsync(
+        string? title = null,
+        string? defaultPath = null,
+        IReadOnlyList<FileDialogFilter>? filters = null,
+        CancellationToken cancellationToken = default)
+    {
+        LastTitle = title;
+        LastDefaultPath = defaultPath;
+        LastFilters = filters;
+        return Task.FromResult(saveFilePath);
     }
 }

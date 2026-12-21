@@ -37,6 +37,13 @@ public sealed class DesktopCompositionRootTests
         using JsonDocument inspectDoc = JsonDocument.Parse(inspectJson);
         Assert.Equal("insp-missing", inspectDoc.RootElement.GetProperty("id").GetString());
         Assert.Equal("NOT_FOUND", inspectDoc.RootElement.GetProperty("error").GetProperty("code").GetString());
+
+        string runSnapJson = await root.Dispatcher.DispatchJsonAsync(
+            """{"id":"run-missing","method":"runner.getRunSnapshot","params":{"runId":"missing"}}""");
+
+        using JsonDocument runSnapDoc = JsonDocument.Parse(runSnapJson);
+        Assert.Equal("run-missing", runSnapDoc.RootElement.GetProperty("id").GetString());
+        Assert.Equal("NOT_FOUND", runSnapDoc.RootElement.GetProperty("error").GetProperty("code").GetString());
     }
 
     private sealed class NoOpWebViewTransport : IWebViewTransport
@@ -55,5 +62,7 @@ public sealed class DesktopCompositionRootTests
 
         public void SendMessage(string message) { }
         public string[]? ShowOpenFolder(string? title = null, string? defaultPath = null, bool multiSelect = false) => null;
+        public string[]? ShowOpenFile(string? title = null, string? defaultPath = null, bool multiSelect = false, (string Name, string[] Extensions)[]? filters = null) => null;
+        public string? ShowSaveFile(string? title = null, string? defaultPath = null, (string Name, string[] Extensions)[]? filters = null) => null;
     }
 }

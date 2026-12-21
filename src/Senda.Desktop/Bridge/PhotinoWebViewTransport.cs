@@ -32,4 +32,21 @@ public sealed class PhotinoWebViewTransport : IWebViewTransport
     {
         return _window.ShowOpenFolder(title: title, defaultPath: defaultPath, multiSelect: multiSelect);
     }
+
+    public string[]? ShowOpenFile(
+        string? title = null,
+        string? defaultPath = null,
+        bool multiSelect = false,
+        (string Name, string[] Extensions)[]? filters = null)
+    {
+        return _window.ShowOpenFile(title: title, defaultPath: defaultPath, multiSelect: multiSelect, filters: filters);
+    }
+
+    public string? ShowSaveFile(
+        string? title = null,
+        string? defaultPath = null,
+        (string Name, string[] Extensions)[]? filters = null)
+    {
+        return _window.ShowSaveFile(title: title, defaultPath: defaultPath, filters: filters);
+    }
 }

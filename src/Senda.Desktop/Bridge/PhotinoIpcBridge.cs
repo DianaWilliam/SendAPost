@@ -1,6 +1,7 @@
 using System.Diagnostics.CodeAnalysis;
 using Senda.Application.Contracts;
 using Senda.Application.Ipc;
+using Senda.Application.Services;
 using Senda.Application.State;
 
 namespace Senda.Desktop.Bridge;
@@ -10,6 +11,7 @@ public sealed class PhotinoIpcBridge : IDisposable
     private readonly IWebViewTransport _transport;
     private readonly IIpcDispatcher _dispatcher;
     private readonly IWorkspaceSession _session;
+    private readonly IRunnerService? _runnerService;
     private readonly Action<string>? _errorLogger;
     private readonly Lock _sendLock = new();
     private readonly CancellationTokenSource _shutdownCts = new();
@@ -22,7 +24,8 @@ public sealed class PhotinoIpcBridge : IDisposable
         IWebViewTransport transport,
         IIpcDispatcher dispatcher,
         IWorkspaceSession session,
-        Action<string>? errorLogger = null)
+        Action<string>? errorLogger = null,
+        IRunnerService? runnerService = null)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(dispatcher);
@@ -31,12 +34,17 @@ public sealed class PhotinoIpcBridge : IDisposable
         _transport = transport;
         _dispatcher = dispatcher;
         _session = session;
+        _runnerService = runnerService;
         _errorLogger = errorLogger;
         _shutdownToken = _shutdownCts.Token;
 
         _transport.MessageReceived += OnMessageReceived;
         _transport.Closing += OnWindowClosing;
         _session.WorkspaceReloaded += OnWorkspaceReloaded;
+        if (_runnerService is not null)
+        {
+            _runnerService.NotificationProduced += OnRunnerNotificationProduced;
+        }
     }
 
     private void OnMessageReceived(string rawMessage)
@@ -91,12 +99,33 @@ public sealed class PhotinoIpcBridge : IDisposable
         }
     }
 
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Push notification boundary must isolate event publisher from WebView failures.")]
+    private void OnRunnerNotificationProduced(object? sender, RunnerNotificationEventArgs e)
+    {
+        if (Volatile.Read(ref _isClosing) != 0 || Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            string notificationJson = _dispatcher.SerializeNotification(e.EventName, e.Payload);
+            TrySend(notificationJson);
+        }
+        catch (Exception ex)
+        {
+            _errorLogger?.Invoke($"Failed to publish {e.EventName} notification: {ex.Message}");
+        }
+    }
+
     private void OnWindowClosing()
     {
         if (Interlocked.Exchange(ref _isClosing, 1) != 0)
         {
             return;
         }
+
+        _runnerService?.CancelActiveRun();
 
         if (Volatile.Read(ref _disposed) == 0)
         {
@@ -150,6 +179,11 @@ public sealed class PhotinoIpcBridge : IDisposable
         _transport.MessageReceived -= OnMessageReceived;
         _transport.Closing -= OnWindowClosing;
         _session.WorkspaceReloaded -= OnWorkspaceReloaded;
+        if (_runnerService is not null)
+        {
+            _runnerService.NotificationProduced -= OnRunnerNotificationProduced;
+            _runnerService.CancelActiveRun();
+        }
 
         try
         {

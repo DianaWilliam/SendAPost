@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using Senda.Application.Contracts;
 using Senda.Application.Ipc;
+using Senda.Application.Services;
 using Senda.Application.State;
 using Senda.Core.Domain;
 using Senda.Core.Variables;
@@ -215,6 +217,29 @@ public sealed class PhotinoIpcBridgeTests
         Assert.Contains("{\"id\":\"req-2\",\"result\":2}", transport.SentMessages);
     }
 
+    [Fact]
+    public void RunnerService_ForwardsNotifications_AndClosingCancelsActiveRun()
+    {
+        var transport = new FakeWebViewTransport();
+        var dispatcher = new FakeIpcDispatcher();
+        var session = new FakeWorkspaceSession();
+        var runnerService = new FakeRunnerService();
+
+        using var bridge = new PhotinoIpcBridge(transport, dispatcher, session, runnerService: runnerService);
+
+        runnerService.RaiseNotification(
+            IpcEventNames.RunnerBatch,
+            new { runId = "run-1", events = Array.Empty<object>() });
+
+        string sent = Assert.Single(transport.SentMessages);
+        using JsonDocument doc = JsonDocument.Parse(sent);
+        Assert.Equal("runner.batch", doc.RootElement.GetProperty("event").GetString());
+        Assert.Equal("run-1", doc.RootElement.GetProperty("payload").GetProperty("runId").GetString());
+
+        transport.RaiseClosing();
+        Assert.Equal(1, runnerService.CancelActiveRunCalls);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> predicate)
     {
         DateTime deadline = DateTime.UtcNow.AddSeconds(5);
@@ -250,9 +275,34 @@ public sealed class PhotinoIpcBridgeTests
         }
 
         public string[]? ShowOpenFolder(string? title = null, string? defaultPath = null, bool multiSelect = false) => null;
+        public string[]? ShowOpenFile(string? title = null, string? defaultPath = null, bool multiSelect = false, (string Name, string[] Extensions)[]? filters = null) => null;
+        public string? ShowSaveFile(string? title = null, string? defaultPath = null, (string Name, string[] Extensions)[]? filters = null) => null;
 
         public void RaiseMessageReceived(string message) => MessageReceived?.Invoke(message);
         public void RaiseClosing() => Closing?.Invoke();
+    }
+
+    private sealed class FakeRunnerService : IRunnerService
+    {
+        public int CancelActiveRunCalls { get; private set; }
+        public event EventHandler<RunnerNotificationEventArgs>? NotificationProduced;
+
+        public void RaiseNotification(string eventName, object payload) =>
+            NotificationProduced?.Invoke(this, new RunnerNotificationEventArgs(eventName, payload));
+
+        public Task<PickDataFileResultDto> PickDataFileAsync(PickDataFileParams query, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<PreviewDataFileResultDto> PreviewDataFileAsync(PreviewDataFileParams query, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public Task<StartRunResultDto> StartRunAsync(StartRunParams command, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public CancelRunResultDto CancelRun(CancelRunParams command) => new(false);
+        public void CancelActiveRun() => CancelActiveRunCalls++;
+        public GetRunSnapshotResultDto GetRunSnapshot(GetRunSnapshotParams query) =>
+            throw new NotSupportedException();
+        public Task<ExportRunReportResultDto> ExportReportAsync(ExportRunReportParams command, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+        public void Dispose() { }
     }
 
     private sealed class FakeIpcDispatcher : IIpcDispatcher

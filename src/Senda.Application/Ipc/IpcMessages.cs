@@ -25,6 +25,8 @@ public sealed record IpcNotification(
 public static class IpcEventNames
 {
     public const string WorkspaceChanged = "workspace.changed";
+    public const string RunnerBatch = "runner.batch";
+    public const string RunnerCompleted = "runner.completed";
 }
 
 public static class IpcJsonSerialization

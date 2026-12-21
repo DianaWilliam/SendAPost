@@ -10,6 +10,9 @@ using Senda.Desktop.Bridge;
 using Senda.Persistence.FileSystem;
 using Senda.Persistence.Repositories;
 using Senda.Persistence.Serialization;
+using Senda.Runner.Data;
+using Senda.Runner.Evaluation;
+using Senda.Runner.Execution;
 
 namespace Senda.Desktop.Host;
 
@@ -21,6 +24,7 @@ public sealed class DesktopCompositionRoot : IDisposable
     private readonly ExecutionTracker _executionTracker;
     private readonly WorkspaceSession _session;
     private readonly ResponseInspectionService _responseInspectionService;
+    private readonly RunnerService _runnerService;
     private readonly PhotinoIpcBridge _bridge;
 
     private int _disposed;
@@ -88,18 +92,35 @@ public sealed class DesktopCompositionRoot : IDisposable
             jsonPathEvaluator,
             tabularProjector);
 
+        var dataFileReader = new JsonDataFileReader();
+        var assertionEvaluator = new AssertionEvaluator(jsonPathEvaluator);
+        var runtimeExtractor = new RuntimeExtractor(jsonPathEvaluator);
+        var collectionRunner = new CollectionRunner(
+            requestResolver,
+            httpExecutor,
+            assertionEvaluator,
+            runtimeExtractor);
+        _runnerService = new RunnerService(
+            _session,
+            collectionRunner,
+            dataFileReader,
+            _executionTracker,
+            nativeDialogService);
+
         Dispatcher = new IpcDispatcher(
             workspaceService,
             requestExecutionService,
             variableInspectionService,
             _responseInspectionService,
+            _runnerService,
             _session);
 
         _bridge = new PhotinoIpcBridge(
             transport,
             Dispatcher,
             _session,
-            errorLogger);
+            errorLogger,
+            _runnerService);
     }
 
     public IIpcDispatcher Dispatcher { get; }
@@ -114,6 +135,7 @@ public sealed class DesktopCompositionRoot : IDisposable
         }
 
         _bridge.Dispose();
+        _runnerService.Dispose();
         _responseInspectionService.Dispose();
         _session.Dispose();
         _executionTracker.Dispose();

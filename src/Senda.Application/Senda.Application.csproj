@@ -3,6 +3,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Senda.Core\Senda.Core.csproj" />
     <ProjectReference Include="..\Senda.Persistence\Senda.Persistence.csproj" />
+    <ProjectReference Include="..\Senda.Runner\Senda.Runner.csproj" />
   </ItemGroup>
 
 </Project>

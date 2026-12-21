@@ -4,11 +4,13 @@
     <Project Path="src/Senda.Core/Senda.Core.csproj" />
     <Project Path="src/Senda.Desktop/Senda.Desktop.csproj" />
     <Project Path="src/Senda.Persistence/Senda.Persistence.csproj" />
+    <Project Path="src/Senda.Runner/Senda.Runner.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Senda.Application.Tests/Senda.Application.Tests.csproj" />
     <Project Path="tests/Senda.Core.Tests/Senda.Core.Tests.csproj" />
     <Project Path="tests/Senda.Desktop.Tests/Senda.Desktop.Tests.csproj" />
     <Project Path="tests/Senda.Persistence.Tests/Senda.Persistence.Tests.csproj" />
+    <Project Path="tests/Senda.Runner.Tests/Senda.Runner.Tests.csproj" />
   </Folder>
 </Solution>

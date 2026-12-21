@@ -10,6 +10,9 @@ using Senda.Core.Http;
 using Senda.Core.Inspection;
 using Senda.Core.Variables;
 using Senda.Persistence.Repositories;
+using Senda.Runner.Data;
+using Senda.Runner.Evaluation;
+using Senda.Runner.Execution;
 
 namespace Senda.Application.Tests.Ipc;
 
@@ -274,6 +277,96 @@ public sealed class IpcDispatcherTests
     }
 
     [Fact]
+    public async Task DispatchJsonAsync_ShouldHandleRunnerPreviewStartAndSnapshotFlow()
+    {
+        using var appDir = new TempDirectory();
+        string dataFile = Path.Combine(appDir.FullPath, "users.json");
+        await File.WriteAllTextAsync(dataFile, """[{"user":"alice"},{"user":"bob"}]""");
+
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            string body = $$"""{"url":"{{req.RequestUri!.AbsoluteUri}}"}""";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
+        });
+
+        using TestHost host = CreateHost(appDir.FullPath, handler);
+        var completedTcs = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        host.RunnerService.NotificationProduced += (_, e) =>
+        {
+            if (e.EventName == IpcEventNames.RunnerCompleted)
+            {
+                completedTcs.TrySetResult();
+            }
+        };
+
+        string previewJson = await host.Dispatcher.DispatchJsonAsync(JsonSerializer.Serialize(new
+        {
+            id = "run-prev",
+            method = "runner.previewDataFile",
+            @params = new { filePath = dataFile }
+        }));
+        using (JsonDocument prevDoc = JsonDocument.Parse(previewJson))
+        {
+            Assert.Equal(2, prevDoc.RootElement.GetProperty("result").GetProperty("totalRows").GetInt32());
+        }
+
+        string startJson = await host.Dispatcher.DispatchJsonAsync(JsonSerializer.Serialize(new
+        {
+            id = "run-start",
+            method = "runner.start",
+            @params = new
+            {
+                dataFilePath = dataFile,
+                steps = new[]
+                {
+                    new
+                    {
+                        request = new
+                        {
+                            id = "r1",
+                            name = "Echo User",
+                            method = "GET",
+                            urlTemplate = "https://api.senda.dev/users/{{user}}"
+                        },
+                        assertions = new[]
+                        {
+                            new { kind = "statusCodeEquals", expectedInt = 200 }
+                        }
+                    }
+                }
+            }
+        }));
+
+        string runId;
+        using (JsonDocument startDoc = JsonDocument.Parse(startJson))
+        {
+            JsonElement res = startDoc.RootElement.GetProperty("result");
+            runId = res.GetProperty("runId").GetString()!;
+            Assert.Equal(2, res.GetProperty("totalIterations").GetInt32());
+            Assert.Equal(2, res.GetProperty("totalSteps").GetInt32());
+        }
+
+        await completedTcs.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        string snapJson = await host.Dispatcher.DispatchJsonAsync(JsonSerializer.Serialize(new
+        {
+            id = "run-snap",
+            method = "runner.getRunSnapshot",
+            @params = new { runId }
+        }));
+        using (JsonDocument snapDoc = JsonDocument.Parse(snapJson))
+        {
+            JsonElement res = snapDoc.RootElement.GetProperty("result");
+            Assert.Equal("completed", res.GetProperty("status").GetString());
+            Assert.Equal(2, res.GetProperty("totalOutcomes").GetInt32());
+            Assert.Equal(2, res.GetProperty("summary").GetProperty("passedSteps").GetInt32());
+        }
+    }
+
+    [Fact]
     public void SerializeNotification_ShouldFormatCamelCaseEventPayload()
     {
         using var appDir = new TempDirectory();
@@ -309,9 +402,22 @@ public sealed class IpcDispatcherTests
         var jsonPathEvaluator = new JsonPathEvaluator();
         var tabularProjector = new TabularProjector(jsonPathEvaluator);
         var responseInspectionService = new ResponseInspectionService(responseStore, session, jsonPathEvaluator, tabularProjector);
-        var dispatcher = new IpcDispatcher(workspaceService, executionService, variableInspectionService, responseInspectionService, session);
+        var dataFileReader = new JsonDataFileReader();
+        var collectionRunner = new CollectionRunner(
+            requestResolver,
+            httpExecutor,
+            new AssertionEvaluator(jsonPathEvaluator),
+            new RuntimeExtractor(jsonPathEvaluator));
+        var runnerService = new RunnerService(
+            session,
+            collectionRunner,
+            dataFileReader,
+            tracker,
+            new FakeNativeDialogService(pickedDirectory),
+            batchFlushInterval: TimeSpan.FromMilliseconds(20));
+        var dispatcher = new IpcDispatcher(workspaceService, executionService, variableInspectionService, responseInspectionService, runnerService, session);
 
-        return new TestHost(repository, globalStore, session, transportPool, tracker, responseInspectionService, dispatcher);
+        return new TestHost(repository, globalStore, session, transportPool, tracker, responseInspectionService, runnerService, dispatcher);
     }
 
     private sealed class TestHost(
@@ -321,12 +427,15 @@ public sealed class IpcDispatcherTests
         StubTransportPool transportPool,
         ExecutionTracker tracker,
         ResponseInspectionService responseInspectionService,
+        RunnerService runnerService,
         IpcDispatcher dispatcher) : IDisposable
     {
         public IpcDispatcher Dispatcher { get; } = dispatcher;
+        public RunnerService RunnerService => runnerService;
 
         public void Dispose()
         {
+            runnerService.Dispose();
             responseInspectionService.Dispose();
             session.Dispose();
             tracker.Dispose();

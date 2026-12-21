@@ -19,6 +19,7 @@ public sealed class IpcDispatcher : IIpcDispatcher
     private readonly IRequestExecutionService _executionService;
     private readonly IVariableInspectionService _variableInspectionService;
     private readonly IResponseInspectionService _responseInspectionService;
+    private readonly IRunnerService _runnerService;
     private readonly IWorkspaceSession _session;
     private readonly Dictionary<string, Func<JsonElement?, CancellationToken, Task<object?>>> _handlers;
 
@@ -27,18 +28,21 @@ public sealed class IpcDispatcher : IIpcDispatcher
         IRequestExecutionService executionService,
         IVariableInspectionService variableInspectionService,
         IResponseInspectionService responseInspectionService,
+        IRunnerService runnerService,
         IWorkspaceSession session)
     {
         ArgumentNullException.ThrowIfNull(workspaceService);
         ArgumentNullException.ThrowIfNull(executionService);
         ArgumentNullException.ThrowIfNull(variableInspectionService);
         ArgumentNullException.ThrowIfNull(responseInspectionService);
+        ArgumentNullException.ThrowIfNull(runnerService);
         ArgumentNullException.ThrowIfNull(session);
 
         _workspaceService = workspaceService;
         _executionService = executionService;
         _variableInspectionService = variableInspectionService;
         _responseInspectionService = responseInspectionService;
+        _runnerService = runnerService;
         _session = session;
         _handlers = BuildHandlers();
     }
@@ -229,6 +233,32 @@ public sealed class IpcDispatcher : IIpcDispatcher
 
             ["response.extractToRuntime"] = (p, _) =>
                 Task.FromResult<object?>(_responseInspectionService.ExtractToRuntime(DeserializeRequired<ExtractToRuntimeParams>(p))),
+
+            ["runner.pickDataFile"] = async (p, ct) =>
+                await _runnerService
+                    .PickDataFileAsync(DeserializeOptional(p, new PickDataFileParams()), ct)
+                    .ConfigureAwait(false),
+
+            ["runner.previewDataFile"] = async (p, ct) =>
+                await _runnerService
+                    .PreviewDataFileAsync(DeserializeRequired<PreviewDataFileParams>(p), ct)
+                    .ConfigureAwait(false),
+
+            ["runner.start"] = async (p, ct) =>
+                await _runnerService
+                    .StartRunAsync(DeserializeRequired<StartRunParams>(p), ct)
+                    .ConfigureAwait(false),
+
+            ["runner.cancel"] = (p, _) =>
+                Task.FromResult<object?>(_runnerService.CancelRun(DeserializeRequired<CancelRunParams>(p))),
+
+            ["runner.getRunSnapshot"] = (p, _) =>
+                Task.FromResult<object?>(_runnerService.GetRunSnapshot(DeserializeRequired<GetRunSnapshotParams>(p))),
+
+            ["runner.exportReport"] = async (p, ct) =>
+                await _runnerService
+                    .ExportReportAsync(DeserializeRequired<ExportRunReportParams>(p), ct)
+                    .ConfigureAwait(false),
 
             ["variables.inspect"] = (p, _) =>
             {
