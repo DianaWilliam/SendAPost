@@ -11,4 +11,5 @@ public sealed record GlobalConfig
 
     public IReadOnlyList<VariableDefinition> Variables { get; init; } = [];
     public IReadOnlyList<RecentWorkspaceEntry> RecentWorkspaces { get; init; } = [];
+    public string? LastActiveWorkspacePath { get; init; }
 }

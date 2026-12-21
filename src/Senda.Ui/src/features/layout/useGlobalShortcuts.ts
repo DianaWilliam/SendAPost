@@ -34,7 +34,12 @@ export function useGlobalShortcuts(): void {
       }
 
       const blockingModalOpen =
-        ui.showCommandPalette || ui.showShortcutsModal || ui.environmentsModalTab !== null;
+        ui.showCommandPalette ||
+        ui.showShortcutsModal ||
+        ui.showImportCurlModal ||
+        ui.showExportCurlModal ||
+        ui.saveRequestModalTarget !== null ||
+        ui.environmentsModalTab !== null;
 
       if (!workspace) {
         return;
@@ -45,6 +50,14 @@ export function useGlobalShortcuts(): void {
         event.preventDefault();
         event.stopPropagation();
         ui.toggleSidebarCollapsed();
+        return;
+      }
+
+      // Toggle Terminal: Ctrl+`
+      if (mod && (event.code === 'Backquote' || event.key === '`')) {
+        event.preventDefault();
+        event.stopPropagation();
+        ui.toggleTerminalOpen();
         return;
       }
 

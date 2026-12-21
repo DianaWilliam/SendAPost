@@ -74,4 +74,32 @@ public sealed class VariableScopeChain
         entry = null;
         return false;
     }
+
+    public VariableScopeChain WithMaskedSecrets(string mask = "***")
+    {
+        ArgumentNullException.ThrowIfNull(mask);
+
+        var copy = new IReadOnlyDictionary<string, VariableValue>?[LayerCount];
+
+        for (int i = 0; i < LayerCount; i++)
+        {
+            var layerDict = _layers[i];
+            if (layerDict is null)
+            {
+                continue;
+            }
+
+            var masked = new Dictionary<string, VariableValue>(layerDict.Count, StringComparer.Ordinal);
+            foreach (KeyValuePair<string, VariableValue> pair in layerDict)
+            {
+                masked[pair.Key] = pair.Value.IsSecret
+                    ? new VariableValue(mask, IsSecret: true)
+                    : pair.Value;
+            }
+
+            copy[i] = masked;
+        }
+
+        return new VariableScopeChain(copy);
+    }
 }

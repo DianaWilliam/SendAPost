@@ -8,6 +8,11 @@ import type {
   WorkspaceSnapshotDto,
 } from '../ipc/types';
 import { extractErrorMessage } from '../utils/formatters';
+import {
+  loadWorkspaceEphemeralDrafts,
+  saveWorkspaceEphemeralDrafts,
+  type PersistedEphemeralDraft,
+} from '../utils/storage';
 import { useResponseInspectionStore } from './responseInspectionStore';
 import { useUiStore } from './uiStore';
 
@@ -17,6 +22,26 @@ export type ResponseTab = 'body' | 'table' | 'jsonpath' | 'headers' | 'resolutio
 export interface DirtyDraftEntry {
   draft: RequestDto;
   sourceRelativePath: string | null;
+  isEphemeral?: boolean;
+  defaultFolderRelativePath?: string | null;
+}
+
+function persistEphemeralDrafts(
+  workspaceRootPath: string | null,
+  dirtyDraftsById: Record<string, DirtyDraftEntry>,
+): void {
+  if (!workspaceRootPath) {
+    return;
+  }
+
+  const ephemeral: PersistedEphemeralDraft[] = Object.values(dirtyDraftsById)
+    .filter((entry) => entry.isEphemeral)
+    .map((entry) => ({
+      draft: entry.draft,
+      defaultFolderRelativePath: entry.defaultFolderRelativePath ?? null,
+    }));
+
+  saveWorkspaceEphemeralDrafts(workspaceRootPath, ephemeral);
 }
 
 export interface RequestExecutionState {
@@ -54,9 +79,12 @@ function normalizeRequestDraft(request: RequestDto): RequestDto {
 }
 
 interface RequestEditorState {
+  workspaceRootPath: string | null;
   sourceRelativePath: string | null;
   draft: RequestDto | null;
   isDirty: boolean;
+  isEphemeral: boolean;
+  defaultFolderRelativePath: string | null;
   hasExternalConflict: boolean;
   externalRequest: RequestDto | null;
   externalRelativePath: string | null;
@@ -71,11 +99,16 @@ interface RequestEditorState {
   dirtyDraftsById: Record<string, DirtyDraftEntry>;
   executionsByRequestId: Record<string, RequestExecutionState>;
 
+  hydrateEphemeralDrafts: (workspaceRootPath: string) => PersistedEphemeralDraft[];
+  openEphemeralDraft: (draft: RequestDto, defaultFolderRelativePath?: string | null) => void;
+  loadEphemeralById: (requestId: string) => boolean;
+  replaceActiveDraftFromImport: (imported: RequestDto) => void;
   loadRequest: (persisted: PersistedRequestDto) => void;
   clearEditor: () => void;
   resetAll: () => void;
   removeRequestState: (requestId: string) => void;
   applyRenameToRequest: (requestId: string, newRelativePath: string, newName: string) => void;
+  applyMoveToRequest: (requestId: string, newRelativePath: string) => void;
   updateDraft: (updater: (current: RequestDto) => RequestDto) => void;
   markSaved: (newRelativePath: string, savedRequest: RequestDto) => void;
   discardDraft: (requestId: string, persisted?: PersistedRequestDto | null) => void;
@@ -95,9 +128,12 @@ interface RequestEditorState {
 }
 
 export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
+  workspaceRootPath: null,
   sourceRelativePath: null,
   draft: null,
   isDirty: false,
+  isEphemeral: false,
+  defaultFolderRelativePath: null,
   hasExternalConflict: false,
   externalRequest: null,
   externalRelativePath: null,
@@ -112,6 +148,123 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
   dirtyDraftsById: {},
   executionsByRequestId: {},
 
+  hydrateEphemeralDrafts: (workspaceRootPath) => {
+    const persisted = loadWorkspaceEphemeralDrafts(workspaceRootPath);
+    const nextDirty: Record<string, DirtyDraftEntry> = { ...get().dirtyDraftsById };
+
+    for (const item of persisted) {
+      const normalized = normalizeRequestDraft(item.draft);
+      nextDirty[normalized.id] = {
+        draft: normalized,
+        sourceRelativePath: null,
+        isEphemeral: true,
+        defaultFolderRelativePath: item.defaultFolderRelativePath ?? null,
+      };
+    }
+
+    set({
+      workspaceRootPath,
+      dirtyDraftsById: nextDirty,
+    });
+    return persisted;
+  },
+
+  openEphemeralDraft: (draft, defaultFolderRelativePath = null) => {
+    const normalized = normalizeRequestDraft(draft);
+    const execState = get().executionsByRequestId[normalized.id] ?? createEmptyExecutionState();
+    const nextDirty: Record<string, DirtyDraftEntry> = {
+      ...get().dirtyDraftsById,
+      [normalized.id]: {
+        draft: normalized,
+        sourceRelativePath: null,
+        isEphemeral: true,
+        defaultFolderRelativePath: defaultFolderRelativePath ?? null,
+      },
+    };
+
+    set({
+      sourceRelativePath: null,
+      draft: normalized,
+      isDirty: true,
+      isEphemeral: true,
+      defaultFolderRelativePath: defaultFolderRelativePath ?? null,
+      hasExternalConflict: false,
+      externalRequest: null,
+      externalRelativePath: null,
+      activeExecutionId: execState.activeExecutionId,
+      isExecuting: execState.isExecuting,
+      lastResult: execState.lastResult,
+      loadedChunk: execState.loadedChunk,
+      loadedBodyText: execState.loadedBodyText,
+      isLoadingChunk: execState.isLoadingChunk,
+      dirtyDraftsById: nextDirty,
+    });
+    persistEphemeralDrafts(get().workspaceRootPath, nextDirty);
+  },
+
+  loadEphemeralById: (requestId) => {
+    const entry = get().dirtyDraftsById[requestId];
+    if (!entry || !entry.isEphemeral) {
+      return false;
+    }
+
+    const execState = get().executionsByRequestId[requestId] ?? createEmptyExecutionState();
+    set({
+      sourceRelativePath: null,
+      draft: normalizeRequestDraft(entry.draft),
+      isDirty: true,
+      isEphemeral: true,
+      defaultFolderRelativePath: entry.defaultFolderRelativePath ?? null,
+      hasExternalConflict: false,
+      externalRequest: null,
+      externalRelativePath: null,
+      activeExecutionId: execState.activeExecutionId,
+      isExecuting: execState.isExecuting,
+      lastResult: execState.lastResult,
+      loadedChunk: execState.loadedChunk,
+      loadedBodyText: execState.loadedBodyText,
+      isLoadingChunk: execState.isLoadingChunk,
+    });
+    return true;
+  },
+
+  replaceActiveDraftFromImport: (imported) => {
+    const current = get().draft;
+    if (!current) {
+      return;
+    }
+
+    const merged = normalizeRequestDraft({
+      ...imported,
+      id: current.id,
+    });
+    const existingDirty = get().dirtyDraftsById[current.id];
+    const isEphemeral = existingDirty?.isEphemeral ?? get().isEphemeral;
+    const defaultFolderRelativePath =
+      existingDirty?.defaultFolderRelativePath ?? get().defaultFolderRelativePath;
+    const sourceRelativePath = isEphemeral ? null : get().sourceRelativePath;
+
+    const nextDirty: Record<string, DirtyDraftEntry> = {
+      ...get().dirtyDraftsById,
+      [current.id]: {
+        draft: merged,
+        sourceRelativePath,
+        isEphemeral,
+        defaultFolderRelativePath,
+      },
+    };
+
+    set({
+      draft: merged,
+      isDirty: true,
+      dirtyDraftsById: nextDirty,
+    });
+
+    if (isEphemeral) {
+      persistEphemeralDrafts(get().workspaceRootPath, nextDirty);
+    }
+  },
+
   loadRequest: (persisted) => {
     const requestId = persisted.request.id;
     const dirtyEntry = get().dirtyDraftsById[requestId];
@@ -123,6 +276,8 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
         ? normalizeRequestDraft(dirtyEntry.draft)
         : normalizeRequestDraft(persisted.request),
       isDirty: Boolean(dirtyEntry),
+      isEphemeral: false,
+      defaultFolderRelativePath: null,
       hasExternalConflict: false,
       externalRequest: null,
       externalRelativePath: null,
@@ -141,6 +296,8 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
       sourceRelativePath: null,
       draft: null,
       isDirty: false,
+      isEphemeral: false,
+      defaultFolderRelativePath: null,
       hasExternalConflict: false,
       externalRequest: null,
       externalRelativePath: null,
@@ -152,9 +309,12 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
     useResponseInspectionStore.getState().clear();
     const emptyExec = createEmptyExecutionState();
     set({
+      workspaceRootPath: null,
       sourceRelativePath: null,
       draft: null,
       isDirty: false,
+      isEphemeral: false,
+      defaultFolderRelativePath: null,
       hasExternalConflict: false,
       externalRequest: null,
       externalRelativePath: null,
@@ -166,10 +326,15 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
 
   removeRequestState: (requestId) => {
     set((state) => {
+      const removedWasEphemeral = Boolean(state.dirtyDraftsById[requestId]?.isEphemeral);
       const nextDirty = { ...state.dirtyDraftsById };
       delete nextDirty[requestId];
       const nextExecs = { ...state.executionsByRequestId };
       delete nextExecs[requestId];
+
+      if (removedWasEphemeral) {
+        persistEphemeralDrafts(state.workspaceRootPath, nextDirty);
+      }
 
       const isActive = state.draft?.id === requestId;
       if (!isActive) {
@@ -183,6 +348,8 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
         sourceRelativePath: null,
         draft: null,
         isDirty: false,
+        isEphemeral: false,
+        defaultFolderRelativePath: null,
         hasExternalConflict: false,
         externalRequest: null,
         externalRelativePath: null,
@@ -217,6 +384,29 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
     });
   },
 
+  applyMoveToRequest: (requestId, newRelativePath) => {
+    set((state) => {
+      const existingDirty = state.dirtyDraftsById[requestId];
+      const nextDirty = { ...state.dirtyDraftsById };
+
+      if (existingDirty) {
+        nextDirty[requestId] = {
+          ...existingDirty,
+          sourceRelativePath: newRelativePath,
+        };
+      }
+
+      if (state.draft?.id !== requestId) {
+        return { dirtyDraftsById: nextDirty };
+      }
+
+      return {
+        sourceRelativePath: newRelativePath,
+        dirtyDraftsById: nextDirty,
+      };
+    });
+  },
+
   updateDraft: (updater) => {
     const current = get().draft;
     if (!current) {
@@ -225,24 +415,39 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
 
     const nextDraft = updater(current);
     const sourceRelativePath = get().sourceRelativePath;
+    const isEphemeral = get().isEphemeral;
+    const defaultFolderRelativePath = get().defaultFolderRelativePath;
 
-    set((state) => ({
-      draft: nextDraft,
-      isDirty: true,
-      dirtyDraftsById: {
+    set((state) => {
+      const nextDirty: Record<string, DirtyDraftEntry> = {
         ...state.dirtyDraftsById,
         [nextDraft.id]: {
           draft: nextDraft,
-          sourceRelativePath,
+          sourceRelativePath: isEphemeral ? null : sourceRelativePath,
+          isEphemeral,
+          defaultFolderRelativePath: isEphemeral ? defaultFolderRelativePath : null,
         },
-      },
-    }));
+      };
+      if (isEphemeral) {
+        persistEphemeralDrafts(state.workspaceRootPath, nextDirty);
+      }
+      return {
+        draft: nextDraft,
+        isDirty: true,
+        dirtyDraftsById: nextDirty,
+      };
+    });
   },
 
   markSaved: (newRelativePath, savedRequest) => {
     set((state) => {
+      const wasEphemeral = Boolean(state.dirtyDraftsById[savedRequest.id]?.isEphemeral);
       const nextDirty = { ...state.dirtyDraftsById };
       delete nextDirty[savedRequest.id];
+
+      if (wasEphemeral) {
+        persistEphemeralDrafts(state.workspaceRootPath, nextDirty);
+      }
 
       if (state.draft?.id !== savedRequest.id) {
         return { dirtyDraftsById: nextDirty };
@@ -252,6 +457,8 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
         sourceRelativePath: newRelativePath,
         draft: normalizeRequestDraft(savedRequest),
         isDirty: false,
+        isEphemeral: false,
+        defaultFolderRelativePath: null,
         hasExternalConflict: false,
         externalRequest: null,
         externalRelativePath: null,
@@ -262,8 +469,13 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
 
   discardDraft: (requestId, persisted) => {
     set((state) => {
+      const wasEphemeral = Boolean(state.dirtyDraftsById[requestId]?.isEphemeral);
       const nextDirty = { ...state.dirtyDraftsById };
       delete nextDirty[requestId];
+
+      if (wasEphemeral) {
+        persistEphemeralDrafts(state.workspaceRootPath, nextDirty);
+      }
 
       if (state.draft?.id !== requestId) {
         return { dirtyDraftsById: nextDirty };
@@ -274,6 +486,8 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
           sourceRelativePath: null,
           draft: null,
           isDirty: false,
+          isEphemeral: false,
+          defaultFolderRelativePath: null,
           hasExternalConflict: false,
           externalRequest: null,
           externalRelativePath: null,
@@ -286,6 +500,8 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
         sourceRelativePath: persisted.relativePath,
         draft: normalizeRequestDraft(persisted.request),
         isDirty: false,
+        isEphemeral: false,
+        defaultFolderRelativePath: null,
         hasExternalConflict: false,
         externalRequest: null,
         externalRelativePath: null,
@@ -306,6 +522,9 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
     const syncedDirty: Record<string, DirtyDraftEntry> = { ...currentDirty };
 
     for (const [id, entry] of Object.entries(currentDirty)) {
+      if (entry.isEphemeral) {
+        continue;
+      }
       const persisted = requestsById.get(id);
       if (persisted && persisted.relativePath !== entry.sourceRelativePath) {
         syncedDirty[id] = {
@@ -320,8 +539,8 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
       set({ dirtyDraftsById: syncedDirty });
     }
 
-    const { sourceRelativePath, draft, isDirty } = get();
-    if (!draft) {
+    const { sourceRelativePath, draft, isDirty, isEphemeral } = get();
+    if (!draft || isEphemeral) {
       return;
     }
 

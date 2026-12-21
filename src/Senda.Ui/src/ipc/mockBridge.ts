@@ -6,16 +6,23 @@ import {
   type BootstrapDto,
   type CancelExecutionParams,
   type CancelRunParams,
+  type CancelTerminalCommandParams,
   type DeleteEnvironmentParams,
   type DeleteRequestParams,
   type ExecuteRequestParams,
   type ExecuteRequestResultDto,
+  type ExecuteTerminalCommandParams,
+  type ExportCurlParams,
+  type ExportCurlResultDto,
   type ExportRunReportParams,
   type ExtractToRuntimeParams,
   type ExtractToRuntimeResultDto,
   type GetRunSnapshotParams,
   type GetRunSnapshotResultDto,
+  type GitStatusResultDto,
   type GlobalConfigDto,
+  type ImportCurlParams,
+  type ImportCurlResultDto,
   type InitializeWorkspaceParams,
   type InspectResponseParams,
   type InspectResponseResultDto,
@@ -202,7 +209,13 @@ export class MockBackendBridge implements IBackendBridge {
         rootPath: '/mock/senda-demo',
         lastOpenedAtUtc: new Date().toISOString(),
       },
+      {
+        name: 'Billing Service',
+        rootPath: '/mock/billing-api',
+        lastOpenedAtUtc: new Date(Date.now() - 86_400_000).toISOString(),
+      },
     ],
+    lastActiveWorkspacePath: '/mock/senda-demo',
   };
 
   private workspace: WorkspaceSnapshotDto | null = createDemoWorkspace();
@@ -215,6 +228,7 @@ export class MockBackendBridge implements IBackendBridge {
   private readonly activeExecutions = new Map<string, () => void>();
   private readonly mockRuns = new Map<string, MockRunState>();
   private activeMockRun: { runId: string; cancel: () => void } | null = null;
+  private activeMockTerminal: { commandId: string; cancel: () => void } | null = null;
   private readonly listeners = new Map<string, Set<(payload: unknown) => void>>();
   private responseSeq = 1;
   private runSeq = 1;
@@ -254,12 +268,19 @@ export class MockBackendBridge implements IBackendBridge {
       this.activeMockRun.cancel();
       this.activeMockRun = null;
     }
+    if (this.activeMockTerminal) {
+      this.activeMockTerminal.cancel();
+      this.activeMockTerminal = null;
+    }
     this.listeners.clear();
   }
 
   private async dispatch(method: RpcMethod, params: unknown): Promise<unknown> {
     switch (method) {
       case 'app.getBootstrap': {
+        if (!this.workspace && this.globalConfig.lastActiveWorkspacePath) {
+          this.workspace = createDemoWorkspace(this.globalConfig.lastActiveWorkspacePath);
+        }
         const bootstrap: BootstrapDto = {
           platform: 'browser-mock',
           globalConfig: this.globalConfig,
@@ -280,6 +301,7 @@ export class MockBackendBridge implements IBackendBridge {
           recentWorkspaces: input.replaceRecentWorkspaces
             ? input.config.recentWorkspaces
             : this.globalConfig.recentWorkspaces,
+          lastActiveWorkspacePath: this.globalConfig.lastActiveWorkspacePath,
         };
         return this.globalConfig;
       }
@@ -324,9 +346,13 @@ export class MockBackendBridge implements IBackendBridge {
 
       case 'workspace.close':
         this.workspace = null;
+        this.globalConfig.lastActiveWorkspacePath = null;
         this.runtimeVariables.clear();
         if (this.activeMockRun) {
           this.activeMockRun.cancel();
+        }
+        if (this.activeMockTerminal) {
+          this.activeMockTerminal.cancel();
         }
         return { closed: true };
 
@@ -560,6 +586,12 @@ export class MockBackendBridge implements IBackendBridge {
         return { canceled: true };
       }
 
+      case 'request.importCurl':
+        return this.importMockCurl(params as ImportCurlParams);
+
+      case 'request.exportCurl':
+        return this.exportMockCurl(params as ExportCurlParams);
+
       case 'response.getBody': {
         const input = params as { responseId: string; offset?: number; maxLength?: number | null };
         const full = this.responseBodies.get(input.responseId);
@@ -612,6 +644,25 @@ export class MockBackendBridge implements IBackendBridge {
       case 'runner.exportReport':
         return this.exportMockRunReport(params as ExportRunReportParams);
 
+      case 'terminal.execute':
+        return this.executeMockTerminalCommand(params as ExecuteTerminalCommandParams);
+
+      case 'terminal.cancel':
+        return this.cancelMockTerminalCommand(params as CancelTerminalCommandParams);
+
+      case 'terminal.getGitStatus':
+        this.requireWorkspace();
+        return {
+          isGitRepository: true,
+          branch: 'main',
+          ahead: 1,
+          behind: 0,
+          stagedCount: 0,
+          unstagedCount: 2,
+          untrackedCount: 1,
+          isDetached: false,
+        } satisfies GitStatusResultDto;
+
       default:
         throw new RpcClientError(IpcErrorCodes.MethodNotFound, `Unknown mock method '${String(method)}'.`);
     }
@@ -630,6 +681,7 @@ export class MockBackendBridge implements IBackendBridge {
       ...this.globalConfig.recentWorkspaces.filter((r) => r.rootPath !== rootPath),
     ].slice(0, 10);
     this.globalConfig.recentWorkspaces = next;
+    this.globalConfig.lastActiveWorkspacePath = rootPath;
   }
 
   private preserveSecretValues(
@@ -767,6 +819,355 @@ export class MockBackendBridge implements IBackendBridge {
       headers,
       unresolved: Array.from(unresolved),
       resolvedVars: Array.from(resolvedVars.values()),
+    };
+  }
+
+  private importMockCurl(params: ImportCurlParams): ImportCurlResultDto {
+    const raw = (params.curlCommand ?? '').trim();
+    if (!raw) {
+      return {
+        isSuccess: false,
+        request: null,
+        warnings: [],
+        errorMessage: 'cURL command cannot be empty.',
+      };
+    }
+
+    const tokens = tokenizeMockCurl(raw);
+    let idx = tokens[0] === '$' && tokens.length > 1 ? 1 : 0;
+    if (tokens[idx] && /^(?:.*[/\\])?curl(?:\.exe)?$/i.test(tokens[idx])) {
+      idx++;
+    }
+
+    let method: string | null = null;
+    let url = '';
+    let useGet = false;
+    let verifySsl = true;
+    let followRedirects = false;
+    let hasTransportFlag = false;
+    const headers: Array<{ key: string; value: string; enabled: boolean }> = [];
+    const dataParts: string[] = [];
+    const formParts: Array<{ kind: 'text' | 'file'; name: string; value?: string; filePath?: string; enabled: boolean }> = [];
+    const warnings: string[] = [];
+
+    for (let i = idx; i < tokens.length; i++) {
+      const token = tokens[i];
+      if ((token === '-X' || token === '--request') && i + 1 < tokens.length) {
+        method = tokens[++i].toUpperCase();
+      } else if (token === '--url' && i + 1 < tokens.length) {
+        url = tokens[++i];
+      } else if ((token === '-H' || token === '--header') && i + 1 < tokens.length) {
+        const hdr = tokens[++i];
+        const colon = hdr.indexOf(':');
+        if (colon > 0) {
+          headers.push({
+            key: hdr.slice(0, colon).trim(),
+            value: hdr.slice(colon + 1).trim(),
+            enabled: true,
+          });
+        } else {
+          warnings.push(`Ignored malformed header '${hdr}'.`);
+        }
+      } else if (
+        (token === '-d' ||
+          token === '--data' ||
+          token === '--data-raw' ||
+          token === '--data-binary' ||
+          token === '--data-ascii' ||
+          token === '--data-urlencode') &&
+        i + 1 < tokens.length
+      ) {
+        dataParts.push(tokens[++i]);
+      } else if ((token === '-F' || token === '--form' || token === '--form-string') && i + 1 < tokens.length) {
+        const field = tokens[++i];
+        const eq = field.indexOf('=');
+        if (eq > 0) {
+          const name = field.slice(0, eq).trim();
+          const val = field.slice(eq + 1);
+          if (token !== '--form-string' && val.startsWith('@')) {
+            formParts.push({ kind: 'file', name, filePath: val.slice(1).split(';')[0], enabled: true });
+          } else {
+            formParts.push({ kind: 'text', name, value: val, enabled: true });
+          }
+        }
+      } else if ((token === '-u' || token === '--user') && i + 1 < tokens.length) {
+        const creds = tokens[++i];
+        headers.push({ key: 'Authorization', value: `Basic ${btoa(creds)}`, enabled: true });
+      } else if ((token === '-A' || token === '--user-agent') && i + 1 < tokens.length) {
+        headers.push({ key: 'User-Agent', value: tokens[++i], enabled: true });
+      } else if ((token === '-b' || token === '--cookie') && i + 1 < tokens.length) {
+        headers.push({ key: 'Cookie', value: tokens[++i], enabled: true });
+      } else if (token === '-G' || token === '--get') {
+        useGet = true;
+      } else if (token === '-k' || token === '--insecure') {
+        hasTransportFlag = true;
+        verifySsl = false;
+      } else if (token === '-L' || token === '--location') {
+        hasTransportFlag = true;
+        followRedirects = true;
+      } else if (
+        token === '--compressed' ||
+        token === '-s' ||
+        token === '--silent' ||
+        token === '-S' ||
+        token === '-i' ||
+        token === '-v'
+      ) {
+        // Ignored flags
+      } else if (!token.startsWith('-') && !url) {
+        url = token;
+      }
+    }
+
+    if (!url) {
+      return {
+        isSuccess: false,
+        request: null,
+        warnings,
+        errorMessage: 'No URL found in cURL command.',
+      };
+    }
+
+    if (!url.includes('://') && !url.startsWith('{{')) {
+      url = `https://${url}`;
+    }
+
+    const qIdx = url.indexOf('?');
+    let baseUrl = url;
+    const queryParams: Array<{ key: string; value: string; enabled: boolean }> = [];
+    if (qIdx >= 0) {
+      baseUrl = url.slice(0, qIdx);
+      const qs = url.slice(qIdx + 1).split('#')[0];
+      for (const pair of qs.split('&').filter(Boolean)) {
+        const eq = pair.indexOf('=');
+        if (eq >= 0) {
+          queryParams.push({
+            key: decodeURIComponent(pair.slice(0, eq).replace(/\+/g, ' ')),
+            value: decodeURIComponent(pair.slice(eq + 1).replace(/\+/g, ' ')),
+            enabled: true,
+          });
+        } else {
+          queryParams.push({ key: decodeURIComponent(pair), value: '', enabled: true });
+        }
+      }
+    }
+
+    let body: RequestDto['body'] = { type: 'none' };
+    if (formParts.length > 0) {
+      body = { type: 'multipart', parts: formParts };
+    } else if (useGet && dataParts.length > 0) {
+      for (const part of dataParts.join('&').split('&').filter(Boolean)) {
+        const eq = part.indexOf('=');
+        if (eq >= 0) {
+          queryParams.push({ key: part.slice(0, eq), value: part.slice(eq + 1), enabled: true });
+        }
+      }
+    } else if (dataParts.length > 0) {
+      const combined = dataParts.join('&');
+      const ct = headers.find((h) => h.key.toLowerCase() === 'content-type')?.value ?? '';
+      if (ct.includes('x-www-form-urlencoded')) {
+        body = {
+          type: 'formUrlEncoded',
+          fields: combined
+            .split('&')
+            .filter(Boolean)
+            .map((p) => {
+              const eq = p.indexOf('=');
+              return {
+                key: eq >= 0 ? p.slice(0, eq) : p,
+                value: eq >= 0 ? p.slice(eq + 1) : '',
+                enabled: true,
+              };
+            }),
+        };
+      } else {
+        try {
+          const parsed = JSON.parse(combined);
+          body = { type: 'json', content: JSON.stringify(parsed, null, 2) };
+        } catch {
+          body = ct.includes('json')
+            ? { type: 'json', content: combined }
+            : { type: 'raw', content: combined, contentType: ct.split(';')[0].trim() || 'text/plain' };
+        }
+      }
+    }
+
+    const finalMethod = method ?? (body.type !== 'none' ? 'POST' : 'GET');
+    const pathPart = baseUrl.replace(/^https?:\/\/[^/]+/, '').split('/').filter(Boolean).pop() ?? baseUrl;
+
+    return {
+      isSuccess: true,
+      request: {
+        id: crypto.randomUUID(),
+        name: `${finalMethod} ${pathPart}`.slice(0, 80),
+        method: finalMethod,
+        urlTemplate: baseUrl,
+        queryParams,
+        headers,
+        body,
+        transport: hasTransportFlag ? { verifySsl, followRedirects } : null,
+      },
+      warnings,
+      errorMessage: null,
+    };
+  }
+
+  private exportMockCurl(params: ExportCurlParams): ExportCurlResultDto {
+    const req = params.request;
+    const mode = params.mode === 'template' ? 'template' : 'resolved';
+    const format = params.format === 'powershell' ? 'powershell' : 'bash';
+    const revealSecrets = Boolean(params.revealSecrets);
+    const envId = params.environmentId ?? this.workspace?.activeEnvironmentId ?? null;
+
+    const inspected = this.inspectVariables(envId);
+    const varMap = new Map(inspected.variables.map((v) => [v.key, v]));
+    const unresolved = new Set<string>();
+    const resolvedVars = new Map<string, { key: string; sourceLayer: string; isSecret: boolean; preview: string | null }>();
+
+    const lookupSecretValue = (key: string): string => {
+      const runtime = this.runtimeVariables.get(key);
+      if (runtime?.isSecret) {
+        return runtime.value;
+      }
+      if (envId && this.secretStore.has(`${envId}:${key}`)) {
+        return this.secretStore.get(`${envId}:${key}`) ?? '';
+      }
+      if (this.secretStore.has(`workspace:${key}`)) {
+        return this.secretStore.get(`workspace:${key}`) ?? '';
+      }
+      if (this.secretStore.has(`global:${key}`)) {
+        return this.secretStore.get(`global:${key}`) ?? '';
+      }
+      return '***';
+    };
+
+    const resolveStr = (input: string): string => {
+      if (mode === 'template') {
+        return input;
+      }
+      return input.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (_m, rawKey: string) => {
+        const key = rawKey.trim();
+        const found = varMap.get(key);
+        if (!found) {
+          unresolved.add(key);
+          return `{{${key}}}`;
+        }
+        resolvedVars.set(key, {
+          key,
+          sourceLayer: found.effectiveLayer,
+          isSecret: found.isSecret,
+          preview: found.previewValue,
+        });
+        if (found.isSecret) {
+          return revealSecrets ? lookupSecretValue(key) : '***';
+        }
+        return found.previewValue;
+      });
+    };
+
+    const quote = (val: string) =>
+      format === 'powershell'
+        ? `'${val.replace(/'/g, "''")}'`
+        : `'${val.replace(/'/g, "'\\''")}'`;
+
+    const method = (req.method ?? 'GET').toUpperCase();
+    const lines: string[] = [];
+    if (method !== 'GET' || (req.body?.type && req.body.type !== 'none')) {
+      lines.push(`-X ${method}`);
+    }
+    if (req.transport?.verifySsl === false) {
+      lines.push('-k');
+    }
+    if (req.transport?.followRedirects === true) {
+      lines.push('-L');
+    }
+
+    let hasContentType = false;
+    for (const h of req.headers ?? []) {
+      if (h.enabled === false) {
+        continue;
+      }
+      const k = resolveStr(h.key);
+      const v = resolveStr(h.value);
+      if (k.toLowerCase() === 'content-type') {
+        hasContentType = true;
+      }
+      lines.push(`-H ${quote(`${k}: ${v}`)}`);
+    }
+
+    const bodyType = req.body?.type ?? 'none';
+    if (bodyType === 'json') {
+      if (!hasContentType) {
+        lines.push(`-H ${quote('Content-Type: application/json')}`);
+      }
+      lines.push(`--data-raw ${quote(resolveStr(req.body?.content ?? ''))}`);
+    } else if (bodyType === 'raw') {
+      if (!hasContentType && req.body?.contentType) {
+        lines.push(`-H ${quote(`Content-Type: ${resolveStr(req.body.contentType)}`)}`);
+      }
+      lines.push(`--data-raw ${quote(resolveStr(req.body?.content ?? ''))}`);
+    } else if (bodyType === 'formUrlEncoded') {
+      for (const f of req.body?.fields ?? []) {
+        if (f.enabled === false) {
+          continue;
+        }
+        lines.push(`--data-urlencode ${quote(`${resolveStr(f.key)}=${resolveStr(f.value)}`)}`);
+      }
+    } else if (bodyType === 'multipart') {
+      for (const part of req.body?.parts ?? []) {
+        if (part.enabled === false) {
+          continue;
+        }
+        if (part.kind === 'file') {
+          lines.push(`-F ${quote(`${resolveStr(part.name)}=@${resolveStr(part.filePath ?? '')}`)}`);
+        } else {
+          lines.push(`-F ${quote(`${resolveStr(part.name)}=${resolveStr(part.value ?? '')}`)}`);
+        }
+      }
+    }
+
+    let fullUrl = resolveStr(req.urlTemplate ?? '');
+    const enabledParams = (req.queryParams ?? []).filter((p) => p.enabled !== false);
+    if (enabledParams.length > 0) {
+      const qs = enabledParams
+        .map((p) => {
+          const k = resolveStr(p.key);
+          const v = resolveStr(p.value);
+          return mode === 'resolved'
+            ? `${encodeURIComponent(k)}=${encodeURIComponent(v)}`
+            : `${k}=${v}`;
+        })
+        .join('&');
+      fullUrl += (fullUrl.includes('?') ? '&' : '?') + qs;
+    }
+
+    lines.push(quote(fullUrl));
+
+    const exe = format === 'powershell' ? 'curl.exe' : 'curl';
+    const cont = format === 'powershell' ? ' `' : ' \\';
+    const command =
+      lines.length === 1
+        ? `${exe} ${lines[0]}`
+        : `${exe}${cont}\n${lines.map((l, i) => `  ${l}${i < lines.length - 1 ? cont : ''}`).join('\n')}`;
+
+    const warnings: string[] = [];
+    if (!fullUrl.trim()) {
+      warnings.push('Request URL is empty.');
+    }
+    if (unresolved.size > 0) {
+      warnings.push(`Unresolved variables: ${Array.from(unresolved).map((v) => `{{${v}}}`).join(', ')}`);
+    }
+
+    return {
+      command,
+      resolutionReport: {
+        resolvedVariables: Array.from(resolvedVars.values()),
+        unresolvedVariables: Array.from(unresolved),
+        cyclicVariables: [],
+        maxDepthExceededVariables: [],
+        hasWarnings: unresolved.size > 0,
+      },
+      warnings,
     };
   }
 
@@ -1597,6 +1998,112 @@ export class MockBackendBridge implements IBackendBridge {
       format,
     };
   }
+
+  private executeMockTerminalCommand(params: ExecuteTerminalCommandParams) {
+    const ws = this.requireWorkspace();
+    const command = params?.command?.trim();
+    if (!command) {
+      throw new RpcClientError(IpcErrorCodes.InvalidParams, "Parameter 'command' is required.");
+    }
+    if (this.activeMockTerminal) {
+      throw new RpcClientError(IpcErrorCodes.Conflict, 'A terminal command is already running.');
+    }
+
+    const commandId = `term-${crypto.randomUUID()}`;
+    const startedAt = Date.now();
+    let canceled = false;
+
+    const timer = setTimeout(() => {
+      if (canceled) {
+        return;
+      }
+
+      const lower = command.toLowerCase();
+      let lines: Array<{ stream: 'stdout' | 'stderr'; text: string }>;
+      if (lower.startsWith('git status')) {
+        lines = [
+          { stream: 'stdout', text: 'On branch main' },
+          { stream: 'stdout', text: "Your branch is ahead of 'origin/main' by 1 commit." },
+          { stream: 'stdout', text: 'Changes not staged for commit:' },
+          { stream: 'stdout', text: '\tmodified:   collections/users/list-users.request.json' },
+          { stream: 'stdout', text: '\tmodified:   workspace.senda.json' },
+          { stream: 'stdout', text: 'Untracked files:' },
+          { stream: 'stdout', text: '\tcollections/get-health.request.json' },
+        ];
+      } else if (lower.startsWith('git log')) {
+        lines = [
+          { stream: 'stdout', text: 'a1b2c3d feat: add user list endpoint' },
+          { stream: 'stdout', text: 'd4e5f6a chore: initialize senda workspace' },
+        ];
+      } else if (lower.startsWith('git diff')) {
+        lines = [
+          { stream: 'stdout', text: 'diff --git a/workspace.senda.json b/workspace.senda.json' },
+          { stream: 'stdout', text: '--- a/workspace.senda.json' },
+          { stream: 'stdout', text: '+++ b/workspace.senda.json' },
+          { stream: 'stdout', text: '@@ -1,3 +1,3 @@' },
+          { stream: 'stdout', text: '-  "name": "Demo API"' },
+          { stream: 'stdout', text: '+  "name": "Demo API Workspace"' },
+        ];
+      } else if (lower.startsWith('git branch')) {
+        lines = [{ stream: 'stdout', text: '* main' }];
+      } else if (lower.startsWith('echo ')) {
+        lines = [{ stream: 'stdout', text: command.slice(5).replace(/^['"]|['"]$/g, '') }];
+      } else {
+        lines = [
+          { stream: 'stdout', text: `[mock shell] Executed "${command}" in ${ws.rootPath}` },
+        ];
+      }
+
+      const now = new Date().toISOString();
+      this.emitEvent(IpcEventNames.TerminalOutput, {
+        commandId,
+        lines: lines.map((line) => ({ ...line, timestampUtc: now })),
+        truncated: false,
+      });
+
+      this.activeMockTerminal = null;
+      this.emitEvent(IpcEventNames.TerminalCompleted, {
+        commandId,
+        exitCode: 0,
+        canceled: false,
+        timedOut: false,
+        durationMs: Math.max(1, Date.now() - startedAt),
+      });
+    }, 60);
+
+    this.activeMockTerminal = {
+      commandId,
+      cancel: () => {
+        if (canceled) {
+          return;
+        }
+        canceled = true;
+        clearTimeout(timer);
+        this.activeMockTerminal = null;
+        this.emitEvent(IpcEventNames.TerminalCompleted, {
+          commandId,
+          exitCode: null,
+          canceled: true,
+          timedOut: false,
+          durationMs: Math.max(1, Date.now() - startedAt),
+        });
+      },
+    };
+
+    return {
+      commandId,
+      workingDirectory: ws.rootPath,
+      shell: 'mock-shell',
+    };
+  }
+
+  private cancelMockTerminalCommand(params: CancelTerminalCommandParams) {
+    if (this.activeMockTerminal?.commandId === params.commandId) {
+      this.activeMockTerminal.cancel();
+      return { canceled: true };
+    }
+    return { canceled: false };
+  }
 }
 
 interface MockRunState {
@@ -2187,4 +2694,63 @@ function evaluateMockJsonPath(
   }
 
   return { isSuccess: true, matches: current };
+}
+
+function tokenizeMockCurl(input: string): string[] {
+  const normalized = input.replace(/[\\`^]\r?\n/g, ' ');
+  const tokens: string[] = [];
+  let current = '';
+  let hasToken = false;
+  let i = 0;
+
+  while (i < normalized.length) {
+    const c = normalized[i];
+    if (/\s/.test(c)) {
+      if (hasToken) {
+        tokens.push(current);
+        current = '';
+        hasToken = false;
+      }
+      i++;
+      continue;
+    }
+    if (c === "'") {
+      hasToken = true;
+      i++;
+      while (i < normalized.length) {
+        if (normalized[i] === "'") {
+          if (normalized[i + 1] === "'") {
+            current += "'";
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        current += normalized[i++];
+      }
+      continue;
+    }
+    if (c === '"') {
+      hasToken = true;
+      i++;
+      while (i < normalized.length && normalized[i] !== '"') {
+        if ((normalized[i] === '\\' || normalized[i] === '`') && i + 1 < normalized.length) {
+          current += normalized[i + 1];
+          i += 2;
+        } else {
+          current += normalized[i++];
+        }
+      }
+      i++;
+      continue;
+    }
+    hasToken = true;
+    current += normalized[i++];
+  }
+
+  if (hasToken) {
+    tokens.push(current);
+  }
+  return tokens;
 }

@@ -3,13 +3,17 @@ import {
   IpcEventNames,
   type CancelExecutionParams,
   type CancelRunParams,
+  type CancelTerminalCommandParams,
   type DeleteEnvironmentParams,
   type DeleteRequestParams,
   type ExecuteRequestParams,
+  type ExecuteTerminalCommandParams,
+  type ExportCurlParams,
   type ExportRunReportParams,
   type ExtractToRuntimeParams,
   type GetResponseBodyParams,
   type GetRunSnapshotParams,
+  type ImportCurlParams,
   type InitializeWorkspaceParams,
   type InspectResponseParams,
   type InspectVariablesParams,
@@ -33,6 +37,8 @@ import {
   type SetActiveEnvironmentParams,
   type SetRuntimeVariableParams,
   type StartRunParams,
+  type TerminalCompletedEventDto,
+  type TerminalOutputEventDto,
   type WorkspaceChangedEventDto,
 } from './types';
 
@@ -83,6 +89,8 @@ export class SendaClient {
     execute: (params: ExecuteRequestParams, options?: InvokeOptions) =>
       this.bridge.invoke('request.execute', params, options),
     cancel: (params: CancelExecutionParams) => this.bridge.invoke('request.cancel', params),
+    importCurl: (params: ImportCurlParams) => this.bridge.invoke('request.importCurl', params),
+    exportCurl: (params: ExportCurlParams) => this.bridge.invoke('request.exportCurl', params),
   };
 
   readonly folder = {
@@ -126,6 +134,14 @@ export class SendaClient {
     reveal: (params: RevealSecretParams) => this.bridge.invoke('secrets.reveal', params),
   };
 
+  readonly terminal = {
+    execute: (params: ExecuteTerminalCommandParams) =>
+      this.bridge.invoke('terminal.execute', params),
+    cancel: (params: CancelTerminalCommandParams) =>
+      this.bridge.invoke('terminal.cancel', params),
+    getGitStatus: () => this.bridge.invoke('terminal.getGitStatus'),
+  };
+
   subscribeWorkspaceChanged(listener: (event: WorkspaceChangedEventDto) => void): () => void {
     return this.bridge.subscribe(IpcEventNames.WorkspaceChanged, listener);
   }
@@ -136,6 +152,14 @@ export class SendaClient {
 
   subscribeRunnerCompleted(listener: (event: RunnerCompletedEventDto) => void): () => void {
     return this.bridge.subscribe(IpcEventNames.RunnerCompleted, listener);
+  }
+
+  subscribeTerminalOutput(listener: (event: TerminalOutputEventDto) => void): () => void {
+    return this.bridge.subscribe(IpcEventNames.TerminalOutput, listener);
+  }
+
+  subscribeTerminalCompleted(listener: (event: TerminalCompletedEventDto) => void): () => void {
+    return this.bridge.subscribe(IpcEventNames.TerminalCompleted, listener);
   }
 
   dispose(): void {

@@ -79,4 +79,24 @@ public sealed class GlobalConfigStoreTests
         Assert.StartsWith("tag-", publicValue, StringComparison.Ordinal);
         Assert.Equal(publicValue.Replace("tag-", "secret-", StringComparison.Ordinal), secretValue);
     }
+
+    [Fact]
+    public async Task SaveAndLoadAsync_ShouldRoundTripLastActiveWorkspacePathAndSupportLegacyJson()
+    {
+        using var temp = new TempDirectory();
+        using var store = new GlobalConfigStore(baseDirectory: temp.FullPath);
+
+        string legacyJson = """{"schemaVersion":1,"variables":[],"recentWorkspaces":[]}""";
+        await File.WriteAllTextAsync(Path.Combine(temp.FullPath, SchemaConstants.GlobalConfigFileName), legacyJson);
+        GlobalConfig fromLegacy = await store.LoadAsync();
+        Assert.Null(fromLegacy.LastActiveWorkspacePath);
+
+        await store.SaveAsync(fromLegacy with { LastActiveWorkspacePath = @"e:\workspaces\demo" });
+        GlobalConfig loaded = await store.LoadAsync();
+        Assert.Equal(@"e:\workspaces\demo", loaded.LastActiveWorkspacePath);
+
+        await store.SaveAsync(loaded with { LastActiveWorkspacePath = null });
+        GlobalConfig cleared = await store.LoadAsync();
+        Assert.Null(cleared.LastActiveWorkspacePath);
+    }
 }

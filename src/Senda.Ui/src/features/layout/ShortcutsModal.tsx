@@ -34,6 +34,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
     title: 'Layout & Help',
     items: [
       { keys: [modKey, 'B'], description: 'Toggle collections sidebar' },
+      { keys: [modKey, '`'], description: 'Toggle integrated terminal' },
       { keys: [modKey, '\\'], description: 'Toggle side-by-side / stacked layout' },
       { keys: [modKey, '/'], description: 'Open this keyboard shortcuts guide' },
     ],

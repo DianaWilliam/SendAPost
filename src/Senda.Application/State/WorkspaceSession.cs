@@ -318,6 +318,7 @@ public sealed class WorkspaceSession : IWorkspaceSession
         try
         {
             CloseWorkspaceCore();
+            await ClearLastActiveWorkspaceAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
@@ -607,7 +608,29 @@ public sealed class WorkspaceSession : IWorkspaceSession
             updatedRecents.Add(entry);
         }
 
-        GlobalConfig updatedGlobal = currentGlobal with { RecentWorkspaces = updatedRecents };
+        GlobalConfig updatedGlobal = currentGlobal with
+        {
+            RecentWorkspaces = updatedRecents,
+            LastActiveWorkspacePath = snapshot.RootPath
+        };
+        await _globalConfigStore.SaveAsync(updatedGlobal, cancellationToken).ConfigureAwait(false);
+
+        lock (_sync)
+        {
+            _globalConfig = updatedGlobal;
+            _globalConfigLoaded = true;
+        }
+    }
+
+    private async Task ClearLastActiveWorkspaceAsync(CancellationToken cancellationToken)
+    {
+        GlobalConfig currentGlobal = await EnsureGlobalConfigLoadedAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(currentGlobal.LastActiveWorkspacePath))
+        {
+            return;
+        }
+
+        GlobalConfig updatedGlobal = currentGlobal with { LastActiveWorkspacePath = null };
         await _globalConfigStore.SaveAsync(updatedGlobal, cancellationToken).ConfigureAwait(false);
 
         lock (_sync)

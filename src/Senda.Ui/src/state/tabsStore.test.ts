@@ -110,4 +110,16 @@ describe('tabsStore', () => {
     useTabsStore.getState().reconcileWithWorkspace(emptyWs, dirty);
     expect(useTabsStore.getState().openTabIds).toEqual(['r2']);
   });
+
+  it('keeps ephemeral draft IDs during hydrateForWorkspace', () => {
+    const ws = makeSnapshot('/ws-eph', ['saved-1']);
+    useTabsStore.getState().hydrateForWorkspace(ws);
+    useTabsStore.getState().openTab('draft-1');
+    expect(useTabsStore.getState().activeTabId).toBe('draft-1');
+
+    useTabsStore.getState().resetAll();
+    const active = useTabsStore.getState().hydrateForWorkspace(ws, new Set(['draft-1']));
+    expect(active).toBe('draft-1');
+    expect(useTabsStore.getState().openTabIds).toEqual(['saved-1', 'draft-1']);
+  });
 });

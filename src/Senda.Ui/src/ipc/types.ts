@@ -19,6 +19,8 @@ export const IpcEventNames = {
   WorkspaceChanged: 'workspace.changed',
   RunnerBatch: 'runner.batch',
   RunnerCompleted: 'runner.completed',
+  TerminalOutput: 'terminal.output',
+  TerminalCompleted: 'terminal.completed',
 } as const;
 
 export type IpcEventName = (typeof IpcEventNames)[keyof typeof IpcEventNames];
@@ -176,12 +178,14 @@ export interface RecentWorkspaceDto {
 export interface GlobalConfigDto {
   variables: VariableItemDto[];
   recentWorkspaces: RecentWorkspaceDto[];
+  lastActiveWorkspacePath?: string | null;
 }
 
 export interface BootstrapDto {
   platform: string;
   globalConfig: GlobalConfigDto;
   activeWorkspace?: WorkspaceSnapshotDto | null;
+  startupWarning?: string | null;
 }
 
 export interface InitializeWorkspaceParams {
@@ -366,6 +370,34 @@ export interface ExecuteRequestResultDto {
   resolutionError?: string | null;
   resolvedUrlAttempt?: string | null;
   resolutionReport: VariableResolutionReportDto;
+}
+
+export type CurlExportMode = 'resolved' | 'template';
+export type CurlShellFormat = 'bash' | 'powershell';
+
+export interface ImportCurlParams {
+  curlCommand: string;
+}
+
+export interface ImportCurlResultDto {
+  isSuccess: boolean;
+  request: RequestDto | null;
+  warnings: string[];
+  errorMessage: string | null;
+}
+
+export interface ExportCurlParams {
+  request: RequestDto;
+  environmentId?: string | null;
+  mode?: CurlExportMode;
+  format?: CurlShellFormat;
+  revealSecrets?: boolean;
+}
+
+export interface ExportCurlResultDto {
+  command: string;
+  resolutionReport: VariableResolutionReportDto;
+  warnings: string[];
 }
 
 export interface GetResponseBodyParams {
@@ -766,6 +798,59 @@ export interface ExportRunReportResultDto {
   format: string;
 }
 
+export interface ExecuteTerminalCommandParams {
+  command: string;
+  timeoutMs?: number | null;
+}
+
+export interface ExecuteTerminalCommandResultDto {
+  commandId: string;
+  workingDirectory: string;
+  shell: string;
+}
+
+export interface CancelTerminalCommandParams {
+  commandId: string;
+}
+
+export interface CancelTerminalCommandResultDto {
+  canceled: boolean;
+}
+
+export type TerminalStreamKind = 'stdout' | 'stderr';
+
+export interface TerminalOutputLineDto {
+  stream: TerminalStreamKind | (string & {});
+  text: string;
+  timestampUtc: string;
+}
+
+export interface TerminalOutputEventDto {
+  commandId: string;
+  lines: TerminalOutputLineDto[];
+  truncated?: boolean;
+}
+
+export interface TerminalCompletedEventDto {
+  commandId: string;
+  exitCode: number | null;
+  canceled: boolean;
+  timedOut: boolean;
+  durationMs: number;
+  errorMessage?: string | null;
+}
+
+export interface GitStatusResultDto {
+  isGitRepository: boolean;
+  branch: string | null;
+  ahead: number;
+  behind: number;
+  stagedCount: number;
+  unstagedCount: number;
+  untrackedCount: number;
+  isDetached: boolean;
+}
+
 export interface RpcMethodMap {
   'app.getBootstrap': {
     params: undefined | Record<string, never>;
@@ -835,6 +920,14 @@ export interface RpcMethodMap {
     params: CancelExecutionParams;
     result: CancelExecutionResultDto;
   };
+  'request.importCurl': {
+    params: ImportCurlParams;
+    result: ImportCurlResultDto;
+  };
+  'request.exportCurl': {
+    params: ExportCurlParams;
+    result: ExportCurlResultDto;
+  };
   'folder.save': {
     params: SaveFolderParams;
     result: SaveItemResultDto;
@@ -903,6 +996,18 @@ export interface RpcMethodMap {
     params: RevealSecretParams;
     result: RevealSecretResultDto;
   };
+  'terminal.execute': {
+    params: ExecuteTerminalCommandParams;
+    result: ExecuteTerminalCommandResultDto;
+  };
+  'terminal.cancel': {
+    params: CancelTerminalCommandParams;
+    result: CancelTerminalCommandResultDto;
+  };
+  'terminal.getGitStatus': {
+    params: undefined | Record<string, never>;
+    result: GitStatusResultDto;
+  };
 }
 
 export type RpcMethod = keyof RpcMethodMap;
@@ -911,4 +1016,6 @@ export interface IpcEventMap {
   [IpcEventNames.WorkspaceChanged]: WorkspaceChangedEventDto;
   [IpcEventNames.RunnerBatch]: RunnerBatchEventDto;
   [IpcEventNames.RunnerCompleted]: RunnerCompletedEventDto;
+  [IpcEventNames.TerminalOutput]: TerminalOutputEventDto;
+  [IpcEventNames.TerminalCompleted]: TerminalCompletedEventDto;
 }

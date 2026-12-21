@@ -90,3 +90,23 @@ public sealed record GetResponseBodyResultDto(
     bool HasMore,
     string? TextContent,
     string? Base64Content);
+
+public sealed record ImportCurlParams(string CurlCommand);
+
+public sealed record ImportCurlResultDto(
+    bool IsSuccess,
+    RequestDto? Request,
+    IReadOnlyList<string> Warnings,
+    string? ErrorMessage);
+
+public sealed record ExportCurlParams(
+    RequestDto Request,
+    string? EnvironmentId = null,
+    string Mode = "resolved",
+    string Format = "bash",
+    bool RevealSecrets = false);
+
+public sealed record ExportCurlResultDto(
+    string Command,
+    VariableResolutionReportDto ResolutionReport,
+    IReadOnlyList<string> Warnings);

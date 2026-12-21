@@ -3,6 +3,7 @@ using Senda.Application.Caching;
 using Senda.Application.Contracts;
 using Senda.Application.Ipc;
 using Senda.Application.State;
+using Senda.Core.Curl;
 using Senda.Core.Domain;
 using Senda.Core.Errors;
 using Senda.Core.Http;
@@ -22,6 +23,10 @@ public interface IRequestExecutionService
     CancelExecutionResultDto Cancel(CancelExecutionParams request);
 
     GetResponseBodyResultDto GetResponseBody(GetResponseBodyParams query);
+
+    ImportCurlResultDto ImportCurl(ImportCurlParams request);
+
+    ExportCurlResultDto ExportCurl(ExportCurlParams request);
 }
 
 public sealed class RequestExecutionService : IRequestExecutionService
@@ -35,6 +40,8 @@ public sealed class RequestExecutionService : IRequestExecutionService
     private readonly IHttpExecutor _httpExecutor;
     private readonly IResponseStore _responseStore;
     private readonly IExecutionTracker _executionTracker;
+    private readonly ICurlImporter _curlImporter;
+    private readonly ICurlExporter _curlExporter;
     private readonly int _maxInlineBodyBytes;
 
     public RequestExecutionService(
@@ -43,7 +50,9 @@ public sealed class RequestExecutionService : IRequestExecutionService
         IHttpExecutor httpExecutor,
         IResponseStore responseStore,
         IExecutionTracker executionTracker,
-        int maxInlineBodyBytes = DefaultMaxInlineBodyBytes)
+        int maxInlineBodyBytes = DefaultMaxInlineBodyBytes,
+        ICurlImporter? curlImporter = null,
+        ICurlExporter? curlExporter = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(requestResolver);
@@ -58,6 +67,8 @@ public sealed class RequestExecutionService : IRequestExecutionService
         _responseStore = responseStore;
         _executionTracker = executionTracker;
         _maxInlineBodyBytes = maxInlineBodyBytes;
+        _curlImporter = curlImporter ?? new CurlImporter();
+        _curlExporter = curlExporter ?? new CurlExporter();
     }
 
     public PreviewResolveResultDto PreviewResolve(PreviewResolveParams request)
@@ -277,6 +288,54 @@ public sealed class RequestExecutionService : IRequestExecutionService
             textHasMore,
             textSlice,
             null);
+    }
+
+    public ImportCurlResultDto ImportCurl(ImportCurlParams request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        CurlImportResult result = _curlImporter.Import(request.CurlCommand ?? string.Empty);
+        if (!result.IsSuccess || result.Request is null)
+        {
+            return new ImportCurlResultDto(
+                false,
+                null,
+                result.Warnings,
+                result.ErrorMessage ?? "Failed to import cURL command.");
+        }
+
+        RequestDefinition withFreshId = result.Request with { Id = Guid.NewGuid().ToString() };
+        return new ImportCurlResultDto(
+            true,
+            ContractMapper.ToDto(withFreshId),
+            result.Warnings,
+            null);
+    }
+
+    public ExportCurlResultDto ExportCurl(ExportCurlParams request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.Request);
+
+        RequestDefinition definition = ContractMapper.ToDomain(request.Request);
+        VariableScopeChain scopes = _session.BuildScopeChain(request.EnvironmentId);
+
+        CurlExportMode mode = string.Equals(request.Mode, "template", StringComparison.OrdinalIgnoreCase)
+            ? CurlExportMode.Template
+            : CurlExportMode.Resolved;
+        CurlShellFormat format = string.Equals(request.Format, "powershell", StringComparison.OrdinalIgnoreCase)
+            ? CurlShellFormat.PowerShell
+            : CurlShellFormat.Bash;
+
+        CurlExportResult exported = _curlExporter.Export(
+            definition,
+            scopes,
+            new CurlExportOptions(mode, format, request.RevealSecrets));
+
+        return new ExportCurlResultDto(
+            exported.Command,
+            ContractMapper.ToDto(exported.ResolutionReport),
+            exported.Warnings);
     }
 
     private ExecuteRequestResultDto BuildSuccessResult(

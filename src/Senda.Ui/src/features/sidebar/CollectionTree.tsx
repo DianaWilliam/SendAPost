@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Check,
   ChevronDown,
@@ -8,11 +8,13 @@ import {
   Copy,
   FilePlus2,
   Folder,
+  FolderInput,
   FolderOpen,
   FolderPlus,
   Pencil,
   Play,
   Search,
+  Terminal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -25,10 +27,13 @@ import {
   buildCollectionTree,
   collectAllFolderPaths,
   filterCollectionTree,
+  getParentFolderRelativePath,
   type CollectionFolderNode,
   type CollectionRequestNode,
   type CollectionTreeNode,
 } from '../../utils/treeBuilder';
+
+const DRAG_REQUEST_MIME = 'application/x-senda-request-path';
 
 export function CollectionTree() {
   const workspace = useWorkspaceStore((s) => s.workspace);
@@ -39,7 +44,10 @@ export function CollectionTree() {
   const duplicateRequest = useWorkspaceStore((s) => s.duplicateRequest);
   const createFolder = useWorkspaceStore((s) => s.createFolder);
   const deleteRequest = useWorkspaceStore((s) => s.deleteRequest);
+  const moveRequest = useWorkspaceStore((s) => s.moveRequest);
   const renameRequest = useWorkspaceStore((s) => s.renameRequest);
+  const setMoveRequestModalPath = useUiStore((s) => s.setMoveRequestModalPath);
+  const setShowImportCurlModal = useUiStore((s) => s.setShowImportCurlModal);
 
   const dirtyDraftsById = useRequestEditorStore((s) => s.dirtyDraftsById);
 
@@ -50,6 +58,9 @@ export function CollectionTree() {
   const [renamingPath, setRenamingPath] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [confirmDeletePath, setConfirmDeletePath] = useState<string | null>(null);
+  const [draggingRequestPath, setDraggingRequestPath] = useState<string | null>(null);
+  const [dropTargetFolder, setDropTargetFolder] = useState<string | null>(null);
+  const autoExpandTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const treeNodes = useMemo(() => {
     if (!workspace) {
@@ -135,9 +146,65 @@ export function CollectionTree() {
     await renameRequest(relativePath, trimmed);
   };
 
+  const clearDragState = () => {
+    if (autoExpandTimerRef.current) {
+      clearTimeout(autoExpandTimerRef.current);
+      autoExpandTimerRef.current = null;
+    }
+    setDraggingRequestPath(null);
+    setDropTargetFolder(null);
+  };
+
+  const canDropOnFolder = (folderPath: string): boolean => {
+    if (!draggingRequestPath) {
+      return false;
+    }
+    return getParentFolderRelativePath(draggingRequestPath) !== folderPath;
+  };
+
+  const handleFolderDragOver = (event: React.DragEvent, folderPath: string) => {
+    const hasRequestPayload =
+      Boolean(draggingRequestPath) || event.dataTransfer.types.includes(DRAG_REQUEST_MIME);
+    if (!hasRequestPayload || (draggingRequestPath && !canDropOnFolder(folderPath))) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    if (dropTargetFolder !== folderPath) {
+      setDropTargetFolder(folderPath);
+      if (autoExpandTimerRef.current) {
+        clearTimeout(autoExpandTimerRef.current);
+        autoExpandTimerRef.current = null;
+      }
+      if (folderPath !== '' && !isExpanded(folderPath)) {
+        autoExpandTimerRef.current = setTimeout(() => {
+          setExpandedFolders((prev) => ({ ...prev, [folderPath]: true }));
+          autoExpandTimerRef.current = null;
+        }, 450);
+      }
+    }
+  };
+
+  const handleFolderDrop = (event: React.DragEvent, folderPath: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    const draggedPath =
+      event.dataTransfer.getData(DRAG_REQUEST_MIME) || draggingRequestPath;
+    clearDragState();
+    if (!draggedPath) {
+      return;
+    }
+    if (getParentFolderRelativePath(draggedPath) === folderPath) {
+      return;
+    }
+    void moveRequest(draggedPath, folderPath || null);
+  };
+
   const renderFolder = (folder: CollectionFolderNode, depth: number) => {
     const expanded = isExpanded(folder.folderRelativePath);
     const paddingLeft = 8 + depth * 14;
+    const isDropTarget = dropTargetFolder === folder.folderRelativePath;
 
     const handleRunFolder = () => {
       const ids: string[] = [];
@@ -161,7 +228,21 @@ export function CollectionTree() {
       <div key={folder.folderRelativePath}>
         <div
           style={{ paddingLeft }}
-          className="group flex items-center justify-between rounded-md py-1 pr-1.5 text-xs text-slate-300 hover:bg-slate-800/60"
+          onDragOver={(e) => handleFolderDragOver(e, folder.folderRelativePath)}
+          onDragLeave={(e) => {
+            if (
+              !e.currentTarget.contains(e.relatedTarget as Node | null) &&
+              dropTargetFolder === folder.folderRelativePath
+            ) {
+              setDropTargetFolder(null);
+            }
+          }}
+          onDrop={(e) => handleFolderDrop(e, folder.folderRelativePath)}
+          className={`group flex items-center justify-between rounded-md py-1 pr-1.5 text-xs transition-colors ${
+            isDropTarget
+              ? 'bg-blue-600/25 text-blue-100 ring-1 ring-blue-400/70'
+              : 'text-slate-300 hover:bg-slate-800/60'
+          }`}
         >
           <button
             type="button"
@@ -298,8 +379,17 @@ export function CollectionTree() {
     return (
       <div
         key={node.relativePath}
+        draggable={!isConfirmingDelete}
+        onDragStart={(e) => {
+          e.dataTransfer.setData(DRAG_REQUEST_MIME, node.relativePath);
+          e.dataTransfer.effectAllowed = 'move';
+          setDraggingRequestPath(node.relativePath);
+        }}
+        onDragEnd={clearDragState}
         style={{ paddingLeft }}
         className={`group flex items-center justify-between rounded-md py-1.5 pr-1.5 text-xs transition-colors ${
+          draggingRequestPath === node.relativePath ? 'opacity-50' : ''
+        } ${
           isSelected
             ? 'bg-blue-600/20 text-slate-100 ring-1 ring-blue-500/30'
             : 'text-slate-300 hover:bg-slate-800/60'
@@ -354,6 +444,16 @@ export function CollectionTree() {
           </div>
         ) : (
           <div className="flex shrink-0 items-center gap-0.5 opacity-0 group-hover:opacity-100">
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => setMoveRequestModalPath(node.relativePath)}
+              className="rounded p-1 text-slate-400 hover:bg-slate-700 hover:text-slate-100"
+              title="Move to folder"
+              aria-label="Move request to folder"
+            >
+              <FolderInput className="h-3 w-3" />
+            </button>
             <button
               type="button"
               disabled={isSaving}
@@ -425,6 +525,15 @@ export function CollectionTree() {
           >
             <FilePlus2 className="h-3 w-3" />
             New
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowImportCurlModal(true)}
+            className="rounded border border-slate-700/80 bg-slate-800 p-1 text-slate-300 hover:bg-slate-700"
+            title="Import cURL..."
+            aria-label="Import cURL"
+          >
+            <Terminal className="h-3.5 w-3.5" />
           </button>
           <button
             type="button"
@@ -502,7 +611,29 @@ export function CollectionTree() {
         </form>
       )}
 
-      <div className="flex-1 space-y-0.5 overflow-y-auto p-2">
+      <div
+        className="flex-1 space-y-0.5 overflow-y-auto p-2"
+        onDragOver={(e) => handleFolderDragOver(e, '')}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && dropTargetFolder === '') {
+            setDropTargetFolder(null);
+          }
+        }}
+        onDrop={(e) => handleFolderDrop(e, '')}
+      >
+        {draggingRequestPath && getParentFolderRelativePath(draggingRequestPath) !== '' && (
+          <div
+            onDragOver={(e) => handleFolderDragOver(e, '')}
+            onDrop={(e) => handleFolderDrop(e, '')}
+            className={`mb-1.5 rounded-md border border-dashed px-2 py-1.5 text-center text-[11px] transition-colors ${
+              dropTargetFolder === ''
+                ? 'border-blue-400 bg-blue-600/20 text-blue-200'
+                : 'border-slate-700 bg-slate-950/60 text-slate-400'
+            }`}
+          >
+            Drop here to move to Collections Root
+          </div>
+        )}
         {treeNodes.length === 0 ? (
           <div className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
             No requests yet. Click <span className="text-slate-300">New</span> to create your first

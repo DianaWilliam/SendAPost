@@ -25,6 +25,7 @@ public sealed class DesktopCompositionRoot : IDisposable
     private readonly WorkspaceSession _session;
     private readonly ResponseInspectionService _responseInspectionService;
     private readonly RunnerService _runnerService;
+    private readonly TerminalService _terminalService;
     private readonly PhotinoIpcBridge _bridge;
 
     private int _disposed;
@@ -107,20 +108,24 @@ public sealed class DesktopCompositionRoot : IDisposable
             _executionTracker,
             nativeDialogService);
 
+        _terminalService = new TerminalService(_session, _executionTracker);
+
         Dispatcher = new IpcDispatcher(
             workspaceService,
             requestExecutionService,
             variableInspectionService,
             _responseInspectionService,
             _runnerService,
-            _session);
+            _session,
+            _terminalService);
 
         _bridge = new PhotinoIpcBridge(
             transport,
             Dispatcher,
             _session,
             errorLogger,
-            _runnerService);
+            _runnerService,
+            _terminalService);
     }
 
     public IIpcDispatcher Dispatcher { get; }
@@ -135,6 +140,7 @@ public sealed class DesktopCompositionRoot : IDisposable
         }
 
         _bridge.Dispose();
+        _terminalService.Dispose();
         _runnerService.Dispose();
         _responseInspectionService.Dispose();
         _session.Dispose();

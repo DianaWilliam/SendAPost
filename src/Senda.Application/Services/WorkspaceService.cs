@@ -87,6 +87,36 @@ public sealed class WorkspaceService : IWorkspaceService
     {
         GlobalConfig globalConfig = await _session.LoadGlobalConfigAsync(cancellationToken).ConfigureAwait(false);
         WorkspaceSnapshot? activeWorkspace = _session.CurrentWorkspace;
+        string? startupWarning = null;
+
+        if (activeWorkspace is null && !string.IsNullOrWhiteSpace(globalConfig.LastActiveWorkspacePath))
+        {
+            string lastPath = globalConfig.LastActiveWorkspacePath;
+            try
+            {
+                WorkspaceLoadResult reopened = await _session
+                    .OpenWorkspaceAsync(lastPath, cancellationToken)
+                    .ConfigureAwait(false);
+                activeWorkspace = reopened.Snapshot;
+            }
+            catch (Exception ex) when (ex is ApplicationErrorException or DirectoryNotFoundException or IOException or UnauthorizedAccessException)
+            {
+                GlobalConfig cleared = _session.GlobalConfig with { LastActiveWorkspacePath = null };
+                try
+                {
+                    await _session.SaveGlobalConfigAsync(cleared, cancellationToken).ConfigureAwait(false);
+                }
+                catch (Exception saveEx) when (saveEx is IOException or UnauthorizedAccessException)
+                {
+                    // Keep warning visible even if clearing global config fails.
+                }
+
+                startupWarning = $"Could not reopen last workspace '{lastPath}': {ex.Message}";
+                activeWorkspace = null;
+            }
+
+            globalConfig = _session.GlobalConfig;
+        }
 
         WorkspaceSnapshotDto? activeDto = activeWorkspace is null
             ? null
@@ -95,7 +125,8 @@ public sealed class WorkspaceService : IWorkspaceService
         return new BootstrapDto(
             GetPlatformName(),
             ContractMapper.ToDto(globalConfig),
-            activeDto);
+            activeDto,
+            startupWarning);
     }
 
     public async Task<PickDirectoryResultDto> PickDirectoryAsync(
@@ -425,6 +456,8 @@ public sealed class WorkspaceService : IWorkspaceService
         {
             updated = updated with { RecentWorkspaces = current.RecentWorkspaces };
         }
+
+        updated = updated with { LastActiveWorkspacePath = current.LastActiveWorkspacePath };
 
         await _session.SaveGlobalConfigAsync(updated, cancellationToken).ConfigureAwait(false);
         return ContractMapper.ToDto(updated);

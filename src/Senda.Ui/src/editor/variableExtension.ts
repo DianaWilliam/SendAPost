@@ -21,8 +21,16 @@ import {
   findVariableAutocompleteContext,
 } from './templateVariables';
 
+export interface ValueSuggestionItem {
+  value: string;
+  description?: string;
+}
+
 export const setInspectedVariablesEffect =
   StateEffect.define<ReadonlyMap<string, InspectedVariableDto>>();
+
+export const setValueSuggestionsEffect =
+  StateEffect.define<ReadonlyArray<ValueSuggestionItem>>();
 
 export const inspectedVariablesField = StateField.define<ReadonlyMap<string, InspectedVariableDto>>({
   create() {
@@ -31,6 +39,20 @@ export const inspectedVariablesField = StateField.define<ReadonlyMap<string, Ins
   update(value, tr) {
     for (const effect of tr.effects) {
       if (effect.is(setInspectedVariablesEffect)) {
+        return effect.value;
+      }
+    }
+    return value;
+  },
+});
+
+export const valueSuggestionsField = StateField.define<ReadonlyArray<ValueSuggestionItem>>({
+  create() {
+    return [];
+  },
+  update(value, tr) {
+    for (const effect of tr.effects) {
+      if (effect.is(setValueSuggestionsEffect)) {
         return effect.value;
       }
     }
@@ -214,11 +236,45 @@ function variableCompletionSource(context: CompletionContext): CompletionResult 
   };
 }
 
+function valueSuggestionCompletionSource(context: CompletionContext): CompletionResult | null {
+  const line = context.state.doc.lineAt(context.pos);
+  const textBefore = line.text.slice(0, context.pos - line.from);
+  // Variable interpolation always takes priority when inside `{{`.
+  if (findVariableAutocompleteContext(textBefore)) {
+    return null;
+  }
+
+  const suggestions = context.state.field(valueSuggestionsField);
+  if (suggestions.length === 0) {
+    return null;
+  }
+
+  if (!context.explicit && line.text.length === 0) {
+    return null;
+  }
+
+  const options: Completion[] = suggestions.map((item) => ({
+    label: item.value,
+    info: item.description,
+    type: 'text',
+    apply: item.value,
+  }));
+
+  return {
+    from: line.from,
+    to: line.to,
+    options,
+    filter: true,
+  };
+}
+
 export function createVariableExtension(
   initialVariables: ReadonlyMap<string, InspectedVariableDto>,
+  initialValueSuggestions: ReadonlyArray<ValueSuggestionItem> = [],
 ): Extension {
   return [
     inspectedVariablesField.init(() => initialVariables),
+    valueSuggestionsField.init(() => initialValueSuggestions),
     tooltips({
       position: 'fixed',
       parent: typeof document !== 'undefined' ? document.body : undefined,
@@ -226,7 +282,7 @@ export function createVariableExtension(
     variableHighlightPlugin,
     variableHoverTooltip,
     autocompletion({
-      override: [variableCompletionSource],
+      override: [variableCompletionSource, valueSuggestionCompletionSource],
       activateOnTyping: true,
     }),
   ];

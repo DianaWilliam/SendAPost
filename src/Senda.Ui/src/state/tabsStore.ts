@@ -8,7 +8,10 @@ interface TabsState {
   activeTabId: string | null;
   pendingCloseTabId: string | null;
 
-  hydrateForWorkspace: (snapshot: WorkspaceSnapshotDto) => string | null;
+  hydrateForWorkspace: (
+    snapshot: WorkspaceSnapshotDto,
+    ephemeralIds?: ReadonlySet<string>,
+  ) => string | null;
   openTab: (requestId: string) => void;
   requestCloseTab: (requestId: string, isDirty: boolean) => boolean;
   cancelPendingClose: () => void;
@@ -46,8 +49,13 @@ export const useTabsStore = create<TabsState>((set, get) => ({
   activeTabId: null,
   pendingCloseTabId: null,
 
-  hydrateForWorkspace: (snapshot) => {
+  hydrateForWorkspace: (snapshot, ephemeralIds) => {
     const validIds = new Set(snapshot.requests.map((r) => r.request.id));
+    if (ephemeralIds) {
+      for (const id of ephemeralIds) {
+        validIds.add(id);
+      }
+    }
     const persisted = loadWorkspaceTabs(snapshot.rootPath);
 
     let openTabIds: string[] = [];

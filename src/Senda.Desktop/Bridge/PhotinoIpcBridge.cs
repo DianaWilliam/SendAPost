@@ -12,6 +12,7 @@ public sealed class PhotinoIpcBridge : IDisposable
     private readonly IIpcDispatcher _dispatcher;
     private readonly IWorkspaceSession _session;
     private readonly IRunnerService? _runnerService;
+    private readonly ITerminalService? _terminalService;
     private readonly Action<string>? _errorLogger;
     private readonly Lock _sendLock = new();
     private readonly CancellationTokenSource _shutdownCts = new();
@@ -25,7 +26,8 @@ public sealed class PhotinoIpcBridge : IDisposable
         IIpcDispatcher dispatcher,
         IWorkspaceSession session,
         Action<string>? errorLogger = null,
-        IRunnerService? runnerService = null)
+        IRunnerService? runnerService = null,
+        ITerminalService? terminalService = null)
     {
         ArgumentNullException.ThrowIfNull(transport);
         ArgumentNullException.ThrowIfNull(dispatcher);
@@ -35,6 +37,7 @@ public sealed class PhotinoIpcBridge : IDisposable
         _dispatcher = dispatcher;
         _session = session;
         _runnerService = runnerService;
+        _terminalService = terminalService;
         _errorLogger = errorLogger;
         _shutdownToken = _shutdownCts.Token;
 
@@ -44,6 +47,11 @@ public sealed class PhotinoIpcBridge : IDisposable
         if (_runnerService is not null)
         {
             _runnerService.NotificationProduced += OnRunnerNotificationProduced;
+        }
+
+        if (_terminalService is not null)
+        {
+            _terminalService.NotificationProduced += OnTerminalNotificationProduced;
         }
     }
 
@@ -118,6 +126,25 @@ public sealed class PhotinoIpcBridge : IDisposable
         }
     }
 
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Push notification boundary must isolate event publisher from WebView failures.")]
+    private void OnTerminalNotificationProduced(object? sender, TerminalNotificationEventArgs e)
+    {
+        if (Volatile.Read(ref _isClosing) != 0 || Volatile.Read(ref _disposed) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            string notificationJson = _dispatcher.SerializeNotification(e.EventName, e.Payload);
+            TrySend(notificationJson);
+        }
+        catch (Exception ex)
+        {
+            _errorLogger?.Invoke($"Failed to publish {e.EventName} notification: {ex.Message}");
+        }
+    }
+
     private void OnWindowClosing()
     {
         if (Interlocked.Exchange(ref _isClosing, 1) != 0)
@@ -126,6 +153,7 @@ public sealed class PhotinoIpcBridge : IDisposable
         }
 
         _runnerService?.CancelActiveRun();
+        _terminalService?.CancelActiveCommand();
 
         if (Volatile.Read(ref _disposed) == 0)
         {
@@ -183,6 +211,12 @@ public sealed class PhotinoIpcBridge : IDisposable
         {
             _runnerService.NotificationProduced -= OnRunnerNotificationProduced;
             _runnerService.CancelActiveRun();
+        }
+
+        if (_terminalService is not null)
+        {
+            _terminalService.NotificationProduced -= OnTerminalNotificationProduced;
+            _terminalService.CancelActiveCommand();
         }
 
         try

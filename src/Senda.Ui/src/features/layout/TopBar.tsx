@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Columns2,
-  FolderOpen,
   Keyboard,
   Layers,
   PanelLeft,
@@ -10,20 +8,18 @@ import {
   Rows2,
   Search,
   SlidersHorizontal,
-  X,
+  Terminal,
 } from 'lucide-react';
-import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useRunnerStore } from '../../state/runnerStore';
+import { useTerminalStore } from '../../state/terminalStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
+import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 export function TopBar() {
   const bridgeMode = useWorkspaceStore((s) => s.bridgeMode);
   const workspace = useWorkspaceStore((s) => s.workspace);
   const inspectedVariables = useWorkspaceStore((s) => s.inspectedVariables);
-  const pickDirectory = useWorkspaceStore((s) => s.pickDirectory);
-  const openWorkspace = useWorkspaceStore((s) => s.openWorkspace);
-  const closeWorkspace = useWorkspaceStore((s) => s.closeWorkspace);
   const setActiveEnvironment = useWorkspaceStore((s) => s.setActiveEnvironment);
 
   const showDiagnostics = useUiStore((s) => s.showDiagnostics);
@@ -37,27 +33,14 @@ export function TopBar() {
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
   const splitOrientation = useUiStore((s) => s.splitOrientation);
   const toggleSplitOrientation = useUiStore((s) => s.toggleSplitOrientation);
+  const terminalOpen = useUiStore((s) => s.terminalOpen);
+  const toggleTerminalOpen = useUiStore((s) => s.toggleTerminalOpen);
   const openCommandPalette = useUiStore((s) => s.openCommandPalette);
   const setShowShortcutsModal = useUiStore((s) => s.setShowShortcutsModal);
   const isRunnerActive = useRunnerStore(
     (s) => s.status === 'running' || s.status === 'starting',
   );
-  const dirtyDraftsById = useRequestEditorStore((s) => s.dirtyDraftsById);
-  const dirtyCount = Object.keys(dirtyDraftsById).length;
-  const [confirmingClose, setConfirmingClose] = useState(false);
-
-  useEffect(() => {
-    if (dirtyCount === 0 || !workspace) {
-      setConfirmingClose(false);
-    }
-  }, [dirtyCount, workspace]);
-
-  const handleOpenFolder = async () => {
-    const picked = await pickDirectory('Open Senda Workspace', workspace?.rootPath);
-    if (picked) {
-      await openWorkspace(picked);
-    }
-  };
+  const isTerminalRunning = useTerminalStore((s) => s.isRunning);
 
   const diagnosticsCount = workspace?.diagnostics.length ?? 0;
   const variableCount = inspectedVariables?.variables.length ?? 0;
@@ -90,17 +73,7 @@ export function TopBar() {
         {workspace && (
           <>
             <span className="text-slate-700">/</span>
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-sm font-medium text-slate-200">
-                {workspace.config.name}
-              </span>
-              <span
-                className="hidden max-w-xs truncate rounded bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-400 md:inline-block"
-                title={workspace.rootPath}
-              >
-                {workspace.rootPath}
-              </span>
-            </div>
+            <WorkspaceSwitcher />
           </>
         )}
       </div>
@@ -223,51 +196,23 @@ export function TopBar() {
 
             <button
               type="button"
-              onClick={() => void handleOpenFolder()}
-              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
+              onClick={toggleTerminalOpen}
+              className={`relative rounded-md border p-1.5 transition-colors ${
+                terminalOpen
+                  ? 'border-blue-500/50 bg-blue-500/15 text-blue-200'
+                  : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-100'
+              }`}
+              title="Toggle Terminal (Ctrl+`)"
+              aria-label="Toggle Terminal"
             >
-              <FolderOpen className="h-3.5 w-3.5" />
-              Open
+              <Terminal className="h-3.5 w-3.5" />
+              {isTerminalRunning && (
+                <span
+                  className="absolute right-1 top-1 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"
+                  aria-label="Command running"
+                />
+              )}
             </button>
-
-            {confirmingClose ? (
-              <div className="flex items-center gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-[11px]">
-                <span className="text-amber-200">{dirtyCount} unsaved</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setConfirmingClose(false);
-                    void closeWorkspace();
-                  }}
-                  className="rounded bg-rose-600 px-1.5 py-0.5 font-medium text-white hover:bg-rose-500"
-                >
-                  Discard &amp; Close
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setConfirmingClose(false)}
-                  className="rounded px-1.5 py-0.5 text-slate-300 hover:bg-slate-800"
-                >
-                  Cancel
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  if (dirtyCount > 0) {
-                    setConfirmingClose(true);
-                  } else {
-                    void closeWorkspace();
-                  }
-                }}
-                className="inline-flex items-center gap-1 rounded-md border border-slate-800 bg-slate-900 px-2 py-1 text-xs text-slate-400 hover:border-slate-700 hover:text-slate-200"
-                title="Close Workspace"
-              >
-                <X className="h-3.5 w-3.5" />
-                Close
-              </button>
-            )}
           </>
         )}
 

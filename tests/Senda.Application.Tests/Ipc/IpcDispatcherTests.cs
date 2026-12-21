@@ -381,6 +381,79 @@ public sealed class IpcDispatcherTests
         Assert.False(doc.RootElement.TryGetProperty("id", out _));
     }
 
+    [Fact]
+    public async Task DispatchJsonAsync_ShouldDispatchTerminalGetGitStatus()
+    {
+        using var appDir = new TempDirectory();
+        using var wsDir = new TempDirectory();
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+        using TestHost host = CreateHost(appDir.FullPath, handler);
+
+        await host.Dispatcher.DispatchJsonAsync(JsonSerializer.Serialize(new
+        {
+            id = "init",
+            method = "workspace.init",
+            @params = new { rootPath = wsDir.FullPath, workspaceName = "Terminal IPC WS" }
+        }));
+
+        string gitJson = await host.Dispatcher.DispatchJsonAsync("""{"id":"git-1","method":"terminal.getGitStatus"}""");
+        using JsonDocument doc = JsonDocument.Parse(gitJson);
+        Assert.False(doc.RootElement.GetProperty("result").GetProperty("isGitRepository").GetBoolean());
+    }
+
+    [Fact]
+    public async Task DispatchJsonAsync_ShouldImportAndExportCurlWithSecretMasking()
+    {
+        using var appDir = new TempDirectory();
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+        using TestHost host = CreateHost(appDir.FullPath, handler);
+
+        await host.Dispatcher.DispatchJsonAsync(
+            """{"id":"rt-1","method":"variables.setRuntime","params":{"key":"apiKey","value":"top-secret-value","isSecret":true}}""");
+
+        string importJson = await host.Dispatcher.DispatchJsonAsync(JsonSerializer.Serialize(new
+        {
+            id = "curl-imp",
+            method = "request.importCurl",
+            @params = new { curlCommand = "curl -X POST -H 'X-API-Key: {{apiKey}}' -d '{\"a\":1}' 'https://api.senda.dev/test'" }
+        }));
+
+        JsonElement importedReq;
+        using (JsonDocument impDoc = JsonDocument.Parse(importJson))
+        {
+            JsonElement res = impDoc.RootElement.GetProperty("result");
+            Assert.True(res.GetProperty("isSuccess").GetBoolean());
+            importedReq = res.GetProperty("request").Clone();
+            Assert.Equal("POST", importedReq.GetProperty("method").GetString());
+        }
+
+        string exportMaskedJson = await host.Dispatcher.DispatchJsonAsync(JsonSerializer.Serialize(new
+        {
+            id = "curl-exp-masked",
+            method = "request.exportCurl",
+            @params = new { request = importedReq, mode = "resolved", format = "bash", revealSecrets = false }
+        }));
+        using (JsonDocument expDoc = JsonDocument.Parse(exportMaskedJson))
+        {
+            string cmd = expDoc.RootElement.GetProperty("result").GetProperty("command").GetString()!;
+            Assert.Contains("X-API-Key: ***", cmd, StringComparison.Ordinal);
+            Assert.DoesNotContain("top-secret-value", cmd, StringComparison.Ordinal);
+        }
+
+        string exportRevealedJson = await host.Dispatcher.DispatchJsonAsync(JsonSerializer.Serialize(new
+        {
+            id = "curl-exp-reveal",
+            method = "request.exportCurl",
+            @params = new { request = importedReq, mode = "resolved", format = "powershell", revealSecrets = true }
+        }));
+        using (JsonDocument expDoc = JsonDocument.Parse(exportRevealedJson))
+        {
+            string cmd = expDoc.RootElement.GetProperty("result").GetProperty("command").GetString()!;
+            Assert.StartsWith("curl.exe", cmd, StringComparison.Ordinal);
+            Assert.Contains("X-API-Key: top-secret-value", cmd, StringComparison.Ordinal);
+        }
+    }
+
     private static TestHost CreateHost(
         string appDir,
         HttpMessageHandler handler,
@@ -415,9 +488,17 @@ public sealed class IpcDispatcherTests
             tracker,
             new FakeNativeDialogService(pickedDirectory),
             batchFlushInterval: TimeSpan.FromMilliseconds(20));
-        var dispatcher = new IpcDispatcher(workspaceService, executionService, variableInspectionService, responseInspectionService, runnerService, session);
+        var terminalService = new TerminalService(session, tracker, batchFlushInterval: TimeSpan.FromMilliseconds(20));
+        var dispatcher = new IpcDispatcher(
+            workspaceService,
+            executionService,
+            variableInspectionService,
+            responseInspectionService,
+            runnerService,
+            session,
+            terminalService);
 
-        return new TestHost(repository, globalStore, session, transportPool, tracker, responseInspectionService, runnerService, dispatcher);
+        return new TestHost(repository, globalStore, session, transportPool, tracker, responseInspectionService, runnerService, terminalService, dispatcher);
     }
 
     private sealed class TestHost(
@@ -428,6 +509,7 @@ public sealed class IpcDispatcherTests
         ExecutionTracker tracker,
         ResponseInspectionService responseInspectionService,
         RunnerService runnerService,
+        TerminalService terminalService,
         IpcDispatcher dispatcher) : IDisposable
     {
         public IpcDispatcher Dispatcher { get; } = dispatcher;
@@ -435,6 +517,7 @@ public sealed class IpcDispatcherTests
 
         public void Dispose()
         {
+            terminalService.Dispose();
             runnerService.Dispose();
             responseInspectionService.Dispose();
             session.Dispose();

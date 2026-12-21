@@ -20,6 +20,7 @@ public sealed class IpcDispatcher : IIpcDispatcher
     private readonly IVariableInspectionService _variableInspectionService;
     private readonly IResponseInspectionService _responseInspectionService;
     private readonly IRunnerService _runnerService;
+    private readonly ITerminalService? _terminalService;
     private readonly IWorkspaceSession _session;
     private readonly Dictionary<string, Func<JsonElement?, CancellationToken, Task<object?>>> _handlers;
 
@@ -29,7 +30,8 @@ public sealed class IpcDispatcher : IIpcDispatcher
         IVariableInspectionService variableInspectionService,
         IResponseInspectionService responseInspectionService,
         IRunnerService runnerService,
-        IWorkspaceSession session)
+        IWorkspaceSession session,
+        ITerminalService? terminalService = null)
     {
         ArgumentNullException.ThrowIfNull(workspaceService);
         ArgumentNullException.ThrowIfNull(executionService);
@@ -43,6 +45,7 @@ public sealed class IpcDispatcher : IIpcDispatcher
         _variableInspectionService = variableInspectionService;
         _responseInspectionService = responseInspectionService;
         _runnerService = runnerService;
+        _terminalService = terminalService;
         _session = session;
         _handlers = BuildHandlers();
     }
@@ -214,6 +217,12 @@ public sealed class IpcDispatcher : IIpcDispatcher
             ["request.cancel"] = (p, _) =>
                 Task.FromResult<object?>(_executionService.Cancel(DeserializeRequired<CancelExecutionParams>(p))),
 
+            ["request.importCurl"] = (p, _) =>
+                Task.FromResult<object?>(_executionService.ImportCurl(DeserializeRequired<ImportCurlParams>(p))),
+
+            ["request.exportCurl"] = (p, _) =>
+                Task.FromResult<object?>(_executionService.ExportCurl(DeserializeRequired<ExportCurlParams>(p))),
+
             ["folder.save"] = async (p, ct) =>
                 await _workspaceService
                     .SaveFolderAsync(DeserializeRequired<SaveFolderParams>(p), ct)
@@ -292,8 +301,40 @@ public sealed class IpcDispatcher : IIpcDispatcher
             },
 
             ["secrets.reveal"] = (p, _) =>
-                Task.FromResult<object?>(_workspaceService.RevealSecret(DeserializeRequired<RevealSecretParams>(p)))
+                Task.FromResult<object?>(_workspaceService.RevealSecret(DeserializeRequired<RevealSecretParams>(p))),
+
+            ["terminal.execute"] = async (p, ct) =>
+            {
+                ITerminalService terminal = RequireTerminalService();
+                return await terminal
+                    .ExecuteAsync(DeserializeRequired<ExecuteTerminalCommandParams>(p), ct)
+                    .ConfigureAwait(false);
+            },
+
+            ["terminal.cancel"] = (p, _) =>
+            {
+                ITerminalService terminal = RequireTerminalService();
+                return Task.FromResult<object?>(terminal.Cancel(DeserializeRequired<CancelTerminalCommandParams>(p)));
+            },
+
+            ["terminal.getGitStatus"] = async (_, ct) =>
+            {
+                ITerminalService terminal = RequireTerminalService();
+                return await terminal.GetGitStatusAsync(ct).ConfigureAwait(false);
+            }
         };
+    }
+
+    private ITerminalService RequireTerminalService()
+    {
+        if (_terminalService is null)
+        {
+            throw new ApplicationErrorException(
+                IpcErrorCodes.NotSupported,
+                "Terminal service is not configured.");
+        }
+
+        return _terminalService;
     }
 
     private static T DeserializeRequired<T>(JsonElement? paramsElement)

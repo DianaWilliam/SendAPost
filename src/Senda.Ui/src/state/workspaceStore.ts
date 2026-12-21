@@ -15,12 +15,14 @@ import type {
 import { extractErrorMessage } from '../utils/formatters';
 import {
   getParentFolderRelativePath,
+  getRequestFileBaseName,
   normalizeCollectionFolderPath,
   slugifySegment,
 } from '../utils/treeBuilder';
 import { useRequestEditorStore } from './requestEditorStore';
 import { attachRunnerSubscriptions, useRunnerStore } from './runnerStore';
 import { useTabsStore } from './tabsStore';
+import { attachTerminalSubscriptions, useTerminalStore } from './terminalStore';
 import { useUiStore } from './uiStore';
 
 let workspaceChangedUnsubscribe: (() => void) | null = null;
@@ -30,6 +32,12 @@ let bootstrapPromise: Promise<void> | null = null;
 export function resetWorkspaceBootstrapGuardForTests(): void {
   hasBootstrapped = false;
   bootstrapPromise = null;
+}
+
+export interface SaveRequestOptions {
+  folderRelativePath?: string | null;
+  nameOverride?: string;
+  skipFolderPrompt?: boolean;
 }
 
 interface WorkspaceState {
@@ -55,12 +63,18 @@ interface WorkspaceState {
   selectRequestById: (requestId: string) => void;
   createRequest: (folderRelativePath?: string | null, name?: string) => Promise<void>;
   duplicateRequest: (relativePath: string) => Promise<void>;
+  importCurlCommand: (
+    curlCommand: string,
+    mode?: 'newTab' | 'replaceActiveIfEmpty',
+  ) => Promise<{ ok: boolean; errorMessage?: string; warnings?: string[] }>;
   createFolder: (parentFolderRelativePath: string | null, folderName: string) => Promise<void>;
   saveActiveRequest: () => Promise<void>;
-  saveRequestById: (requestId: string) => Promise<boolean>;
+  saveRequestById: (requestId: string, options?: SaveRequestOptions) => Promise<boolean>;
+  saveAllDirtyRequests: () => Promise<boolean>;
   closeTabAndSync: (requestId: string, mode?: 'request' | 'discard' | 'save') => Promise<void>;
   closeBatchTabsAndSync: (mode: 'others' | 'saved' | 'all', keepRequestId?: string) => void;
   deleteRequest: (relativePath: string) => Promise<void>;
+  moveRequest: (currentRelativePath: string, targetFolderRelativePath: string | null) => Promise<void>;
   renameRequest: (
     currentRelativePath: string,
     newName: string,
@@ -115,6 +129,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         });
       }
       attachRunnerSubscriptions();
+      attachTerminalSubscriptions();
 
       try {
         const boot = await sendaClient.app.getBootstrap();
@@ -122,9 +137,15 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
         useRequestEditorStore.getState().resetAll();
         useRunnerStore.getState().resetAll();
+        useTerminalStore.getState().resetForWorkspace(activeWorkspace?.rootPath ?? null);
+
+        const ephemeralDrafts = activeWorkspace
+          ? useRequestEditorStore.getState().hydrateEphemeralDrafts(activeWorkspace.rootPath)
+          : [];
+        const ephemeralIds = new Set(ephemeralDrafts.map((d) => d.draft.id));
 
         const activeTabId = activeWorkspace
-          ? useTabsStore.getState().hydrateForWorkspace(activeWorkspace)
+          ? useTabsStore.getState().hydrateForWorkspace(activeWorkspace, ephemeralIds)
           : null;
         if (!activeWorkspace) {
           useTabsStore.getState().resetAll();
@@ -144,6 +165,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
         if (initialRequest) {
           useRequestEditorStore.getState().loadRequest(initialRequest);
+        } else if (activeTabId) {
+          useRequestEditorStore.getState().loadEphemeralById(activeTabId);
+        }
+
+        if (boot.startupWarning) {
+          useUiStore.getState().addToast('info', boot.startupWarning);
         }
 
         hasBootstrapped = true;
@@ -185,8 +212,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       useRequestEditorStore.getState().resetAll();
       useRunnerStore.getState().resetAll();
+      useTerminalStore.getState().resetForWorkspace(snapshot.rootPath);
 
-      const activeTabId = useTabsStore.getState().hydrateForWorkspace(snapshot);
+      const ephemeralDrafts = useRequestEditorStore
+        .getState()
+        .hydrateEphemeralDrafts(snapshot.rootPath);
+      const ephemeralIds = new Set(ephemeralDrafts.map((d) => d.draft.id));
+      const activeTabId = useTabsStore.getState().hydrateForWorkspace(snapshot, ephemeralIds);
       const initialRequest = activeTabId
         ? snapshot.requests.find((r) => r.request.id === activeTabId) ?? null
         : null;
@@ -200,6 +232,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
       if (initialRequest) {
         useRequestEditorStore.getState().loadRequest(initialRequest);
+      } else if (activeTabId) {
+        useRequestEditorStore.getState().loadEphemeralById(activeTabId);
       }
 
       await get().refreshVariables(snapshot.activeEnvironmentId ?? null);
@@ -237,7 +271,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       });
 
       useRequestEditorStore.getState().resetAll();
+      useRequestEditorStore.getState().hydrateEphemeralDrafts(snapshot.rootPath);
       useRunnerStore.getState().resetAll();
+      useTerminalStore.getState().resetForWorkspace(snapshot.rootPath);
       useTabsStore.getState().hydrateForWorkspace(snapshot);
       await get().refreshVariables(snapshot.activeEnvironmentId ?? null);
       useUiStore.getState().addToast('success', `Created workspace "${snapshot.config.name}".`);
@@ -260,6 +296,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       });
       useRequestEditorStore.getState().resetAll();
       useRunnerStore.getState().resetAll();
+      useTerminalStore.getState().resetForWorkspace(null);
       useTabsStore.getState().resetAll();
       useUiStore.getState().setActiveView('editor');
     } catch (error) {
@@ -324,13 +361,19 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
 
     const found = workspace.requests.find((r) => r.request.id === requestId);
-    if (!found) {
+    if (found) {
+      useTabsStore.getState().openTab(found.request.id);
+      set({ selectedRequestPath: found.relativePath });
+      useRequestEditorStore.getState().loadRequest(found);
       return;
     }
 
-    useTabsStore.getState().openTab(found.request.id);
-    set({ selectedRequestPath: found.relativePath });
-    useRequestEditorStore.getState().loadRequest(found);
+    const dirtyEntry = useRequestEditorStore.getState().dirtyDraftsById[requestId];
+    if (dirtyEntry?.isEphemeral) {
+      useTabsStore.getState().openTab(requestId);
+      set({ selectedRequestPath: null });
+      useRequestEditorStore.getState().loadEphemeralById(requestId);
+    }
   },
 
   createRequest: async (folderRelativePath = null, name = 'New Request') => {
@@ -338,6 +381,10 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     if (!workspace) {
       return;
     }
+
+    const normalizedFolder = folderRelativePath
+      ? normalizeCollectionFolderPath(folderRelativePath) || null
+      : null;
 
     const newRequest: RequestDto = {
       id: crypto.randomUUID(),
@@ -350,31 +397,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       transport: null,
     };
 
-    set({ isSaving: true });
-    try {
-      const normalizedFolder = normalizeCollectionFolderPath(folderRelativePath);
-      const saved = await sendaClient.request.save({
-        request: newRequest,
-        folderRelativePath: normalizedFolder || null,
-        existingRelativePath: null,
-      });
-
-      set({
-        workspace: saved.snapshot,
-        selectedRequestPath: saved.relativePath,
-        isSaving: false,
-      });
-
-      const persisted = saved.snapshot.requests.find((r) => r.relativePath === saved.relativePath);
-      useTabsStore.getState().openTab(newRequest.id);
-      if (persisted) {
-        useRequestEditorStore.getState().loadRequest(persisted);
-      }
-      useUiStore.getState().addToast('success', `Created "${newRequest.name}".`);
-    } catch (error) {
-      set({ isSaving: false });
-      useUiStore.getState().addToast('error', extractErrorMessage(error));
-    }
+    useRequestEditorStore.getState().openEphemeralDraft(newRequest, normalizedFolder);
+    useTabsStore.getState().openTab(newRequest.id);
+    set({ selectedRequestPath: null });
   },
 
   duplicateRequest: async (relativePath) => {
@@ -395,29 +420,53 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     };
     const folderRelativePath = getParentFolderRelativePath(relativePath) || null;
 
-    set({ isSaving: true });
+    useRequestEditorStore.getState().openEphemeralDraft(cloned, folderRelativePath);
+    useTabsStore.getState().openTab(cloned.id);
+    set({ selectedRequestPath: null });
+    useUiStore.getState().addToast('info', `Duplicated "${existing.request.name}" as unsaved draft.`);
+  },
+
+  importCurlCommand: async (curlCommand, mode = 'newTab') => {
+    const workspace = get().workspace;
+    if (!workspace) {
+      return { ok: false, errorMessage: 'No workspace is open.' };
+    }
+
     try {
-      const saved = await sendaClient.request.save({
-        request: cloned,
-        folderRelativePath,
-        existingRelativePath: null,
-      });
-
-      set({
-        workspace: saved.snapshot,
-        selectedRequestPath: saved.relativePath,
-        isSaving: false,
-      });
-
-      useTabsStore.getState().openTab(cloned.id);
-      const persisted = saved.snapshot.requests.find((r) => r.relativePath === saved.relativePath);
-      if (persisted) {
-        useRequestEditorStore.getState().loadRequest(persisted);
+      const result = await sendaClient.request.importCurl({ curlCommand });
+      if (!result.isSuccess || !result.request) {
+        const message = result.errorMessage ?? 'Failed to import cURL command.';
+        useUiStore.getState().addToast('error', message);
+        return { ok: false, errorMessage: message, warnings: result.warnings };
       }
-      useUiStore.getState().addToast('success', `Duplicated "${existing.request.name}".`);
+
+      const editor = useRequestEditorStore.getState();
+      const activeDraft = editor.draft;
+      const isActiveEmpty =
+        activeDraft !== null &&
+        !activeDraft.urlTemplate.trim() &&
+        (activeDraft.queryParams?.length ?? 0) === 0 &&
+        (activeDraft.headers?.length ?? 0) === 0 &&
+        (!activeDraft.body?.type || activeDraft.body.type === 'none');
+
+      if (mode === 'replaceActiveIfEmpty' && isActiveEmpty) {
+        editor.replaceActiveDraftFromImport(result.request);
+      } else {
+        editor.openEphemeralDraft(result.request, null);
+        useTabsStore.getState().openTab(result.request.id);
+        set({ selectedRequestPath: null });
+      }
+
+      useUiStore.getState().setActiveView('editor');
+      useUiStore.getState().addToast('success', `Imported "${result.request.name}" from cURL.`);
+      if (result.warnings.length > 0) {
+        useUiStore.getState().addToast('info', result.warnings[0]);
+      }
+      return { ok: true, warnings: result.warnings };
     } catch (error) {
-      set({ isSaving: false });
-      useUiStore.getState().addToast('error', extractErrorMessage(error));
+      const message = extractErrorMessage(error);
+      useUiStore.getState().addToast('error', message);
+      return { ok: false, errorMessage: message };
     }
   },
 
@@ -462,7 +511,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     await get().saveRequestById(activeDraft.id);
   },
 
-  saveRequestById: async (requestId) => {
+  saveRequestById: async (requestId, options) => {
     const workspace = get().workspace;
     if (!workspace) {
       return false;
@@ -470,25 +519,46 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
 
     const editorState = useRequestEditorStore.getState();
     const isActive = editorState.draft?.id === requestId;
-    const targetDraft = isActive
-      ? editorState.draft
-      : editorState.dirtyDraftsById[requestId]?.draft ?? null;
+    const dirtyEntry = editorState.dirtyDraftsById[requestId];
+    const targetDraft = isActive ? editorState.draft : dirtyEntry?.draft ?? null;
     const existingRelativePath = isActive
       ? editorState.sourceRelativePath
-      : editorState.dirtyDraftsById[requestId]?.sourceRelativePath ?? null;
+      : dirtyEntry?.sourceRelativePath ?? null;
+    const isEphemeral = isActive ? editorState.isEphemeral : Boolean(dirtyEntry?.isEphemeral);
+    const defaultFolder = isActive
+      ? editorState.defaultFolderRelativePath
+      : dirtyEntry?.defaultFolderRelativePath ?? null;
 
     if (!targetDraft) {
       return false;
     }
 
-    const folderRelativePath = existingRelativePath
-      ? getParentFolderRelativePath(existingRelativePath) || null
-      : null;
+    if (
+      isEphemeral &&
+      !options?.skipFolderPrompt &&
+      options?.folderRelativePath === undefined &&
+      !defaultFolder
+    ) {
+      useUiStore.getState().setSaveRequestModalTarget({ requestId, closeTabAfterSave: false });
+      return false;
+    }
+
+    const effectiveRequest: RequestDto =
+      options?.nameOverride && options.nameOverride.trim()
+        ? { ...targetDraft, name: options.nameOverride.trim() }
+        : targetDraft;
+
+    const folderRelativePath =
+      options?.folderRelativePath !== undefined
+        ? normalizeCollectionFolderPath(options.folderRelativePath) || null
+        : existingRelativePath
+          ? getParentFolderRelativePath(existingRelativePath) || null
+          : defaultFolder;
 
     set({ isSaving: true });
     try {
       const saved = await sendaClient.request.save({
-        request: targetDraft,
+        request: effectiveRequest,
         folderRelativePath,
         existingRelativePath,
       });
@@ -502,7 +572,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const persisted = saved.snapshot.requests.find((r) => r.relativePath === saved.relativePath);
       useRequestEditorStore
         .getState()
-        .markSaved(saved.relativePath, persisted?.request ?? targetDraft);
+        .markSaved(saved.relativePath, persisted?.request ?? effectiveRequest);
 
       useUiStore.getState().addToast('success', 'Request saved.');
       return true;
@@ -513,9 +583,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
   },
 
+  saveAllDirtyRequests: async () => {
+    const dirtyIds = Object.keys(useRequestEditorStore.getState().dirtyDraftsById);
+    for (const requestId of dirtyIds) {
+      const ok = await get().saveRequestById(requestId, { skipFolderPrompt: true });
+      if (!ok) {
+        return false;
+      }
+    }
+    return true;
+  },
+
   closeTabAndSync: async (requestId, mode = 'request') => {
     const editorState = useRequestEditorStore.getState();
-    const isDirty = Boolean(editorState.dirtyDraftsById[requestId]);
+    const dirtyEntry = editorState.dirtyDraftsById[requestId];
+    const isDirty = Boolean(dirtyEntry);
 
     if (mode === 'request' && isDirty) {
       useTabsStore.getState().requestCloseTab(requestId, true);
@@ -523,6 +605,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     }
 
     if (mode === 'save' && isDirty) {
+      if (dirtyEntry?.isEphemeral && !dirtyEntry.defaultFolderRelativePath) {
+        useTabsStore.getState().cancelPendingClose();
+        useUiStore.getState().setSaveRequestModalTarget({ requestId, closeTabAfterSave: true });
+        return;
+      }
+
       const savedOk = await get().saveRequestById(requestId);
       if (!savedOk) {
         return;
@@ -544,6 +632,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     if (nextPersisted) {
       set({ selectedRequestPath: nextPersisted.relativePath });
       useRequestEditorStore.getState().loadRequest(nextPersisted);
+    } else if (nextActiveId && useRequestEditorStore.getState().loadEphemeralById(nextActiveId)) {
+      set({ selectedRequestPath: null });
     } else {
       set({ selectedRequestPath: null });
       useRequestEditorStore.getState().clearEditor();
@@ -575,6 +665,8 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     if (nextPersisted) {
       set({ selectedRequestPath: nextPersisted.relativePath });
       useRequestEditorStore.getState().loadRequest(nextPersisted);
+    } else if (nextActiveId && useRequestEditorStore.getState().loadEphemeralById(nextActiveId)) {
+      set({ selectedRequestPath: null });
     } else {
       set({ selectedRequestPath: null });
       useRequestEditorStore.getState().clearEditor();
@@ -628,6 +720,50 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
         isSaving: false,
       });
       useUiStore.getState().addToast('info', 'Request deleted.');
+    } catch (error) {
+      set({ isSaving: false });
+      useUiStore.getState().addToast('error', extractErrorMessage(error));
+    }
+  },
+
+  moveRequest: async (currentRelativePath, targetFolderRelativePath) => {
+    const workspace = get().workspace;
+    if (!workspace) {
+      return;
+    }
+
+    const existing = workspace.requests.find((r) => r.relativePath === currentRelativePath);
+    if (!existing) {
+      return;
+    }
+
+    const currentFolder = getParentFolderRelativePath(currentRelativePath);
+    const targetFolder = normalizeCollectionFolderPath(targetFolderRelativePath);
+    if (currentFolder === targetFolder) {
+      return;
+    }
+
+    const fileBaseName = getRequestFileBaseName(currentRelativePath) || existing.request.name;
+    const isActive = get().selectedRequestPath === currentRelativePath;
+
+    set({ isSaving: true });
+    try {
+      const moved = await sendaClient.request.moveOrRename({
+        currentRelativePath,
+        targetFolderRelativePath: targetFolder || null,
+        newFileBaseName: fileBaseName,
+      });
+
+      set({
+        workspace: moved.snapshot,
+        selectedRequestPath: isActive ? moved.relativePath : get().selectedRequestPath,
+        isSaving: false,
+      });
+
+      useRequestEditorStore.getState().applyMoveToRequest(existing.request.id, moved.relativePath);
+      useUiStore
+        .getState()
+        .addToast('success', `Moved "${existing.request.name}" to ${targetFolder || 'root'}.`);
     } catch (error) {
       set({ isSaving: false });
       useUiStore.getState().addToast('error', extractErrorMessage(error));
@@ -728,6 +864,7 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       selectedRequestPath: nextSelectedPath,
     });
 
+    useTerminalStore.getState().scheduleGitRefresh();
     await get().refreshVariables(event.snapshot.activeEnvironmentId ?? null);
   },
 

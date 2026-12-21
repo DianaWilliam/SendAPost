@@ -102,9 +102,11 @@ public sealed record RecentWorkspaceDto(
 
 public sealed record GlobalConfigDto(
     IReadOnlyList<VariableItemDto> Variables,
-    IReadOnlyList<RecentWorkspaceDto> RecentWorkspaces);
+    IReadOnlyList<RecentWorkspaceDto> RecentWorkspaces,
+    string? LastActiveWorkspacePath = null);
 
 public sealed record BootstrapDto(
     string Platform,
     GlobalConfigDto GlobalConfig,
-    WorkspaceSnapshotDto? ActiveWorkspace);
+    WorkspaceSnapshotDto? ActiveWorkspace,
+    string? StartupWarning = null);

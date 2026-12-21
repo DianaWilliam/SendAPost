@@ -7,6 +7,7 @@ const ITEMS: CommandPaletteItem[] = [
   { id: 'r1', category: 'request', title: 'List Users', subtitle: '{{baseUrl}}/users', badge: 'GET', run: noop },
   { id: 'r2', category: 'request', title: 'Create User', subtitle: '{{baseUrl}}/users', badge: 'POST', run: noop },
   { id: 'e1', category: 'environment', title: 'Production', subtitle: '4 variables', run: noop },
+  { id: 'w1', category: 'workspace', title: 'Billing API', subtitle: '/repos/billing', run: noop },
   { id: 'c1', category: 'command', title: 'Toggle Sidebar', shortcut: 'Ctrl+B', keywords: ['collapse', 'collections'], run: noop },
   { id: 'c2', category: 'command', title: 'Open Collection Runner', keywords: ['batch'], run: noop },
 ];
@@ -14,7 +15,7 @@ const ITEMS: CommandPaletteItem[] = [
 describe('commandPalette', () => {
   it('returns items grouped by category when query is empty', () => {
     const result = filterAndRankPaletteItems(ITEMS, '');
-    expect(result.map((i) => i.id)).toEqual(['r1', 'r2', 'e1', 'c1', 'c2']);
+    expect(result.map((i) => i.id)).toEqual(['r1', 'r2', 'e1', 'w1', 'c1', 'c2']);
   });
 
   it('filters strictly to commands when query starts with >', () => {

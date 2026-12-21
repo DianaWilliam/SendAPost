@@ -6,6 +6,7 @@ import type {
   PersistedRequestDto,
   WorkspaceSnapshotDto,
 } from '../ipc/types';
+import { EPHEMERAL_DRAFTS_STORAGE_KEY } from '../utils/storage';
 import { useRequestEditorStore } from './requestEditorStore';
 import { useUiStore } from './uiStore';
 import {
@@ -345,5 +346,113 @@ describe('requestEditorStore & workspaceStore regressions', () => {
     ]);
 
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves a dirty request between folders without calling request.save or losing edits', async () => {
+    const reqA = createPersistedRequest('req-a', 'Request A', 'collections/auth/login.request.json', 'https://a.test');
+    const movedReqA = createPersistedRequest('req-a', 'Request A', 'collections/users/login.request.json', 'https://a.test');
+
+    useWorkspaceStore.setState({
+      workspace: createWorkspaceSnapshot([reqA]),
+      selectedRequestPath: reqA.relativePath,
+    });
+    useRequestEditorStore.getState().loadRequest(reqA);
+    useRequestEditorStore.getState().updateDraft((curr) => ({
+      ...curr,
+      urlTemplate: 'https://dirty-move.test',
+    }));
+
+    const moveSpy = vi.spyOn(sendaClient.request, 'moveOrRename').mockResolvedValue({
+      relativePath: movedReqA.relativePath,
+      snapshot: createWorkspaceSnapshot([movedReqA]),
+    });
+    const saveSpy = vi.spyOn(sendaClient.request, 'save');
+
+    await useWorkspaceStore.getState().moveRequest(reqA.relativePath, 'users');
+
+    expect(moveSpy).toHaveBeenCalledWith({
+      currentRelativePath: 'collections/auth/login.request.json',
+      targetFolderRelativePath: 'users',
+      newFileBaseName: 'login',
+    });
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    const editor = useRequestEditorStore.getState();
+    expect(editor.sourceRelativePath).toBe('collections/users/login.request.json');
+    expect(editor.draft?.urlTemplate).toBe('https://dirty-move.test');
+    expect(editor.isDirty).toBe(true);
+    expect(editor.dirtyDraftsById['req-a']?.sourceRelativePath).toBe('collections/users/login.request.json');
+    expect(useWorkspaceStore.getState().selectedRequestPath).toBe('collections/users/login.request.json');
+  });
+
+  it('creates ephemeral in-memory requests, avoids external conflicts, persists to localStorage, and clears on save', async () => {
+    const storeMap = new Map<string, string>();
+    vi.stubGlobal('window', {
+      localStorage: {
+        get length() {
+          return storeMap.size;
+        },
+        clear: () => storeMap.clear(),
+        getItem: (k: string) => storeMap.get(k) ?? null,
+        key: (i: number) => Array.from(storeMap.keys())[i] ?? null,
+        removeItem: (k: string) => storeMap.delete(k),
+        setItem: (k: string, v: string) => storeMap.set(k, v),
+      },
+    });
+
+    const snapshot = createWorkspaceSnapshot([]);
+    useWorkspaceStore.setState({ workspace: snapshot });
+    useRequestEditorStore.getState().hydrateEphemeralDrafts(snapshot.rootPath);
+
+    const saveSpy = vi.spyOn(sendaClient.request, 'save');
+    await useWorkspaceStore.getState().createRequest(null, 'Scratch Request');
+
+    expect(saveSpy).not.toHaveBeenCalled();
+
+    const editor = useRequestEditorStore.getState();
+    expect(editor.isEphemeral).toBe(true);
+    expect(editor.isDirty).toBe(true);
+    expect(editor.sourceRelativePath).toBeNull();
+    expect(window.localStorage.getItem(EPHEMERAL_DRAFTS_STORAGE_KEY)).toBeTruthy();
+
+    const draftId = editor.draft!.id;
+
+    // Workspace reconciliation must never mark an ephemeral draft as conflicted.
+    editor.reconcileWithWorkspace(snapshot);
+    expect(useRequestEditorStore.getState().hasExternalConflict).toBe(false);
+    expect(useRequestEditorStore.getState().draft?.id).toBe(draftId);
+
+    // First Save without a default folder opens SaveRequestModal instead of saving directly.
+    const savedWithoutFolder = await useWorkspaceStore.getState().saveRequestById(draftId);
+    expect(savedWithoutFolder).toBe(false);
+    expect(useUiStore.getState().saveRequestModalTarget).toEqual({
+      requestId: draftId,
+      closeTabAfterSave: false,
+    });
+
+    // Hydrating after a simulated reload restores the ephemeral draft.
+    useRequestEditorStore.getState().resetAll();
+    const restored = useRequestEditorStore.getState().hydrateEphemeralDrafts(snapshot.rootPath);
+    expect(restored).toHaveLength(1);
+    expect(restored[0].draft.id).toBe(draftId);
+    expect(useRequestEditorStore.getState().loadEphemeralById(draftId)).toBe(true);
+
+    // Saving marks it non-ephemeral and removes it from localStorage.
+    const persisted = createPersistedRequest(draftId, 'Scratch Request', 'collections/scratch-request.request.json');
+    saveSpy.mockResolvedValue({
+      relativePath: persisted.relativePath,
+      snapshot: createWorkspaceSnapshot([persisted]),
+    });
+
+    const saved = await useWorkspaceStore.getState().saveRequestById(draftId, {
+      folderRelativePath: null,
+      skipFolderPrompt: true,
+    });
+    expect(saved).toBe(true);
+    expect(useRequestEditorStore.getState().isEphemeral).toBe(false);
+    expect(useRequestEditorStore.getState().isDirty).toBe(false);
+    expect(window.localStorage.getItem(EPHEMERAL_DRAFTS_STORAGE_KEY)).toBe('{}');
+
+    vi.unstubAllGlobals();
   });
 });

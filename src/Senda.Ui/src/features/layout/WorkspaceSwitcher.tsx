@@ -1,0 +1,276 @@
+import { useEffect, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  Clock,
+  FolderOpen,
+  FolderPlus,
+  X,
+} from 'lucide-react';
+import { useRequestEditorStore } from '../../state/requestEditorStore';
+import { useUiStore } from '../../state/uiStore';
+import { useWorkspaceStore } from '../../state/workspaceStore';
+import { normalizeWorkspaceKey } from '../../utils/storage';
+
+export function WorkspaceSwitcher() {
+  const workspace = useWorkspaceStore((s) => s.workspace);
+  const globalConfig = useWorkspaceStore((s) => s.globalConfig);
+  const isLoadingWorkspace = useWorkspaceStore((s) => s.isLoadingWorkspace);
+  const pickDirectory = useWorkspaceStore((s) => s.pickDirectory);
+  const openWorkspace = useWorkspaceStore((s) => s.openWorkspace);
+  const closeWorkspace = useWorkspaceStore((s) => s.closeWorkspace);
+  const saveAllDirtyRequests = useWorkspaceStore((s) => s.saveAllDirtyRequests);
+
+  const setShowCreateWorkspaceModal = useUiStore((s) => s.setShowCreateWorkspaceModal);
+  const dirtyDraftsById = useRequestEditorStore((s) => s.dirtyDraftsById);
+  const dirtyCount = Object.keys(dirtyDraftsById).length;
+
+  const [isOpen, setIsOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<
+    | { kind: 'open'; rootPath: string; name: string }
+    | { kind: 'close' }
+    | null
+  >(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setPendingAction(null);
+      return;
+    }
+
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    };
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setIsOpen(false);
+      }
+    };
+
+    window.addEventListener('mousedown', handleOutsideClick);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('mousedown', handleOutsideClick);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+
+  if (!workspace) {
+    return null;
+  }
+
+  const currentKey = normalizeWorkspaceKey(workspace.rootPath);
+  const recentWorkspaces = globalConfig?.recentWorkspaces ?? [];
+
+  const executePending = async (mode: 'save' | 'discard', action: NonNullable<typeof pendingAction>) => {
+    if (mode === 'save' && dirtyCount > 0) {
+      const ok = await saveAllDirtyRequests();
+      if (!ok) {
+        return;
+      }
+    }
+
+    setPendingAction(null);
+    setIsOpen(false);
+    if (action.kind === 'close') {
+      await closeWorkspace();
+    } else {
+      await openWorkspace(action.rootPath);
+    }
+  };
+
+  const requestOpen = async (rootPath: string, name: string) => {
+    if (normalizeWorkspaceKey(rootPath) === currentKey) {
+      setIsOpen(false);
+      return;
+    }
+
+    if (dirtyCount > 0) {
+      setPendingAction({ kind: 'open', rootPath, name });
+      return;
+    }
+
+    setIsOpen(false);
+    await openWorkspace(rootPath);
+  };
+
+  const requestClose = async () => {
+    if (dirtyCount > 0) {
+      setPendingAction({ kind: 'close' });
+      return;
+    }
+
+    setIsOpen(false);
+    await closeWorkspace();
+  };
+
+  const handleOpenFolder = async () => {
+    const picked = await pickDirectory('Open Senda Workspace', workspace.rootPath);
+    if (!picked) {
+      return;
+    }
+    const segments = picked.replace(/\\/g, '/').split('/').filter(Boolean);
+    const label = segments[segments.length - 1] ?? picked;
+    await requestOpen(picked, label);
+  };
+
+  return (
+    <div ref={containerRef} className="relative flex min-w-0 items-center gap-2">
+      <button
+        type="button"
+        onClick={() => setIsOpen((prev) => !prev)}
+        disabled={isLoadingWorkspace}
+        className="flex min-w-0 items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-left transition-colors hover:border-slate-700 hover:bg-slate-800/80 focus:border-blue-500/60 focus:outline-none"
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        title={`${workspace.config.name} — ${workspace.rootPath} (Click to switch workspace)`}
+      >
+        <span className="truncate text-sm font-medium text-slate-100">
+          {workspace.config.name}
+        </span>
+        <ChevronDown
+          className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${
+            isOpen ? 'rotate-180' : ''
+          }`}
+        />
+      </button>
+
+      <span
+        className="hidden max-w-[200px] truncate rounded bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-400 lg:inline-block"
+        title={workspace.rootPath}
+      >
+        {workspace.rootPath}
+      </span>
+
+      {isOpen && (
+        <div
+          role="menu"
+          className="absolute left-0 top-full z-40 mt-1.5 w-80 overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
+        >
+          {pendingAction ? (
+            <div className="space-y-3 p-3.5 text-xs">
+              <div className="font-medium text-amber-200">
+                {dirtyCount} unsaved {dirtyCount === 1 ? 'request' : 'requests'}
+              </div>
+              <p className="text-slate-300">
+                {pendingAction.kind === 'close'
+                  ? 'Save changes before closing this workspace?'
+                  : `Save changes before switching to "${pendingAction.name}"?`}
+              </p>
+              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPendingAction(null)}
+                  className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-slate-300 hover:bg-slate-700"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void executePending('discard', pendingAction)}
+                  className="rounded bg-rose-600/90 px-2.5 py-1 font-medium text-white hover:bg-rose-500"
+                >
+                  {pendingAction.kind === 'close' ? 'Discard & Close' : 'Discard & Switch'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void executePending('save', pendingAction)}
+                  className="rounded bg-blue-600 px-2.5 py-1 font-medium text-white hover:bg-blue-500"
+                >
+                  {pendingAction.kind === 'close' ? 'Save All & Close' : 'Save All & Switch'}
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="border-b border-slate-800 px-3 py-2">
+                <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <Clock className="h-3 w-3" />
+                  Recent Workspaces
+                </div>
+              </div>
+
+              <div className="max-h-60 overflow-y-auto p-1.5">
+                {recentWorkspaces.length === 0 ? (
+                  <div className="px-2.5 py-3 text-center text-xs text-slate-500">
+                    No recent workspaces.
+                  </div>
+                ) : (
+                  recentWorkspaces.map((entry) => {
+                    const isActive = normalizeWorkspaceKey(entry.rootPath) === currentKey;
+                    return (
+                      <button
+                        key={entry.rootPath}
+                        type="button"
+                        role="menuitem"
+                        onClick={() => void requestOpen(entry.rootPath, entry.name)}
+                        className={`flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs transition-colors ${
+                          isActive
+                            ? 'bg-blue-600/20 text-slate-100'
+                            : 'text-slate-300 hover:bg-slate-800/80'
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="truncate font-medium">{entry.name}</span>
+                            {isActive && (
+                              <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.2 text-[9px] font-medium text-emerald-300">
+                                Active
+                              </span>
+                            )}
+                          </div>
+                          <div className="truncate font-mono text-[10px] text-slate-500">
+                            {entry.rootPath}
+                          </div>
+                        </div>
+                        {isActive && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-400" />}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+
+              <div className="border-t border-slate-800 p-1.5 text-xs">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void handleOpenFolder()}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-slate-200 hover:bg-slate-800"
+                >
+                  <FolderOpen className="h-3.5 w-3.5 text-slate-400" />
+                  Open Folder...
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setIsOpen(false);
+                    setShowCreateWorkspaceModal(true);
+                  }}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-slate-200 hover:bg-slate-800"
+                >
+                  <FolderPlus className="h-3.5 w-3.5 text-slate-400" />
+                  Create New Workspace...
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => void requestClose()}
+                  className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-rose-300 hover:bg-rose-500/15"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  Close Workspace
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Eye, Play, Save, Square, X } from 'lucide-react';
+import { AlertTriangle, Code2, Eye, Play, Save, Square, X } from 'lucide-react';
 import { TemplateInput } from '../../editor/TemplateInput';
 import { buildInspectedVariableMap } from '../../editor/templateVariables';
 import { sendaClient } from '../../ipc/client';
@@ -8,6 +8,7 @@ import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { extractErrorMessage, getMethodBadgeClasses } from '../../utils/formatters';
+import { buildHeaderSuggestions, getHeaderValueSuggestions } from '../../utils/headerCatalog';
 import { BodyEditor } from './BodyEditor';
 import { KeyValueTable } from './KeyValueTable';
 
@@ -19,13 +20,17 @@ export function RequestPane() {
   const isSaving = useWorkspaceStore((s) => s.isSaving);
   const saveActiveRequest = useWorkspaceStore((s) => s.saveActiveRequest);
   const createRequest = useWorkspaceStore((s) => s.createRequest);
+  const importCurlCommand = useWorkspaceStore((s) => s.importCurlCommand);
   const reloadActiveRequestFromExternal = useWorkspaceStore(
     (s) => s.reloadActiveRequestFromExternal,
   );
+  const setShowExportCurlModal = useUiStore((s) => s.setShowExportCurlModal);
 
   const sourceRelativePath = useRequestEditorStore((s) => s.sourceRelativePath);
   const draft = useRequestEditorStore((s) => s.draft);
   const isDirty = useRequestEditorStore((s) => s.isDirty);
+  const isEphemeral = useRequestEditorStore((s) => s.isEphemeral);
+  const defaultFolderRelativePath = useRequestEditorStore((s) => s.defaultFolderRelativePath);
   const hasExternalConflict = useRequestEditorStore((s) => s.hasExternalConflict);
   const externalRequest = useRequestEditorStore((s) => s.externalRequest);
   const isExecuting = useRequestEditorStore((s) => s.isExecuting);
@@ -43,6 +48,20 @@ export function RequestPane() {
     () => buildInspectedVariableMap(inspectedVariables),
     [inspectedVariables],
   );
+
+  const headerSuggestions = useMemo(
+    () => buildHeaderSuggestions(workspace?.requests ?? [], draft?.headers),
+    [workspace?.requests, draft?.headers],
+  );
+
+  const handlePasteUrl = (pastedText: string): boolean => {
+    const trimmed = pastedText.trim();
+    if (/^(?:\$\s+)?(?:.*[/\\])?curl(?:\.exe)?\s+/i.test(trimmed)) {
+      void importCurlCommand(trimmed, 'replaceActiveIfEmpty');
+      return true;
+    }
+    return false;
+  };
 
   useEffect(() => {
     setPreviewResult(null);
@@ -140,11 +159,16 @@ export function RequestPane() {
             placeholder="Request name"
             className="w-full truncate rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-slate-100 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
           />
-          {sourceRelativePath && (
+          {sourceRelativePath ? (
             <div className="truncate px-1 font-mono text-[11px] text-slate-500">
               {sourceRelativePath}
             </div>
-          )}
+          ) : isEphemeral ? (
+            <div className="truncate px-1 font-mono text-[11px] text-amber-400/80">
+              Unsaved draft (in memory)
+              {defaultFolderRelativePath ? ` · will save to ${defaultFolderRelativePath}/` : ''}
+            </div>
+          ) : null}
         </div>
 
         <div className="flex items-center gap-2">
@@ -153,6 +177,15 @@ export function RequestPane() {
               Unsaved
             </span>
           )}
+          <button
+            type="button"
+            onClick={() => setShowExportCurlModal(true)}
+            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+            title="View or copy as cURL"
+          >
+            <Code2 className="h-3.5 w-3.5" />
+            cURL
+          </button>
           <button
             type="button"
             disabled={isPreviewing}
@@ -165,7 +198,7 @@ export function RequestPane() {
           </button>
           <button
             type="button"
-            disabled={isSaving || !isDirty}
+            disabled={isSaving || (!isDirty && !isEphemeral)}
             onClick={() => void saveActiveRequest()}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40"
             title="Save request (Ctrl+S)"
@@ -212,6 +245,7 @@ export function RequestPane() {
               handleSend();
             }
           }}
+          onPasteText={handlePasteUrl}
           variables={variableMap}
           documentKey={`${draft.id}:url`}
           placeholder="https://api.example.com/{{version}}/users"
@@ -375,6 +409,10 @@ export function RequestPane() {
               updateDraft((curr) => ({ ...curr, headers: nextHeaders }))
             }
             variables={variableMap}
+            keySuggestions={headerSuggestions}
+            getValueSuggestions={(headerName) =>
+              getHeaderValueSuggestions(headerName, headerSuggestions)
+            }
             enableTemplateValues
             documentKeyPrefix={`${draft.id}:headers`}
             keyPlaceholder="Header"

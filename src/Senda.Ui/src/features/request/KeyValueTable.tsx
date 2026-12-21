@@ -1,12 +1,17 @@
 import { useRef } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { TemplateInput } from '../../editor/TemplateInput';
+import type { ValueSuggestionItem } from '../../editor/variableExtension';
 import type { InspectedVariableDto, KeyValueEntryDto } from '../../ipc/types';
+import type { HeaderSuggestion } from '../../utils/headerCatalog';
+import { HeaderKeyInput } from './HeaderKeyInput';
 
 interface KeyValueTableProps {
   entries: KeyValueEntryDto[];
   onChange: (nextEntries: KeyValueEntryDto[]) => void;
   variables?: ReadonlyMap<string, InspectedVariableDto>;
+  keySuggestions?: ReadonlyArray<HeaderSuggestion>;
+  getValueSuggestions?: (key: string) => ReadonlyArray<ValueSuggestionItem>;
   enableTemplateValues?: boolean;
   documentKeyPrefix?: string;
   keyPlaceholder?: string;
@@ -18,6 +23,8 @@ export function KeyValueTable({
   entries,
   onChange,
   variables,
+  keySuggestions,
+  getValueSuggestions,
   enableTemplateValues = false,
   documentKeyPrefix = 'kv',
   keyPlaceholder = 'Key',
@@ -90,14 +97,25 @@ export function KeyValueTable({
                       />
                     </td>
                     <td className="px-1.5 py-1.5">
-                      <input
-                        type="text"
-                        value={entry.key}
-                        onChange={(e) => handleUpdate(index, { key: e.target.value })}
-                        placeholder={keyPlaceholder}
-                        spellCheck={false}
-                        className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
-                      />
+                      {keySuggestions ? (
+                        <HeaderKeyInput
+                          value={entry.key}
+                          onChange={(nextKey) => handleUpdate(index, { key: nextKey })}
+                          suggestions={keySuggestions}
+                          placeholder={keyPlaceholder}
+                          ariaLabel={`${keyPlaceholder} row ${index + 1}`}
+                          className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          value={entry.key}
+                          onChange={(e) => handleUpdate(index, { key: e.target.value })}
+                          placeholder={keyPlaceholder}
+                          spellCheck={false}
+                          className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
+                        />
+                      )}
                     </td>
                     <td className="px-1.5 py-1.5">
                       {enableTemplateValues ? (
@@ -105,6 +123,7 @@ export function KeyValueTable({
                           value={entry.value}
                           onChange={(nextValue) => handleUpdate(index, { value: nextValue })}
                           variables={variables}
+                          valueSuggestions={getValueSuggestions?.(entry.key)}
                           documentKey={`${documentKeyPrefix}:${rowId}`}
                           placeholder={valuePlaceholder}
                           ariaLabel={`${valuePlaceholder} row ${index + 1}`}

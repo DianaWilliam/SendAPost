@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { MoreHorizontal, Plus, X } from 'lucide-react';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useTabsStore } from '../../state/tabsStore';
+import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { getMethodBadgeClasses } from '../../utils/formatters';
 
@@ -19,6 +20,7 @@ export function RequestTabBar() {
   const cancelPendingClose = useTabsStore((s) => s.cancelPendingClose);
 
   const dirtyDraftsById = useRequestEditorStore((s) => s.dirtyDraftsById);
+  const setShowImportCurlModal = useUiStore((s) => s.setShowImportCurlModal);
 
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
@@ -68,11 +70,13 @@ export function RequestTabBar() {
     const persisted = requestsById.get(id);
     const name = dirty?.draft.name ?? persisted?.name ?? 'Untitled';
     const method = (dirty?.draft.method ?? persisted?.method ?? 'GET').toUpperCase();
+    const isEphemeral = Boolean(dirty?.isEphemeral);
     return {
       name,
       method,
       isDirty: Boolean(dirty),
-      missing: !persisted,
+      isEphemeral,
+      missing: !persisted && !isEphemeral,
     };
   };
 
@@ -102,7 +106,13 @@ export function RequestTabBar() {
                     void closeTabAndSync(tabId, 'request');
                   }
                 }}
-                title={meta.missing ? `${meta.name} (deleted on disk)` : meta.name}
+                title={
+                  meta.isEphemeral
+                    ? `${meta.name} (not saved to workspace)`
+                    : meta.missing
+                      ? `${meta.name} (deleted on disk)`
+                      : meta.name
+                }
                 className={`group flex h-full max-w-[200px] min-w-[110px] shrink-0 cursor-pointer items-center gap-1.5 border-r border-slate-800 px-2.5 text-xs transition-colors ${
                   isActive
                     ? 'border-t-2 border-t-blue-500 bg-slate-950 text-slate-100'
@@ -170,7 +180,17 @@ export function RequestTabBar() {
             </button>
 
             {menuOpen && (
-              <div className="absolute right-1 top-full z-30 mt-1 w-40 rounded-md border border-slate-700 bg-slate-900 py-1 text-xs shadow-xl">
+              <div className="absolute right-1 top-full z-30 mt-1 w-44 rounded-md border border-slate-700 bg-slate-900 py-1 text-xs shadow-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setShowImportCurlModal(true);
+                  }}
+                  className="block w-full border-b border-slate-800 px-3 py-1.5 text-left text-blue-300 hover:bg-slate-800"
+                >
+                  Import cURL...
+                </button>
                 <button
                   type="button"
                   disabled={!activeTabId}

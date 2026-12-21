@@ -1,3 +1,4 @@
+import { startCompletion } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState } from '@codemirror/state';
 import {
@@ -12,13 +13,17 @@ import { createSingleLineExtension } from './singleLineExtension';
 import {
   createVariableExtension,
   setInspectedVariablesEffect,
+  setValueSuggestionsEffect,
+  type ValueSuggestionItem,
 } from './variableExtension';
 
 export interface TemplateInputProps {
   value: string;
   onChange: (value: string) => void;
   onSubmit?: () => void;
+  onPasteText?: (pastedText: string) => boolean;
   variables?: ReadonlyMap<string, InspectedVariableDto>;
+  valueSuggestions?: ReadonlyArray<ValueSuggestionItem>;
   documentKey?: string;
   placeholder?: string;
   className?: string;
@@ -26,6 +31,7 @@ export interface TemplateInputProps {
 }
 
 const EMPTY_VARIABLES: ReadonlyMap<string, InspectedVariableDto> = new Map();
+const EMPTY_VALUE_SUGGESTIONS: ReadonlyArray<ValueSuggestionItem> = [];
 const externalSyncAnnotation = Annotation.define<boolean>();
 
 const singleLineLayoutTheme = EditorView.theme({
@@ -55,7 +61,9 @@ export function TemplateInput({
   value,
   onChange,
   onSubmit,
+  onPasteText,
   variables = EMPTY_VARIABLES,
+  valueSuggestions = EMPTY_VALUE_SUGGESTIONS,
   documentKey = 'default',
   placeholder = '',
   className = '',
@@ -71,8 +79,14 @@ export function TemplateInput({
   const onSubmitRef = useRef(onSubmit);
   onSubmitRef.current = onSubmit;
 
+  const onPasteTextRef = useRef(onPasteText);
+  onPasteTextRef.current = onPasteText;
+
   const variablesRef = useRef(variables);
   variablesRef.current = variables;
+
+  const valueSuggestionsRef = useRef(valueSuggestions);
+  valueSuggestionsRef.current = valueSuggestions;
 
   const valueRef = useRef(value);
   valueRef.current = value;
@@ -105,7 +119,26 @@ export function TemplateInput({
         history(),
         keymap.of([...defaultKeymap, ...historyKeymap]),
         createSingleLineExtension(onSubmitRef),
-        createVariableExtension(variablesRef.current),
+        createVariableExtension(variablesRef.current, valueSuggestionsRef.current),
+        EditorView.domEventHandlers({
+          paste(event) {
+            if (!onPasteTextRef.current) {
+              return false;
+            }
+            const text = event.clipboardData?.getData('text/plain') ?? '';
+            if (text && onPasteTextRef.current(text)) {
+              event.preventDefault();
+              return true;
+            }
+            return false;
+          },
+          focus(_event, view) {
+            if (valueSuggestionsRef.current.length > 0 && view.state.doc.length === 0) {
+              requestAnimationFrame(() => startCompletion(view));
+            }
+            return false;
+          },
+        }),
         comp.placeholder.of(placeholderRef.current ? cmPlaceholder(placeholderRef.current) : []),
         comp.ariaLabel.of(
           ariaLabelRef.current
@@ -207,6 +240,17 @@ export function TemplateInput({
       effects: setInspectedVariablesEffect.of(variables),
     });
   }, [variables]);
+
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) {
+      return;
+    }
+
+    view.dispatch({
+      effects: setValueSuggestionsEffect.of(valueSuggestions),
+    });
+  }, [valueSuggestions]);
 
   return (
     <div

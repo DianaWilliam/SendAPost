@@ -1,4 +1,4 @@
-export type CommandPaletteCategory = 'request' | 'environment' | 'command';
+export type CommandPaletteCategory = 'request' | 'environment' | 'workspace' | 'command';
 
 export interface CommandPaletteItem {
   id: string;
@@ -16,7 +16,8 @@ export interface CommandPaletteItem {
 const CATEGORY_ORDER: Record<CommandPaletteCategory, number> = {
   request: 0,
   environment: 1,
-  command: 2,
+  workspace: 2,
+  command: 3,
 };
 
 function scoreTermAgainstItem(item: CommandPaletteItem, term: string): number {

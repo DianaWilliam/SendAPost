@@ -3,6 +3,7 @@ import {
   DEFAULT_SPLIT_RATIO,
   clampSidebarWidth,
   clampSplitRatio,
+  clampTerminalHeight,
   loadLayoutPrefs,
   saveLayoutPrefs,
   type SplitOrientation,
@@ -31,9 +32,20 @@ interface UiState {
   sidebarCollapsed: boolean;
   splitRatio: number;
   splitOrientation: SplitOrientation;
+  terminalOpen: boolean;
+  terminalHeight: number;
   showCommandPalette: boolean;
   commandPaletteInitialQuery: string;
   showShortcutsModal: boolean;
+  showCreateWorkspaceModal: boolean;
+  showImportCurlModal: boolean;
+  showExportCurlModal: boolean;
+  saveRequestModalTarget: { requestId: string; closeTabAfterSave: boolean } | null;
+  moveRequestModalPath: string | null;
+  pendingWorkspaceAction:
+    | { kind: 'open'; rootPath: string; name: string }
+    | { kind: 'close' }
+    | null;
   addToast: (kind: ToastKind, message: string) => void;
   dismissToast: (id: string) => void;
   setShowDiagnostics: (show: boolean) => void;
@@ -48,9 +60,33 @@ interface UiState {
   resetSplitRatio: () => void;
   setSplitOrientation: (orientation: SplitOrientation) => void;
   toggleSplitOrientation: () => void;
+  setTerminalOpen: (open: boolean) => void;
+  toggleTerminalOpen: () => void;
+  setTerminalHeight: (height: number) => void;
   openCommandPalette: (initialQuery?: string) => void;
   closeCommandPalette: () => void;
   setShowShortcutsModal: (show: boolean) => void;
+  setShowCreateWorkspaceModal: (show: boolean) => void;
+  setShowImportCurlModal: (show: boolean) => void;
+  setShowExportCurlModal: (show: boolean) => void;
+  setSaveRequestModalTarget: (
+    target: { requestId: string; closeTabAfterSave: boolean } | null,
+  ) => void;
+  setMoveRequestModalPath: (relativePath: string | null) => void;
+  setPendingWorkspaceAction: (
+    action: { kind: 'open'; rootPath: string; name: string } | { kind: 'close' } | null,
+  ) => void;
+}
+
+function persistLayout(state: UiState): void {
+  saveLayoutPrefs({
+    sidebarWidth: state.sidebarWidth,
+    sidebarCollapsed: state.sidebarCollapsed,
+    splitRatio: state.splitRatio,
+    splitOrientation: state.splitOrientation,
+    terminalOpen: state.terminalOpen,
+    terminalHeight: state.terminalHeight,
+  });
 }
 
 export const useUiStore = create<UiState>((set, get) => ({
@@ -63,9 +99,17 @@ export const useUiStore = create<UiState>((set, get) => ({
   sidebarCollapsed: initialLayout.sidebarCollapsed,
   splitRatio: initialLayout.splitRatio,
   splitOrientation: initialLayout.splitOrientation,
+  terminalOpen: initialLayout.terminalOpen,
+  terminalHeight: initialLayout.terminalHeight,
   showCommandPalette: false,
   commandPaletteInitialQuery: '',
   showShortcutsModal: false,
+  showCreateWorkspaceModal: false,
+  showImportCurlModal: false,
+  showExportCurlModal: false,
+  saveRequestModalTarget: null,
+  moveRequestModalPath: null,
+  pendingWorkspaceAction: null,
 
   addToast: (kind, message) => {
     const id = `toast-${crypto.randomUUID()}`;
@@ -109,24 +153,12 @@ export const useUiStore = create<UiState>((set, get) => ({
   setSidebarWidth: (width) => {
     const nextWidth = clampSidebarWidth(width);
     set({ sidebarWidth: nextWidth });
-    const state = get();
-    saveLayoutPrefs({
-      sidebarWidth: nextWidth,
-      sidebarCollapsed: state.sidebarCollapsed,
-      splitRatio: state.splitRatio,
-      splitOrientation: state.splitOrientation,
-    });
+    persistLayout(get());
   },
 
   setSidebarCollapsed: (collapsed) => {
     set({ sidebarCollapsed: collapsed });
-    const state = get();
-    saveLayoutPrefs({
-      sidebarWidth: state.sidebarWidth,
-      sidebarCollapsed: collapsed,
-      splitRatio: state.splitRatio,
-      splitOrientation: state.splitOrientation,
-    });
+    persistLayout(get());
   },
 
   toggleSidebarCollapsed: () => {
@@ -137,13 +169,7 @@ export const useUiStore = create<UiState>((set, get) => ({
   setSplitRatio: (ratio) => {
     const nextRatio = clampSplitRatio(ratio);
     set({ splitRatio: nextRatio });
-    const state = get();
-    saveLayoutPrefs({
-      sidebarWidth: state.sidebarWidth,
-      sidebarCollapsed: state.sidebarCollapsed,
-      splitRatio: nextRatio,
-      splitOrientation: state.splitOrientation,
-    });
+    persistLayout(get());
   },
 
   resetSplitRatio: () => {
@@ -152,19 +178,28 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   setSplitOrientation: (orientation) => {
     set({ splitOrientation: orientation });
-    const state = get();
-    saveLayoutPrefs({
-      sidebarWidth: state.sidebarWidth,
-      sidebarCollapsed: state.sidebarCollapsed,
-      splitRatio: state.splitRatio,
-      splitOrientation: orientation,
-    });
+    persistLayout(get());
   },
 
   toggleSplitOrientation: () => {
     const next: SplitOrientation =
       get().splitOrientation === 'horizontal' ? 'vertical' : 'horizontal';
     get().setSplitOrientation(next);
+  },
+
+  setTerminalOpen: (open) => {
+    set({ terminalOpen: open });
+    persistLayout(get());
+  },
+
+  toggleTerminalOpen: () => {
+    get().setTerminalOpen(!get().terminalOpen);
+  },
+
+  setTerminalHeight: (height) => {
+    const nextHeight = clampTerminalHeight(height);
+    set({ terminalHeight: nextHeight });
+    persistLayout(get());
   },
 
   openCommandPalette: (initialQuery = '') => {
@@ -177,5 +212,29 @@ export const useUiStore = create<UiState>((set, get) => ({
 
   setShowShortcutsModal: (show) => {
     set({ showShortcutsModal: show });
+  },
+
+  setShowCreateWorkspaceModal: (show) => {
+    set({ showCreateWorkspaceModal: show });
+  },
+
+  setShowImportCurlModal: (show) => {
+    set({ showImportCurlModal: show });
+  },
+
+  setShowExportCurlModal: (show) => {
+    set({ showExportCurlModal: show });
+  },
+
+  setSaveRequestModalTarget: (target) => {
+    set({ saveRequestModalTarget: target });
+  },
+
+  setMoveRequestModalPath: (relativePath) => {
+    set({ moveRequestModalPath: relativePath });
+  },
+
+  setPendingWorkspaceAction: (action) => {
+    set({ pendingWorkspaceAction: action });
   },
 }));

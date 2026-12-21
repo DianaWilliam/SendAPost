@@ -2,13 +2,20 @@ import { useEffect, useRef } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
+import { ExportCurlModal } from '../request/ExportCurlModal';
+import { ImportCurlModal } from '../request/ImportCurlModal';
 import { RequestPane } from '../request/RequestPane';
+import { SaveRequestModal } from '../request/SaveRequestModal';
 import { ResponsePane } from '../response/ResponsePane';
 import { RunnerView } from '../runner/RunnerView';
 import { CollectionTree } from '../sidebar/CollectionTree';
+import { MoveRequestModal } from '../sidebar/MoveRequestModal';
+import { TerminalPanel } from '../terminal/TerminalPanel';
 import { EnvironmentsModal } from '../variables/EnvironmentsModal';
 import { VariablesDrawer } from '../variables/VariablesDrawer';
 import { CommandPaletteModal } from './CommandPaletteModal';
+import { ConfirmWorkspaceActionModal } from './ConfirmWorkspaceActionModal';
+import { CreateWorkspaceModal } from './CreateWorkspaceModal';
 import { EmptyWorkspaceView } from './EmptyWorkspaceView';
 import { RequestTabBar } from './RequestTabBar';
 import { ShortcutsModal } from './ShortcutsModal';
@@ -31,11 +38,15 @@ export function AppShell() {
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const splitRatio = useUiStore((s) => s.splitRatio);
   const splitOrientation = useUiStore((s) => s.splitOrientation);
+  const terminalOpen = useUiStore((s) => s.terminalOpen);
+  const terminalHeight = useUiStore((s) => s.terminalHeight);
   const setSidebarWidth = useUiStore((s) => s.setSidebarWidth);
   const setSplitRatio = useUiStore((s) => s.setSplitRatio);
   const resetSplitRatio = useUiStore((s) => s.resetSplitRatio);
+  const setTerminalHeight = useUiStore((s) => s.setTerminalHeight);
 
   const splitContainerRef = useRef<HTMLDivElement | null>(null);
+  const mainColumnRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     void bootstrap();
@@ -93,46 +104,73 @@ export function AppShell() {
               />
             </>
           )}
-          {activeView === 'runner' ? (
-            <RunnerView />
-          ) : (
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <RequestTabBar />
-              <div
-                ref={splitContainerRef}
-                className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${
-                  splitOrientation === 'vertical' ? 'flex-col' : 'flex-row'
-                }`}
-              >
-                <div
-                  style={{ flexBasis: `${splitRatio * 100}%` }}
-                  className="min-h-0 min-w-0 shrink-0 overflow-hidden"
-                >
-                  <RequestPane />
+          <div ref={mainColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
+              {activeView === 'runner' ? (
+                <RunnerView />
+              ) : (
+                <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+                  <RequestTabBar />
+                  <div
+                    ref={splitContainerRef}
+                    className={`flex min-h-0 min-w-0 flex-1 overflow-hidden ${
+                      splitOrientation === 'vertical' ? 'flex-col' : 'flex-row'
+                    }`}
+                  >
+                    <div
+                      style={{ flexBasis: `${splitRatio * 100}%` }}
+                      className="min-h-0 min-w-0 shrink-0 overflow-hidden"
+                    >
+                      <RequestPane />
+                    </div>
+                    <SplitResizer
+                      orientation={splitOrientation === 'vertical' ? 'horizontal-bar' : 'vertical-bar'}
+                      ariaLabel="Resize request and response panes"
+                      onDrag={(clientX, clientY) => {
+                        const rect = splitContainerRef.current?.getBoundingClientRect();
+                        if (!rect) {
+                          return;
+                        }
+                        const nextRatio =
+                          splitOrientation === 'vertical'
+                            ? (clientY - rect.top) / rect.height
+                            : (clientX - rect.left) / rect.width;
+                        setSplitRatio(nextRatio);
+                      }}
+                      onDoubleClick={resetSplitRatio}
+                      onStep={(delta) => setSplitRatio(splitRatio + delta * 0.05)}
+                    />
+                    <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
+                      <ResponsePane />
+                    </div>
+                  </div>
                 </div>
+              )}
+            </div>
+
+            {terminalOpen && (
+              <>
                 <SplitResizer
-                  orientation={splitOrientation === 'vertical' ? 'horizontal-bar' : 'vertical-bar'}
-                  ariaLabel="Resize request and response panes"
-                  onDrag={(clientX, clientY) => {
-                    const rect = splitContainerRef.current?.getBoundingClientRect();
+                  orientation="horizontal-bar"
+                  ariaLabel="Resize terminal panel"
+                  onDrag={(_clientX, clientY) => {
+                    const rect = mainColumnRef.current?.getBoundingClientRect();
                     if (!rect) {
                       return;
                     }
-                    const nextRatio =
-                      splitOrientation === 'vertical'
-                        ? (clientY - rect.top) / rect.height
-                        : (clientX - rect.left) / rect.width;
-                    setSplitRatio(nextRatio);
+                    setTerminalHeight(rect.bottom - clientY);
                   }}
-                  onDoubleClick={resetSplitRatio}
-                  onStep={(delta) => setSplitRatio(splitRatio + delta * 0.05)}
+                  onStep={(delta) => setTerminalHeight(terminalHeight - delta * 24)}
                 />
-                <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-                  <ResponsePane />
+                <div
+                  style={{ height: `${terminalHeight}px` }}
+                  className="shrink-0 overflow-hidden"
+                >
+                  <TerminalPanel />
                 </div>
-              </div>
-            </div>
-          )}
+              </>
+            )}
+          </div>
         </main>
       ) : (
         <EmptyWorkspaceView />
@@ -140,6 +178,12 @@ export function AppShell() {
 
       <CommandPaletteModal />
       <ShortcutsModal />
+      <CreateWorkspaceModal />
+      <MoveRequestModal />
+      <SaveRequestModal />
+      <ImportCurlModal />
+      <ExportCurlModal />
+      <ConfirmWorkspaceActionModal />
       <EnvironmentsModal />
       <VariablesDrawer />
       <ToastContainer />

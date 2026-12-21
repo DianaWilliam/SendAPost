@@ -195,4 +195,94 @@ public sealed class WorkspaceServiceTests
 
         Assert.Empty(cleared.RecentWorkspaces);
     }
+
+    [Fact]
+    public async Task AutoReopenLastActiveWorkspace_ShouldReopenOnRestartAndClearOnExplicitClose()
+    {
+        using var appDir = new TempDirectory();
+        using var wsDir = new TempDirectory();
+
+        using (var repo1 = new WorkspaceRepository())
+        using (var global1 = new GlobalConfigStore(baseDirectory: appDir.FullPath))
+        using (var tracker1 = new ExecutionTracker())
+        using (var session1 = new WorkspaceSession(
+            repo1,
+            global1,
+            new FakeWorkspaceWatcherFactory(),
+            new InMemoryResponseStore(),
+            tracker1))
+        {
+            var service1 = new WorkspaceService(session1, repo1, new FakeNativeDialogService());
+            await service1.InitializeWorkspaceAsync(new InitializeWorkspaceParams(wsDir.FullPath, "Persistent WS"));
+        }
+
+        // Fresh session simulates reopening the app without calling CloseWorkspaceAsync.
+        using (var repo2 = new WorkspaceRepository())
+        using (var global2 = new GlobalConfigStore(baseDirectory: appDir.FullPath))
+        using (var tracker2 = new ExecutionTracker())
+        using (var session2 = new WorkspaceSession(
+            repo2,
+            global2,
+            new FakeWorkspaceWatcherFactory(),
+            new InMemoryResponseStore(),
+            tracker2))
+        {
+            var service2 = new WorkspaceService(session2, repo2, new FakeNativeDialogService());
+            BootstrapDto boot = await service2.GetBootstrapAsync();
+
+            Assert.NotNull(boot.ActiveWorkspace);
+            Assert.Equal("Persistent WS", boot.ActiveWorkspace.Config.Name);
+            Assert.Null(boot.StartupWarning);
+
+            await service2.CloseWorkspaceAsync();
+        }
+
+        // Next restart after explicit Close must stay on the empty workspace screen.
+        using (var repo3 = new WorkspaceRepository())
+        using (var global3 = new GlobalConfigStore(baseDirectory: appDir.FullPath))
+        using (var tracker3 = new ExecutionTracker())
+        using (var session3 = new WorkspaceSession(
+            repo3,
+            global3,
+            new FakeWorkspaceWatcherFactory(),
+            new InMemoryResponseStore(),
+            tracker3))
+        {
+            var service3 = new WorkspaceService(session3, repo3, new FakeNativeDialogService());
+            BootstrapDto boot = await service3.GetBootstrapAsync();
+
+            Assert.Null(boot.ActiveWorkspace);
+            Assert.Null(boot.GlobalConfig.LastActiveWorkspacePath);
+            Assert.Null(boot.StartupWarning);
+        }
+    }
+
+    [Fact]
+    public async Task GetBootstrapAsync_WhenLastActiveWorkspaceMissing_ShouldClearAndReturnWarning()
+    {
+        using var appDir = new TempDirectory();
+        using var globalStore = new GlobalConfigStore(baseDirectory: appDir.FullPath);
+        string missingPath = Path.Combine(appDir.FullPath, "does-not-exist-ws");
+
+        await globalStore.SaveAsync(new Senda.Core.Domain.GlobalConfig
+        {
+            LastActiveWorkspacePath = missingPath
+        });
+
+        using var repo = new WorkspaceRepository();
+        using var tracker = new ExecutionTracker();
+        using var session = new WorkspaceSession(
+            repo,
+            globalStore,
+            new FakeWorkspaceWatcherFactory(),
+            new InMemoryResponseStore(),
+            tracker);
+        var service = new WorkspaceService(session, repo, new FakeNativeDialogService());
+
+        BootstrapDto boot = await service.GetBootstrapAsync();
+
+        Assert.Null(boot.ActiveWorkspace);
+        Assert.Null(boot.GlobalConfig.LastActiveWorkspacePath);
+        Assert.False(string.IsNullOrWhiteSpace(boot.StartupWarning));
+    }
 }

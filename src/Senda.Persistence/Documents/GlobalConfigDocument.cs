@@ -12,4 +12,5 @@ public sealed record GlobalConfigDocument
     public int SchemaVersion { get; init; } = SchemaConstants.CurrentSchemaVersion;
     public IReadOnlyList<VariableEntryDocument>? Variables { get; init; }
     public IReadOnlyList<RecentWorkspaceDocument>? RecentWorkspaces { get; init; }
+    public string? LastActiveWorkspacePath { get; init; }
 }

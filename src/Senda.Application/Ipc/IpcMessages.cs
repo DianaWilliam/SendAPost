@@ -27,6 +27,8 @@ public static class IpcEventNames
     public const string WorkspaceChanged = "workspace.changed";
     public const string RunnerBatch = "runner.batch";
     public const string RunnerCompleted = "runner.completed";
+    public const string TerminalOutput = "terminal.output";
+    public const string TerminalCompleted = "terminal.completed";
 }
 
 public static class IpcJsonSerialization

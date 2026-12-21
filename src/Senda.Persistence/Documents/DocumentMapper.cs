@@ -212,7 +212,8 @@ public static class DocumentMapper
                     RootPath = r.RootPath,
                     LastOpenedAtUtc = r.LastOpenedAtUtc
                 })
-                .ToArray()
+                .ToArray(),
+            LastActiveWorkspacePath = config.LastActiveWorkspacePath
         };
     }
 
@@ -227,7 +228,10 @@ public static class DocumentMapper
             Variables = ToDomainVariables(document.Variables, secrets),
             RecentWorkspaces = document.RecentWorkspaces?
                 .Select(r => new RecentWorkspaceEntry(r.Name, r.RootPath, r.LastOpenedAtUtc))
-                .ToArray() ?? []
+                .ToArray() ?? [],
+            LastActiveWorkspacePath = string.IsNullOrWhiteSpace(document.LastActiveWorkspacePath)
+                ? null
+                : document.LastActiveWorkspacePath
         };
     }
 

@@ -230,7 +230,8 @@ public static class ContractMapper
             config.Variables.Select(ToMaskedDto).ToArray(),
             config.RecentWorkspaces
                 .Select(r => new RecentWorkspaceDto(r.Name, r.RootPath, r.LastOpenedAtUtc))
-                .ToArray());
+                .ToArray(),
+            config.LastActiveWorkspacePath);
     }
 
     public static GlobalConfig ToDomain(
@@ -244,7 +245,10 @@ public static class ContractMapper
             Variables = ToDomainVariables(dto.Variables, existingVariables),
             RecentWorkspaces = dto.RecentWorkspaces?
                 .Select(r => new RecentWorkspaceEntry(r.Name, r.RootPath, r.LastOpenedAtUtc))
-                .ToArray() ?? []
+                .ToArray() ?? [],
+            LastActiveWorkspacePath = string.IsNullOrWhiteSpace(dto.LastActiveWorkspacePath)
+                ? null
+                : dto.LastActiveWorkspacePath
         };
     }
 

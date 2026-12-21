@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Command, Layers, Search, Send } from 'lucide-react';
+import { Command, FolderOpen, Layers, Search, Send } from 'lucide-react';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
@@ -9,10 +9,12 @@ import {
   type CommandPaletteItem,
 } from '../../utils/commandPalette';
 import { getMethodBadgeClasses } from '../../utils/formatters';
+import { normalizeWorkspaceKey } from '../../utils/storage';
 
 const CATEGORY_LABELS: Record<CommandPaletteCategory, string> = {
   request: 'Requests',
   environment: 'Environments',
+  workspace: 'Workspaces',
   command: 'Commands',
 };
 
@@ -23,11 +25,21 @@ export function CommandPaletteModal() {
   const setActiveView = useUiStore((s) => s.setActiveView);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
   const toggleSplitOrientation = useUiStore((s) => s.toggleSplitOrientation);
+  const toggleTerminalOpen = useUiStore((s) => s.toggleTerminalOpen);
   const setShowVariablesDrawer = useUiStore((s) => s.setShowVariablesDrawer);
   const openEnvironmentsModal = useUiStore((s) => s.openEnvironmentsModal);
   const setShowShortcutsModal = useUiStore((s) => s.setShowShortcutsModal);
+  const setShowCreateWorkspaceModal = useUiStore((s) => s.setShowCreateWorkspaceModal);
+  const setShowImportCurlModal = useUiStore((s) => s.setShowImportCurlModal);
+  const setShowExportCurlModal = useUiStore((s) => s.setShowExportCurlModal);
+  const setMoveRequestModalPath = useUiStore((s) => s.setMoveRequestModalPath);
+  const setPendingWorkspaceAction = useUiStore((s) => s.setPendingWorkspaceAction);
 
+  const globalConfig = useWorkspaceStore((s) => s.globalConfig);
   const workspace = useWorkspaceStore((s) => s.workspace);
+  const pickDirectory = useWorkspaceStore((s) => s.pickDirectory);
+  const openWorkspace = useWorkspaceStore((s) => s.openWorkspace);
+  const closeWorkspace = useWorkspaceStore((s) => s.closeWorkspace);
   const selectRequestById = useWorkspaceStore((s) => s.selectRequestById);
   const setActiveEnvironment = useWorkspaceStore((s) => s.setActiveEnvironment);
   const createRequest = useWorkspaceStore((s) => s.createRequest);
@@ -56,7 +68,9 @@ export function CommandPaletteModal() {
     const items: CommandPaletteItem[] = [];
 
     if (workspace) {
+      const persistedIds = new Set<string>();
       for (const entry of workspace.requests) {
+        persistedIds.add(entry.request.id);
         const method = (entry.request.method ?? 'GET').toUpperCase();
         items.push({
           id: `req:${entry.request.id}`,
@@ -68,6 +82,26 @@ export function CommandPaletteModal() {
           keywords: [entry.relativePath, method],
           run: () => {
             selectRequestById(entry.request.id);
+            setActiveView('editor');
+          },
+        });
+      }
+
+      for (const [id, entry] of Object.entries(dirtyDraftsById)) {
+        if (!entry.isEphemeral || persistedIds.has(id)) {
+          continue;
+        }
+        const method = (entry.draft.method ?? 'GET').toUpperCase();
+        items.push({
+          id: `req:${id}`,
+          category: 'request',
+          title: entry.draft.name || 'Untitled',
+          subtitle: entry.draft.urlTemplate || 'Unsaved draft (in memory)',
+          badge: method,
+          dirty: true,
+          keywords: ['draft', 'unsaved', 'memory', method],
+          run: () => {
+            selectRequestById(id);
             setActiveView('editor');
           },
         });
@@ -96,29 +130,77 @@ export function CommandPaletteModal() {
       }
     }
 
-    if (workspace) {
+    const recentWorkspaces = globalConfig?.recentWorkspaces ?? [];
+    const currentWorkspaceKey = workspace ? normalizeWorkspaceKey(workspace.rootPath) : null;
+    const dirtyCount = Object.keys(dirtyDraftsById).length;
+
+    for (const entry of recentWorkspaces) {
+      const isCurrent =
+        currentWorkspaceKey !== null &&
+        normalizeWorkspaceKey(entry.rootPath) === currentWorkspaceKey;
       items.push({
-        id: 'cmd:new-request',
-        category: 'command',
-        title: 'New Request',
-        subtitle: 'Create a new HTTP request in root collection',
-        shortcut: 'Ctrl+N',
-        keywords: ['create', 'add'],
+        id: `ws:${entry.rootPath}`,
+        category: 'workspace',
+        title: entry.name,
+        subtitle: entry.rootPath,
+        active: isCurrent,
+        keywords: ['workspace', 'switch', 'recent', entry.rootPath],
         run: () => {
-          setActiveView('editor');
-          void createRequest(null);
+          if (isCurrent) {
+            return;
+          }
+          if (dirtyCount > 0) {
+            setPendingWorkspaceAction({ kind: 'open', rootPath: entry.rootPath, name: entry.name });
+          } else {
+            void openWorkspace(entry.rootPath);
+          }
         },
       });
+    }
+
+    if (workspace) {
+      items.push(
+        {
+          id: 'cmd:new-request',
+          category: 'command',
+          title: 'New Request',
+          subtitle: 'Create a new HTTP request in memory',
+          shortcut: 'Ctrl+N',
+          keywords: ['create', 'add', 'draft'],
+          run: () => {
+            setActiveView('editor');
+            void createRequest(null);
+          },
+        },
+        {
+          id: 'cmd:import-curl',
+          category: 'command',
+          title: 'Import cURL...',
+          subtitle: 'Parse a cURL command into a new draft request',
+          keywords: ['curl', 'paste', 'import'],
+          run: () => setShowImportCurlModal(true),
+        },
+      );
 
       if (sourceRelativePath) {
-        items.push({
-          id: 'cmd:duplicate-request',
-          category: 'command',
-          title: 'Duplicate Active Request',
-          subtitle: draft?.name,
-          keywords: ['clone', 'copy'],
-          run: () => void duplicateRequest(sourceRelativePath),
-        });
+        items.push(
+          {
+            id: 'cmd:move-request',
+            category: 'command',
+            title: 'Move Active Request...',
+            subtitle: draft?.name,
+            keywords: ['folder', 'relocate', 'organize'],
+            run: () => setMoveRequestModalPath(sourceRelativePath),
+          },
+          {
+            id: 'cmd:duplicate-request',
+            category: 'command',
+            title: 'Duplicate Active Request',
+            subtitle: draft?.name,
+            keywords: ['clone', 'copy'],
+            run: () => void duplicateRequest(sourceRelativePath),
+          },
+        );
       }
 
       if (draft) {
@@ -142,6 +224,14 @@ export function CommandPaletteModal() {
             shortcut: 'Ctrl+S',
             keywords: ['persist', 'write'],
             run: () => void saveActiveRequest(),
+          },
+          {
+            id: 'cmd:export-curl',
+            category: 'command',
+            title: 'View / Copy as cURL...',
+            subtitle: draft.name,
+            keywords: ['curl', 'export', 'copy', 'shell'],
+            run: () => setShowExportCurlModal(true),
           },
         );
       }
@@ -178,16 +268,63 @@ export function CommandPaletteModal() {
           run: () => toggleSplitOrientation(),
         },
         {
+          id: 'cmd:toggle-terminal',
+          category: 'command',
+          title: 'Toggle Terminal',
+          shortcut: 'Ctrl+`',
+          keywords: ['shell', 'git', 'console', 'cli'],
+          run: () => toggleTerminalOpen(),
+        },
+        {
           id: 'cmd:inspect-vars',
           category: 'command',
           title: 'Inspect Active & Runtime Variables',
           keywords: ['variables', 'drawer', 'runtime'],
           run: () => setShowVariablesDrawer(true),
         },
+        {
+          id: 'cmd:close-workspace',
+          category: 'command',
+          title: 'Close Workspace',
+          keywords: ['workspace', 'exit'],
+          run: () => {
+            if (dirtyCount > 0) {
+              setPendingWorkspaceAction({ kind: 'close' });
+            } else {
+              void closeWorkspace();
+            }
+          },
+        },
       );
     }
 
     items.push(
+      {
+        id: 'cmd:open-workspace-folder',
+        category: 'command',
+        title: 'Open Workspace Folder...',
+        keywords: ['workspace', 'open', 'switch'],
+        run: async () => {
+          const picked = await pickDirectory('Open Senda Workspace', workspace?.rootPath);
+          if (!picked) {
+            return;
+          }
+          const segments = picked.replace(/\\/g, '/').split('/').filter(Boolean);
+          const label = segments[segments.length - 1] ?? picked;
+          if (dirtyCount > 0) {
+            setPendingWorkspaceAction({ kind: 'open', rootPath: picked, name: label });
+          } else {
+            await openWorkspace(picked);
+          }
+        },
+      },
+      {
+        id: 'cmd:create-workspace',
+        category: 'command',
+        title: 'Create New Workspace...',
+        keywords: ['workspace', 'init', 'new'],
+        run: () => setShowCreateWorkspaceModal(true),
+      },
       {
         id: 'cmd:manage-envs',
         category: 'command',
@@ -207,10 +344,14 @@ export function CommandPaletteModal() {
 
     return items;
   }, [
+    globalConfig,
     workspace,
     dirtyDraftsById,
     sourceRelativePath,
     draft,
+    pickDirectory,
+    openWorkspace,
+    closeWorkspace,
     selectRequestById,
     setActiveView,
     setActiveEnvironment,
@@ -220,9 +361,15 @@ export function CommandPaletteModal() {
     saveActiveRequest,
     toggleSidebarCollapsed,
     toggleSplitOrientation,
+    toggleTerminalOpen,
     setShowVariablesDrawer,
     openEnvironmentsModal,
     setShowShortcutsModal,
+    setShowCreateWorkspaceModal,
+    setShowImportCurlModal,
+    setShowExportCurlModal,
+    setMoveRequestModalPath,
+    setPendingWorkspaceAction,
   ]);
 
   const filteredItems = useMemo(
@@ -345,6 +492,8 @@ export function CommandPaletteModal() {
                       </span>
                     ) : item.category === 'environment' ? (
                       <Layers className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                    ) : item.category === 'workspace' ? (
+                      <FolderOpen className="h-3.5 w-3.5 shrink-0 text-amber-400" />
                     ) : item.id === 'cmd:send-request' ? (
                       <Send className="h-3.5 w-3.5 shrink-0 text-blue-400" />
                     ) : (
