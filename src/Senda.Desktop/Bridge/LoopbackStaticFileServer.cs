@@ -7,6 +7,7 @@ namespace Senda.Desktop.Bridge;
 
 public sealed class LoopbackStaticFileServer : IDisposable
 {
+    public const int DefaultPreferredPort = 47831;
     private const int MaxRequestHeaderBytes = 16 * 1024;
 
     private const string DevToolsBlockerScript =
@@ -19,20 +20,43 @@ public sealed class LoopbackStaticFileServer : IDisposable
     private readonly Task _acceptLoop;
     private int _disposed;
 
-    public LoopbackStaticFileServer(string wwwRootPath, bool disableDevToolsShortcuts = false)
+    public LoopbackStaticFileServer(
+        string wwwRootPath,
+        bool disableDevToolsShortcuts = false,
+        int preferredPort = DefaultPreferredPort)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(wwwRootPath);
 
         _wwwRootPath = Path.GetFullPath(wwwRootPath);
         _disableDevToolsShortcuts = disableDevToolsShortcuts;
 
-        _listener = new TcpListener(IPAddress.Loopback, 0);
-        _listener.Start();
+        _listener = StartListenerWithFallback(preferredPort);
 
         int port = ((IPEndPoint)_listener.LocalEndpoint).Port;
         BaseUri = new Uri($"http://127.0.0.1:{port}/{StaticAssetSchemeHandler.DefaultDocument}", UriKind.Absolute);
 
         _acceptLoop = Task.Run(() => AcceptLoopAsync(_cts.Token), CancellationToken.None);
+    }
+
+    private static TcpListener StartListenerWithFallback(int preferredPort)
+    {
+        if (preferredPort > 0)
+        {
+            var preferred = new TcpListener(IPAddress.Loopback, preferredPort);
+            try
+            {
+                preferred.Start();
+                return preferred;
+            }
+            catch (SocketException)
+            {
+                preferred.Stop();
+            }
+        }
+
+        var ephemeral = new TcpListener(IPAddress.Loopback, 0);
+        ephemeral.Start();
+        return ephemeral;
     }
 
     public Uri BaseUri { get; }

@@ -30,6 +30,7 @@ export interface TemplateInputProps {
   documentKey?: string;
   placeholder?: string;
   className?: string;
+  variant?: 'default' | 'bare';
   ariaLabel?: string;
 }
 
@@ -40,7 +41,7 @@ const externalSyncAnnotation = Annotation.define<boolean>();
 
 const singleLineLayoutTheme = EditorView.theme({
   '&': {
-    backgroundColor: 'transparent',
+    backgroundColor: 'transparent !important',
     width: '100%',
   },
   '.cm-scroller': {
@@ -53,11 +54,12 @@ const singleLineLayoutTheme = EditorView.theme({
     display: 'none',
   },
   '.cm-content': {
-    padding: '0',
+    padding: '0 !important',
     whiteSpace: 'pre',
+    caretColor: 'var(--senda-accent-hover, #ff8a5e)',
   },
   '.cm-line': {
-    padding: '0',
+    padding: '0 !important',
   },
 });
 
@@ -73,6 +75,7 @@ export function TemplateInput({
   documentKey = 'default',
   placeholder = '',
   className = '',
+  variant = 'default',
   ariaLabel,
 }: TemplateInputProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -278,10 +281,15 @@ export function TemplateInput({
     });
   }, [valueSuggestions]);
 
+  const variantClasses =
+    variant === 'bare'
+      ? 'border border-transparent bg-transparent px-1.5 py-1 focus-within:border-slate-700 focus-within:bg-slate-900'
+      : 'border border-slate-700 bg-slate-950 px-3 focus-within:border-blue-500';
+
   return (
     <div
       ref={hostRef}
-      className={`min-w-0 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 focus-within:border-blue-500 ${className}`}
+      className={`flex min-w-0 items-center rounded ${variantClasses} ${className}`}
     />
   );
 }

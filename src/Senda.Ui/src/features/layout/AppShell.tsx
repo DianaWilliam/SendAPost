@@ -11,6 +11,7 @@ import { ConfirmWorkspaceActionModal } from './ConfirmWorkspaceActionModal';
 import { EmptyWorkspaceView } from './EmptyWorkspaceView';
 import { RequestTabBar } from './RequestTabBar';
 import { SplitResizer } from './SplitResizer';
+import { StatusBar } from './StatusBar';
 import { ToastContainer } from './ToastContainer';
 import { TopBar } from './TopBar';
 import { useGlobalShortcuts } from './useGlobalShortcuts';
@@ -229,6 +230,8 @@ export function AppShell() {
       ) : (
         <EmptyWorkspaceView />
       )}
+
+      {workspace && <StatusBar />}
 
       <CommandPaletteModal />
       <ConfirmWorkspaceActionModal />

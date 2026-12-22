@@ -7,13 +7,12 @@ import type { PreviewResolveResultDto, VariableItemDto } from '../../ipc/types';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
-import { extractErrorMessage, getMethodBadgeClasses } from '../../utils/formatters';
+import { extractErrorMessage } from '../../utils/formatters';
 import { buildHeaderSuggestions, getHeaderValueSuggestions } from '../../utils/headerCatalog';
 import { buildPathParamMap, syncPathParamsWithUrl } from '../../utils/pathParams';
 import { BodyEditor } from './BodyEditor';
 import { KeyValueTable } from './KeyValueTable';
-
-const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const;
+import { MethodCombobox } from './MethodCombobox';
 
 export function RequestPane() {
   const workspace = useWorkspaceStore((s) => s.workspace);
@@ -97,9 +96,6 @@ export function RequestPane() {
   const requestVariables = draft.variables ?? [];
   const body = draft.body ?? { type: 'none' };
   const method = (draft.method ?? 'GET').toUpperCase();
-  const methodOptions = HTTP_METHODS.includes(method as (typeof HTTP_METHODS)[number])
-    ? [...HTTP_METHODS]
-    : [method, ...HTTP_METHODS];
 
   const handleSend = () => {
     void executeActiveRequest(workspace?.activeEnvironmentId ?? null);
@@ -226,22 +222,12 @@ export function RequestPane() {
         }}
         className="flex items-center gap-2 border-b border-slate-800 px-4 py-3"
       >
-        <select
-          aria-label="HTTP Method"
+        <MethodCombobox
           value={method}
-          onChange={(e) =>
-            updateDraft((curr) => ({ ...curr, method: e.target.value }))
+          onChange={(nextMethod) =>
+            updateDraft((curr) => ({ ...curr, method: nextMethod }))
           }
-          className={`rounded-md border px-2.5 py-2 font-mono text-xs font-semibold focus:outline-none ${getMethodBadgeClasses(
-            method,
-          )}`}
-        >
-          {methodOptions.map((item) => (
-            <option key={item} value={item} className="bg-slate-900 text-slate-100">
-              {item}
-            </option>
-          ))}
-        </select>
+        />
 
         <TemplateInput
           value={draft.urlTemplate}
@@ -264,14 +250,14 @@ export function RequestPane() {
           documentKey={`${draft.id}:url`}
           placeholder="https://api.example.com/{{version}}/users/:id"
           ariaLabel="Request URL"
-          className="flex-1 py-2"
+          className="h-9 flex-1 rounded-md"
         />
 
         {isExecuting ? (
           <button
             type="button"
             onClick={() => void cancelActiveExecution()}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-500"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-500"
           >
             <Square className="h-3.5 w-3.5 fill-current" />
             Cancel
@@ -280,7 +266,7 @@ export function RequestPane() {
           <button
             type="submit"
             title="Send request (Ctrl+Enter)"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-500"
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500"
           >
             <Play className="h-3.5 w-3.5 fill-current" />
             Send
@@ -421,72 +407,81 @@ export function RequestPane() {
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
                     Path Params (:param)
                   </span>
-                  <span className="text-[10px] text-slate-500">
-                    Synced from URL path segments
-                  </span>
                 </div>
-                <div className="overflow-hidden rounded-lg border border-slate-800 bg-slate-950/60">
-                  <div className="grid grid-cols-[160px_1fr_180px] border-b border-slate-800 bg-slate-900/70 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    <span>Param</span>
-                    <span>Value</span>
-                    <span>Description</span>
-                  </div>
-                  <div className="divide-y divide-slate-800/80">
-                    {pathParams.map((param, index) => (
-                      <div
-                        key={param.key}
-                        className="grid grid-cols-[160px_1fr_180px] items-center gap-2 px-3 py-2"
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="checkbox"
-                            checked={param.enabled !== false}
-                            onChange={(e) =>
-                              updateDraft((curr) => ({
-                                ...curr,
-                                pathParams: (curr.pathParams ?? []).map((item, i) =>
-                                  i === index ? { ...item, enabled: e.target.checked } : item,
-                                ),
-                              }))
-                            }
-                            className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-950 accent-blue-600"
-                          />
-                          <span className="truncate rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[11px] text-sky-300">
-                            :{param.key}
-                          </span>
-                        </div>
-                        <TemplateInput
-                          value={param.value}
-                          onChange={(nextValue) =>
-                            updateDraft((curr) => ({
-                              ...curr,
-                              pathParams: (curr.pathParams ?? []).map((item, i) =>
-                                i === index ? { ...item, value: nextValue } : item,
-                              ),
-                            }))
-                          }
-                          variables={variableMap}
-                          documentKey={`${draft.id}:path:${param.key}`}
-                          placeholder="Value or {{variable}}"
-                          className="py-1"
-                        />
-                        <input
-                          type="text"
-                          value={param.description ?? ''}
-                          onChange={(e) =>
-                            updateDraft((curr) => ({
-                              ...curr,
-                              pathParams: (curr.pathParams ?? []).map((item, i) =>
-                                i === index ? { ...item, description: e.target.value } : item,
-                              ),
-                            }))
-                          }
-                          placeholder="Description"
-                          className="w-full rounded border border-slate-800 bg-slate-950 px-2 py-1 text-xs text-slate-300 placeholder:text-slate-600 focus:border-blue-500 focus:outline-none"
-                        />
-                      </div>
-                    ))}
-                  </div>
+                <div className="overflow-hidden rounded-lg border border-slate-800">
+                  <table className="w-full border-collapse text-left text-xs">
+                    <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
+                      <tr>
+                        <th className="w-9 px-2 py-2 text-center">On</th>
+                        <th className="px-2 py-2">Path Param</th>
+                        <th className="px-2 py-2">Value</th>
+                        <th className="hidden px-2 py-2 sm:table-cell">Description</th>
+                        <th className="w-9 px-2 py-2" />
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/80 bg-slate-950/50">
+                      {pathParams.map((param, index) => (
+                        <tr key={param.key} className="hover:bg-slate-900/40">
+                          <td className="px-2 py-1.5 text-center">
+                            <input
+                              type="checkbox"
+                              checked={param.enabled !== false}
+                              onChange={(e) =>
+                                updateDraft((curr) => ({
+                                  ...curr,
+                                  pathParams: (curr.pathParams ?? []).map((item, i) =>
+                                    i === index ? { ...item, enabled: e.target.checked } : item,
+                                  ),
+                                }))
+                              }
+                              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-blue-500"
+                              aria-label={`Enable path param ${param.key}`}
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <span className="inline-block truncate rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-xs text-sky-300">
+                              :{param.key}
+                            </span>
+                          </td>
+                          <td className="px-1.5 py-1.5">
+                            <TemplateInput
+                              value={param.value}
+                              onChange={(nextValue) =>
+                                updateDraft((curr) => ({
+                                  ...curr,
+                                  pathParams: (curr.pathParams ?? []).map((item, i) =>
+                                    i === index ? { ...item, value: nextValue } : item,
+                                  ),
+                                }))
+                              }
+                              variables={variableMap}
+                              documentKey={`${draft.id}:path:${param.key}`}
+                              placeholder="Value"
+                              ariaLabel={`Path param ${param.key} value`}
+                              variant="bare"
+                            />
+                          </td>
+                          <td className="hidden px-1.5 py-1.5 sm:table-cell">
+                            <input
+                              type="text"
+                              value={param.description ?? ''}
+                              onChange={(e) =>
+                                updateDraft((curr) => ({
+                                  ...curr,
+                                  pathParams: (curr.pathParams ?? []).map((item, i) =>
+                                    i === index ? { ...item, description: e.target.value } : item,
+                                  ),
+                                }))
+                              }
+                              placeholder="Optional note"
+                              className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-slate-400 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
+                            />
+                          </td>
+                          <td className="px-1.5 py-1.5" />
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </div>
               </section>
             )}
