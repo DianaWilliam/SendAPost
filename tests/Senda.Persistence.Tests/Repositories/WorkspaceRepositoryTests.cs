@@ -1,6 +1,7 @@
 using Senda.Core.Domain;
 using Senda.Core.Variables;
 using Senda.Persistence.Documents;
+using Senda.Persistence.FileSystem;
 using Senda.Persistence.Repositories;
 
 namespace Senda.Persistence.Tests.Repositories;
@@ -158,8 +159,17 @@ public sealed class WorkspaceRepositoryTests
         Assert.DoesNotContain("ws-top-secret-value", rawWorkspaceJson, StringComparison.Ordinal);
         Assert.DoesNotContain("secret-a", rawEnvJson, StringComparison.Ordinal);
         Assert.DoesNotContain("secret-z", rawEnvJson, StringComparison.Ordinal);
-        Assert.Contains("ws-top-secret-value", rawSecretsJson, StringComparison.Ordinal);
-        Assert.Contains("secret-a", rawSecretsJson, StringComparison.Ordinal);
+        if (OperatingSystem.IsWindows())
+        {
+            Assert.Contains(PlatformSecretProtector.DpapiV1Prefix, rawSecretsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("ws-top-secret-value", rawSecretsJson, StringComparison.Ordinal);
+            Assert.DoesNotContain("secret-a", rawSecretsJson, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains("ws-top-secret-value", rawSecretsJson, StringComparison.Ordinal);
+            Assert.Contains("secret-a", rawSecretsJson, StringComparison.Ordinal);
+        }
 
         int aIndex = rawSecretsJson.IndexOf("\"aKey\"", StringComparison.Ordinal);
         int zIndex = rawSecretsJson.IndexOf("\"zKey\"", StringComparison.Ordinal);

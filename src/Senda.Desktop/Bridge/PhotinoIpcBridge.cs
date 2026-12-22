@@ -86,7 +86,7 @@ public sealed class PhotinoIpcBridge : IDisposable
         }
         catch (Exception ex)
         {
-            _errorLogger?.Invoke($"Failed to process IPC message: {ex.Message}");
+            _errorLogger?.Invoke($"Failed to process IPC message ({ex.GetType().Name}): {ex.Message}");
         }
     }
 
@@ -111,7 +111,7 @@ public sealed class PhotinoIpcBridge : IDisposable
         }
         catch (Exception ex)
         {
-            _errorLogger?.Invoke($"Failed to publish workspace.changed notification: {ex.Message}");
+            _errorLogger?.Invoke($"Failed to publish workspace.changed notification ({ex.GetType().Name}): {ex.Message}");
         }
     }
 
@@ -130,7 +130,7 @@ public sealed class PhotinoIpcBridge : IDisposable
         }
         catch (Exception ex)
         {
-            _errorLogger?.Invoke($"Failed to publish {e.EventName} notification: {ex.Message}");
+            _errorLogger?.Invoke($"Failed to publish {e.EventName} notification ({ex.GetType().Name}): {ex.Message}");
         }
     }
 
@@ -149,7 +149,7 @@ public sealed class PhotinoIpcBridge : IDisposable
         }
         catch (Exception ex)
         {
-            _errorLogger?.Invoke($"Failed to publish {e.EventName} notification: {ex.Message}");
+            _errorLogger?.Invoke($"Failed to publish {e.EventName} notification ({ex.GetType().Name}): {ex.Message}");
         }
     }
 
@@ -168,7 +168,7 @@ public sealed class PhotinoIpcBridge : IDisposable
         }
         catch (Exception ex)
         {
-            _errorLogger?.Invoke($"Failed to publish {e.EventName} notification: {ex.Message}");
+            _errorLogger?.Invoke($"Failed to publish {e.EventName} notification ({ex.GetType().Name}): {ex.Message}");
         }
     }
 
@@ -217,7 +217,7 @@ public sealed class PhotinoIpcBridge : IDisposable
             }
             catch (Exception ex)
             {
-                _errorLogger?.Invoke($"Failed to send IPC message to WebView: {ex.Message}");
+                _errorLogger?.Invoke($"Failed to send IPC message to WebView ({ex.GetType().Name}): {ex.Message}");
                 return false;
             }
         }

@@ -52,6 +52,7 @@ public sealed class TerminalService : ITerminalService
     private readonly TimeSpan _batchFlushInterval;
     private readonly int _maxBatchLines;
     private readonly int _maxOutputBytes;
+    private readonly Action<string>? _errorLogger;
     private readonly Lock _sync = new();
     private readonly CancellationTokenSource _disposeCts = new();
 
@@ -63,7 +64,8 @@ public sealed class TerminalService : ITerminalService
         IExecutionTracker executionTracker,
         TimeSpan? batchFlushInterval = null,
         int maxBatchLines = DefaultMaxBatchLines,
-        int maxOutputBytes = DefaultMaxOutputBytes)
+        int maxOutputBytes = DefaultMaxOutputBytes,
+        Action<string>? errorLogger = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(executionTracker);
@@ -81,6 +83,7 @@ public sealed class TerminalService : ITerminalService
         _batchFlushInterval = effectiveInterval;
         _maxBatchLines = maxBatchLines;
         _maxOutputBytes = maxOutputBytes;
+        _errorLogger = errorLogger;
     }
 
     public event EventHandler<TerminalNotificationEventArgs>? NotificationProduced;
@@ -275,8 +278,9 @@ public sealed class TerminalService : ITerminalService
 
             return ParseGitPorcelainV2(stdout);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _errorLogger?.Invoke($"TerminalService git status check failed ({ex.GetType().Name}): {ex.Message}");
             return NotAGitRepository();
         }
     }
@@ -502,8 +506,9 @@ public sealed class TerminalService : ITerminalService
         {
             NotificationProduced?.Invoke(this, new TerminalNotificationEventArgs(eventName, payload));
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _errorLogger?.Invoke($"TerminalService notification '{eventName}' failed ({ex.GetType().Name}): {ex.Message}");
         }
     }
 
@@ -617,7 +622,7 @@ public sealed class TerminalService : ITerminalService
     }
 
     [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "Killing an already-exited or inaccessible process tree must be best-effort.")]
-    private static void TryKillProcessTree(Process process)
+    private void TryKillProcessTree(Process process)
     {
         try
         {
@@ -626,8 +631,9 @@ public sealed class TerminalService : ITerminalService
                 process.Kill(entireProcessTree: true);
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            _errorLogger?.Invoke($"TerminalService failed to kill process tree ({ex.GetType().Name}): {ex.Message}");
         }
     }
 

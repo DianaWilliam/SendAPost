@@ -602,7 +602,13 @@ export class MockBackendBridge implements IBackendBridge {
 
       case 'request.previewResolve': {
         const input = params as PreviewResolveParams;
-        const resolved = this.resolveRequestMock(input.request, input.environmentId ?? null);
+        const revealSecrets = Boolean(input.revealSecrets);
+        const resolved = this.resolveRequestMock(
+          input.request,
+          input.environmentId ?? null,
+          revealSecrets,
+        );
+        const hasMaskedSecrets = !revealSecrets && resolved.resolvedVars.some((v) => v.isSecret);
         return {
           isSuccess: resolved.unresolved.length === 0 && Boolean(resolved.url),
           method: input.request.method ?? 'GET',
@@ -616,6 +622,7 @@ export class MockBackendBridge implements IBackendBridge {
             maxDepthExceededVariables: [],
             hasWarnings: resolved.unresolved.length > 0,
           },
+          hasMaskedSecrets,
         };
       }
 
@@ -879,11 +886,22 @@ export class MockBackendBridge implements IBackendBridge {
     };
   }
 
-  private resolveRequestMock(request: RequestDto, environmentId: string | null) {
+  private resolveRequestMock(
+    request: RequestDto,
+    environmentId: string | null,
+    revealSecrets = false,
+  ) {
     const inspected = this.inspectVariables(environmentId);
     const varMap = new Map(inspected.variables.map((v) => [v.key, v]));
     const unresolved = new Set<string>();
     const resolvedVars = new Map<string, { key: string; sourceLayer: string; isSecret: boolean; preview: string | null }>();
+
+    const getSecretValue = (key: string, layer: string): string | null => {
+      if (layer === 'environment' && environmentId) {
+        return this.secretStore.get(`env:${environmentId}:${key}`) ?? null;
+      }
+      return this.secretStore.get(`ws:${key}`) ?? null;
+    };
 
     const interpolate = (input: string): string =>
       input.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (_match, key: string) => {
@@ -898,7 +916,13 @@ export class MockBackendBridge implements IBackendBridge {
           isSecret: found.isSecret,
           preview: found.previewValue,
         });
-        return found.isSecret ? '***' : found.previewValue;
+        if (!found.isSecret) {
+          return found.previewValue;
+        }
+        if (revealSecrets) {
+          return getSecretValue(key, found.effectiveLayer) ?? found.previewValue;
+        }
+        return '***';
       });
 
     const baseUrl = interpolate(request.urlTemplate);
