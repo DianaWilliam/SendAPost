@@ -59,10 +59,6 @@ public sealed class RunnerService : IRunnerService
     private const int MaxSnapshotLimit = 1000;
     private const string RunnerTrackerPrefix = "runner:";
     private static readonly TimeSpan DefaultBatchFlushInterval = TimeSpan.FromMilliseconds(75);
-    private static readonly FileDialogFilter[] JsonFileFilters = [new("JSON Files", ["json"])];
-    private static readonly FileDialogFilter[] CsvFileFilters = [new("CSV Files", ["csv"])];
-    private static readonly JsonSerializerOptions IndentedReportJsonOptions =
-        new(IpcJsonSerialization.Options) { WriteIndented = true };
 
     private readonly IWorkspaceSession _session;
     private readonly ICollectionRunner _collectionRunner;
@@ -72,12 +68,10 @@ public sealed class RunnerService : IRunnerService
     private readonly IExecutionGate? _executionGate;
     private readonly TimeSpan _batchFlushInterval;
     private readonly int _maxBatchSize;
-    private readonly int _maxRetainedRuns;
     private readonly int _maxRetainedOutcomesPerRun;
     private readonly Lock _sync = new();
     private readonly CancellationTokenSource _disposeCts = new();
-    private readonly Dictionary<string, RunRecord> _runs = new(StringComparer.Ordinal);
-    private readonly LinkedList<string> _runOrder = [];
+    private readonly BoundedRunStore<RunRecord> _runStore;
 
     private RunRecord? _activeRun;
     private int _disposed;
@@ -117,7 +111,7 @@ public sealed class RunnerService : IRunnerService
         _executionGate = executionGate;
         _batchFlushInterval = effectiveInterval;
         _maxBatchSize = maxBatchSize;
-        _maxRetainedRuns = maxRetainedRuns;
+        _runStore = new BoundedRunStore<RunRecord>(maxRetainedRuns);
         _maxRetainedOutcomesPerRun = maxRetainedOutcomesPerRun;
     }
 
@@ -138,7 +132,7 @@ public sealed class RunnerService : IRunnerService
             .PickFileAsync(
                 string.IsNullOrWhiteSpace(query.Title) ? "Select Data File" : query.Title,
                 defaultPath,
-                JsonFileFilters,
+                ReportExportHelper.JsonFileFilters,
                 cancellationToken)
             .ConfigureAwait(false);
 
@@ -264,7 +258,7 @@ public sealed class RunnerService : IRunnerService
             },
             RequestTransform = workspaceRoot is null
                 ? null
-                : request => ResolveWorkspaceMultipartPaths(request, workspaceRoot)
+                : request => WorkspaceMultipartPathResolver.Resolve(request, workspaceRoot)
         };
 
         var record = new RunRecord(runId, totalIterations, totalSteps, _maxRetainedOutcomesPerRun);
@@ -299,9 +293,7 @@ public sealed class RunnerService : IRunnerService
                 throw;
             }
             _activeRun = record;
-            _runs[runId] = record;
-            _runOrder.AddLast(runId);
-            EvictOldRunsIfNeeded();
+            _runStore.Add(runId, record, activeRunId: runId);
         }
 
         _ = Task.Run(() => ExecuteAndStreamAsync(record, plan, trackerKey, runCts), CancellationToken.None);
@@ -385,7 +377,7 @@ public sealed class RunnerService : IRunnerService
             throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Parameter 'runId' is required.");
         }
 
-        string format = NormalizeExportFormat(command.Format);
+        string format = ReportExportHelper.NormalizeExportFormat(command.Format);
         RunRecord record = GetRunRecordOrThrow(command.RunId.Trim());
 
         (string status, RunnerSummaryDto? summary, IReadOnlyList<RunnerStepOutcomeDto> outcomes, bool truncated) =
@@ -398,41 +390,29 @@ public sealed class RunnerService : IRunnerService
                 "Cannot export report while the run is still in progress.");
         }
 
-        string? outputPath = string.IsNullOrWhiteSpace(command.OutputPath) ? null : command.OutputPath.Trim();
+        string defaultFileName = $"senda-run-{record.RunId[..Math.Min(8, record.RunId.Length)]}.{format}";
+        string? outputPath = await ReportExportHelper
+            .ResolveOutputPathAsync(
+                _dialogService,
+                command.OutputPath,
+                format,
+                defaultFileName,
+                _session.CurrentWorkspace?.RootPath,
+                "Export Run Report",
+                cancellationToken)
+            .ConfigureAwait(false);
+
         if (outputPath is null)
         {
-            FileDialogFilter[] filters = string.Equals(format, "csv", StringComparison.Ordinal)
-                ? CsvFileFilters
-                : JsonFileFilters;
-
-            string defaultFileName = $"senda-run-{record.RunId[..Math.Min(8, record.RunId.Length)]}.{format}";
-            string? defaultBase = _session.CurrentWorkspace?.RootPath;
-            string defaultPath = !string.IsNullOrWhiteSpace(defaultBase)
-                ? Path.Combine(defaultBase, defaultFileName)
-                : defaultFileName;
-
-            outputPath = await _dialogService
-                .SaveFileAsync("Export Run Report", defaultPath, filters, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (string.IsNullOrWhiteSpace(outputPath))
-            {
-                return new ExportRunReportResultDto(false, null, format);
-            }
-        }
-
-        string fullPath = Path.GetFullPath(outputPath);
-        string? directory = Path.GetDirectoryName(fullPath);
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            Directory.CreateDirectory(directory);
+            return new ExportRunReportResultDto(false, null, format);
         }
 
         string content = string.Equals(format, "csv", StringComparison.Ordinal)
             ? BuildCsvReport(outcomes)
             : BuildJsonReport(record.RunId, status, summary, outcomes, truncated);
 
-        await File.WriteAllTextAsync(fullPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken)
+        string fullPath = await ReportExportHelper
+            .WriteReportAsync(outputPath, content, cancellationToken)
             .ConfigureAwait(false);
 
         return new ExportRunReportResultDto(true, fullPath, format);
@@ -537,7 +517,7 @@ public sealed class RunnerService : IRunnerService
                     case RunCompletedEvent completed:
                     {
                         terminalSummary = ToDto(completed.Summary);
-                        terminalStatus = ToStatusName(completed.Summary.Status);
+                        terminalStatus = RunnerStepRuleParser.ToStatusName(completed.Summary.Status);
                         terminalError = completed.Summary.ErrorMessage;
                         break;
                     }
@@ -651,8 +631,8 @@ public sealed class RunnerService : IRunnerService
                     ? null
                     : ContractMapper.ToDomain(input.TransportOverride);
 
-                AssertionRule[] assertions = ParseAssertions(input.Assertions, i);
-                ExtractionRule[] extractions = ParseExtractions(input.Extractions, i);
+                AssertionRule[] assertions = RunnerStepRuleParser.ParseAssertions(input.Assertions, i);
+                ExtractionRule[] extractions = RunnerStepRuleParser.ParseExtractions(input.Extractions, i);
 
                 steps.Add(new RunnerStepDefinition
                 {
@@ -679,7 +659,7 @@ public sealed class RunnerService : IRunnerService
             for (int i = 0; i < command.RequestIds.Count; i++)
             {
                 string requestId = command.RequestIds[i];
-                RequestDefinition request = FindRequestOrThrow(workspace, requestId);
+                RequestDefinition request = RunnerStepRuleParser.FindRequestOrThrow(workspace, requestId);
                 steps.Add(new RunnerStepDefinition
                 {
                     StepIndex = i,
@@ -714,104 +694,12 @@ public sealed class RunnerService : IRunnerService
                     $"Cannot resolve requestId '{input.RequestId}' at step {stepIndex} without an open workspace.");
             }
 
-            return FindRequestOrThrow(workspace, input.RequestId);
+            return RunnerStepRuleParser.FindRequestOrThrow(workspace, input.RequestId);
         }
 
         throw new ApplicationErrorException(
             IpcErrorCodes.InvalidParams,
             $"Step {stepIndex} must specify either 'request' or 'requestId'.");
-    }
-
-    private static RequestDefinition FindRequestOrThrow(WorkspaceSnapshot workspace, string requestId)
-    {
-        if (string.IsNullOrWhiteSpace(requestId))
-        {
-            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Request ID cannot be empty.");
-        }
-
-        PersistedItem<RequestDefinition>? found = workspace.Requests
-            .FirstOrDefault(r => string.Equals(r.Value.Id, requestId.Trim(), StringComparison.Ordinal));
-
-        if (found is null)
-        {
-            throw new ApplicationErrorException(
-                IpcErrorCodes.NotFound,
-                $"Request '{requestId}' was not found in the active workspace.");
-        }
-
-        return found.Value;
-    }
-
-    private static AssertionRule[] ParseAssertions(IReadOnlyList<RunnerAssertionRuleDto>? dtos, int stepIndex)
-    {
-        if (dtos is null || dtos.Count == 0)
-        {
-            return [];
-        }
-
-        var rules = new AssertionRule[dtos.Count];
-        for (int i = 0; i < dtos.Count; i++)
-        {
-            RunnerAssertionRuleDto dto = dtos[i]
-                ?? throw new ApplicationErrorException(
-                    IpcErrorCodes.InvalidParams,
-                    $"Assertion at step {stepIndex}, index {i} cannot be null.");
-
-            if (!Enum.TryParse(dto.Kind, ignoreCase: true, out AssertionKind kind) ||
-                !Enum.IsDefined(kind))
-            {
-                throw new ApplicationErrorException(
-                    IpcErrorCodes.InvalidParams,
-                    $"Invalid assertion kind '{dto.Kind}' at step {stepIndex}, index {i}.");
-            }
-
-            rules[i] = new AssertionRule
-            {
-                Name = dto.Name,
-                Kind = kind,
-                Target = dto.Target,
-                ExpectedValue = dto.ExpectedValue,
-                ExpectedInt = dto.ExpectedInt,
-                MinInt = dto.MinInt,
-                MaxInt = dto.MaxInt,
-                MaxDurationMs = dto.MaxDurationMs,
-                IgnoreCase = dto.IgnoreCase
-            };
-        }
-
-        return rules;
-    }
-
-    private static ExtractionRule[] ParseExtractions(IReadOnlyList<RunnerExtractionRuleDto>? dtos, int stepIndex)
-    {
-        if (dtos is null || dtos.Count == 0)
-        {
-            return [];
-        }
-
-        var rules = new ExtractionRule[dtos.Count];
-        for (int i = 0; i < dtos.Count; i++)
-        {
-            RunnerExtractionRuleDto dto = dtos[i]
-                ?? throw new ApplicationErrorException(
-                    IpcErrorCodes.InvalidParams,
-                    $"Extraction at step {stepIndex}, index {i} cannot be null.");
-
-            if (string.IsNullOrWhiteSpace(dto.JsonPath) || string.IsNullOrWhiteSpace(dto.VariableKey))
-            {
-                throw new ApplicationErrorException(
-                    IpcErrorCodes.InvalidParams,
-                    $"Extraction at step {stepIndex}, index {i} requires both 'jsonPath' and 'variableKey'.");
-            }
-
-            rules[i] = new ExtractionRule(
-                dto.JsonPath.Trim(),
-                dto.VariableKey.Trim(),
-                dto.IsSecret,
-                dto.FailIfMissing);
-        }
-
-        return rules;
     }
 
     private static FailurePolicy ParseFailurePolicy(string? raw)
@@ -832,92 +720,16 @@ public sealed class RunnerService : IRunnerService
             $"Invalid failurePolicy '{raw}'. Supported values: continueAll, stopIterationOnFailure, stopRunOnFailure.");
     }
 
-    private static string NormalizeExportFormat(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return "json";
-        }
-
-        string trimmed = raw.Trim().ToLowerInvariant();
-        if (trimmed is "json" or "csv")
-        {
-            return trimmed;
-        }
-
-        throw new ApplicationErrorException(
-            IpcErrorCodes.InvalidParams,
-            $"Unsupported export format '{raw}'. Supported formats: json, csv.");
-    }
-
-    private static ResolvedHttpRequest ResolveWorkspaceMultipartPaths(
-        ResolvedHttpRequest resolvedRequest,
-        string workspaceRoot)
-    {
-        if (resolvedRequest.Body is not MultipartFormDataBody multipart)
-        {
-            return resolvedRequest;
-        }
-
-        bool changed = false;
-        var resolvedFields = new MultipartField[multipart.Fields.Count];
-
-        for (int i = 0; i < multipart.Fields.Count; i++)
-        {
-            MultipartField field = multipart.Fields[i];
-            if (field is MultipartFileField fileField &&
-                !string.IsNullOrWhiteSpace(fileField.FilePath) &&
-                !Path.IsPathRooted(fileField.FilePath))
-            {
-                string safePath = PathGuard.ResolveSafePath(workspaceRoot, fileField.FilePath);
-                resolvedFields[i] = fileField with { FilePath = safePath };
-                changed = true;
-            }
-            else
-            {
-                resolvedFields[i] = field;
-            }
-        }
-
-        return changed
-            ? resolvedRequest with { Body = new MultipartFormDataBody(resolvedFields) }
-            : resolvedRequest;
-    }
-
     private RunRecord GetRunRecordOrThrow(string runId)
     {
-        lock (_sync)
+        if (!_runStore.TryGet(runId, out RunRecord? record) || record is null)
         {
-            if (!_runs.TryGetValue(runId, out RunRecord? record))
-            {
-                throw new ApplicationErrorException(
-                    IpcErrorCodes.NotFound,
-                    $"Run '{runId}' was not found or was evicted from history.");
-            }
-
-            return record;
+            throw new ApplicationErrorException(
+                IpcErrorCodes.NotFound,
+                $"Run '{runId}' was not found or was evicted from history.");
         }
-    }
 
-    private void EvictOldRunsIfNeeded()
-    {
-        while (_runOrder.Count > _maxRetainedRuns)
-        {
-            LinkedListNode<string>? oldest = _runOrder.First;
-            if (oldest is null)
-            {
-                break;
-            }
-
-            if (_activeRun is not null &&
-                string.Equals(_activeRun.RunId, oldest.Value, StringComparison.Ordinal))
-            {
-                break;
-            }
-
-            _runOrder.RemoveFirst();
-            _runs.Remove(oldest.Value);
-        }
+        return record;
     }
 
     private static RunnerStepOutcomeDto ToDto(StepExecutionOutcome outcome)
@@ -975,7 +787,7 @@ public sealed class RunnerService : IRunnerService
         return new RunnerSummaryDto
         {
             RunId = summary.RunId,
-            Status = ToStatusName(summary.Status),
+            Status = RunnerStepRuleParser.ToStatusName(summary.Status),
             StartedAtUtc = summary.StartedAtUtc,
             FinishedAtUtc = summary.FinishedAtUtc,
             TotalDurationMs = summary.TotalDurationMs,
@@ -1000,14 +812,6 @@ public sealed class RunnerService : IRunnerService
         };
     }
 
-    private static string ToStatusName(RunStatus status) => status switch
-    {
-        RunStatus.Completed => "completed",
-        RunStatus.Canceled => "canceled",
-        RunStatus.Failed => "failed",
-        _ => "failed"
-    };
-
     private static string BuildJsonReport(
         string runId,
         string status,
@@ -1024,7 +828,7 @@ public sealed class RunnerService : IRunnerService
             outcomes
         };
 
-        return JsonSerializer.Serialize(report, IndentedReportJsonOptions);
+        return JsonSerializer.Serialize(report, ReportExportHelper.IndentedJsonOptions);
     }
 
     private static string BuildCsvReport(IReadOnlyList<RunnerStepOutcomeDto> outcomes)
@@ -1045,42 +849,22 @@ public sealed class RunnerService : IRunnerService
 
             builder.Append(o.IterationIndex.ToString(CultureInfo.InvariantCulture)).Append(',')
                 .Append(o.StepIndex.ToString(CultureInfo.InvariantCulture)).Append(',')
-                .Append(CsvEscape(o.RequestId)).Append(',')
-                .Append(CsvEscape(o.RequestName)).Append(',')
-                .Append(CsvEscape(o.Method)).Append(',')
-                .Append(CsvEscape(o.ResolvedUrl)).Append(',')
-                .Append(CsvEscape(o.Status)).Append(',')
+                .Append(ReportExportHelper.EscapeCsv(o.RequestId)).Append(',')
+                .Append(ReportExportHelper.EscapeCsv(o.RequestName)).Append(',')
+                .Append(ReportExportHelper.EscapeCsv(o.Method)).Append(',')
+                .Append(ReportExportHelper.EscapeCsv(o.ResolvedUrl)).Append(',')
+                .Append(ReportExportHelper.EscapeCsv(o.Status)).Append(',')
                 .Append(o.StatusCode?.ToString(CultureInfo.InvariantCulture) ?? string.Empty).Append(',')
                 .Append(o.TotalDurationMs.ToString("0.###", CultureInfo.InvariantCulture)).Append(',')
                 .Append(o.BodySizeBytes.ToString(CultureInfo.InvariantCulture)).Append(',')
                 .Append(passedAssertions.ToString(CultureInfo.InvariantCulture)).Append(',')
                 .Append(failedAssertions.ToString(CultureInfo.InvariantCulture)).Append(',')
-                .Append(CsvEscape(o.ErrorMessage)).Append(',')
-                .Append(CsvEscape(extractions))
+                .Append(ReportExportHelper.EscapeCsv(o.ErrorMessage)).Append(',')
+                .Append(ReportExportHelper.EscapeCsv(extractions))
                 .AppendLine();
         }
 
         return builder.ToString();
-    }
-
-    private static string CsvEscape(string? value)
-    {
-        if (string.IsNullOrEmpty(value))
-        {
-            return string.Empty;
-        }
-
-        bool needsQuoting = value.Contains(',', StringComparison.Ordinal) ||
-            value.Contains('"', StringComparison.Ordinal) ||
-            value.Contains('\n', StringComparison.Ordinal) ||
-            value.Contains('\r', StringComparison.Ordinal);
-
-        if (!needsQuoting)
-        {
-            return value;
-        }
-
-        return string.Concat("\"", value.Replace("\"", "\"\"", StringComparison.Ordinal), "\"");
     }
 
     private sealed class RunRecord(

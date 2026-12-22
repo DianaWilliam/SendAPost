@@ -60,10 +60,6 @@ public sealed class LoadTestService : ILoadTestService
 {
     private const int DefaultMaxRetainedRuns = 3;
     private const string LoadTestTrackerPrefix = "loadtest:";
-    private static readonly FileDialogFilter[] JsonFileFilters = [new("JSON Files", ["json"])];
-    private static readonly FileDialogFilter[] CsvFileFilters = [new("CSV Files", ["csv"])];
-    private static readonly JsonSerializerOptions IndentedJsonOptions =
-        new(IpcJsonSerialization.Options) { WriteIndented = true };
 
     private readonly IWorkspaceSession _session;
     private readonly IWorkspaceRepository _workspaceRepository;
@@ -73,11 +69,9 @@ public sealed class LoadTestService : ILoadTestService
     private readonly IExecutionTracker _executionTracker;
     private readonly IExecutionGate _executionGate;
     private readonly INativeDialogService _dialogService;
-    private readonly int _maxRetainedRuns;
     private readonly Lock _sync = new();
     private readonly CancellationTokenSource _disposeCts = new();
-    private readonly Dictionary<string, LoadRunRecord> _runs = new(StringComparer.Ordinal);
-    private readonly LinkedList<string> _runOrder = [];
+    private readonly BoundedRunStore<LoadRunRecord> _runStore;
 
     private LoadRunRecord? _activeRun;
     private int _disposed;
@@ -111,7 +105,7 @@ public sealed class LoadTestService : ILoadTestService
         _executionTracker = executionTracker;
         _executionGate = executionGate;
         _dialogService = dialogService;
-        _maxRetainedRuns = maxRetainedRuns;
+        _runStore = new BoundedRunStore<LoadRunRecord>(maxRetainedRuns);
     }
 
     public event EventHandler<LoadTestNotificationEventArgs>? NotificationProduced;
@@ -195,7 +189,7 @@ public sealed class LoadTestService : ILoadTestService
             CookiesPerVu = command.CookiesPerVu,
             IncludeSessionRuntime = command.IncludeSessionRuntime,
             Thresholds = thresholds,
-            RequestTransform = request => ResolveWorkspaceMultipartPaths(request, workspaceRoot)
+            RequestTransform = request => WorkspaceMultipartPathResolver.Resolve(request, workspaceRoot)
         };
 
         var record = new LoadRunRecord(
@@ -236,9 +230,7 @@ public sealed class LoadTestService : ILoadTestService
             }
 
             _activeRun = record;
-            _runs[runId] = record;
-            _runOrder.AddLast(runId);
-            EvictOldRunsIfNeeded();
+            _runStore.Add(runId, record, activeRunId: runId);
         }
 
         _ = Task.Run(() => ExecuteAndStreamAsync(record, plan, trackerKey, runCts), CancellationToken.None);
@@ -310,7 +302,7 @@ public sealed class LoadTestService : ILoadTestService
             throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, "Parameter 'runId' is required.");
         }
 
-        string format = NormalizeExportFormat(command.Format);
+        string format = ReportExportHelper.NormalizeExportFormat(command.Format);
         LoadRunRecord record = GetRunRecordOrThrow(command.RunId.Trim());
         (string status, LoadTestSummaryDto? summary) = record.CaptureExportData();
 
@@ -321,41 +313,29 @@ public sealed class LoadTestService : ILoadTestService
                 "Cannot export report while the load test is still in progress.");
         }
 
-        string? outputPath = string.IsNullOrWhiteSpace(command.OutputPath) ? null : command.OutputPath.Trim();
+        string defaultFileName = $"senda-load-{record.RunId[..Math.Min(8, record.RunId.Length)]}.{format}";
+        string? outputPath = await ReportExportHelper
+            .ResolveOutputPathAsync(
+                _dialogService,
+                command.OutputPath,
+                format,
+                defaultFileName,
+                _session.CurrentWorkspace?.RootPath,
+                "Export Load Test Report",
+                cancellationToken)
+            .ConfigureAwait(false);
+
         if (outputPath is null)
         {
-            FileDialogFilter[] filters = string.Equals(format, "csv", StringComparison.Ordinal)
-                ? CsvFileFilters
-                : JsonFileFilters;
-
-            string defaultFileName = $"senda-load-{record.RunId[..Math.Min(8, record.RunId.Length)]}.{format}";
-            string? defaultBase = _session.CurrentWorkspace?.RootPath;
-            string defaultPath = !string.IsNullOrWhiteSpace(defaultBase)
-                ? Path.Combine(defaultBase, defaultFileName)
-                : defaultFileName;
-
-            outputPath = await _dialogService
-                .SaveFileAsync("Export Load Test Report", defaultPath, filters, cancellationToken)
-                .ConfigureAwait(false);
-
-            if (string.IsNullOrWhiteSpace(outputPath))
-            {
-                return new ExportLoadReportResultDto(false, null, format);
-            }
-        }
-
-        string fullPath = Path.GetFullPath(outputPath);
-        string? directory = Path.GetDirectoryName(fullPath);
-        if (!string.IsNullOrWhiteSpace(directory))
-        {
-            Directory.CreateDirectory(directory);
+            return new ExportLoadReportResultDto(false, null, format);
         }
 
         string content = string.Equals(format, "csv", StringComparison.Ordinal)
             ? BuildCsvReport(summary)
             : BuildJsonReport(record, summary);
 
-        await File.WriteAllTextAsync(fullPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken)
+        string fullPath = await ReportExportHelper
+            .WriteReportAsync(outputPath, content, cancellationToken)
             .ConfigureAwait(false);
 
         return new ExportLoadReportResultDto(true, fullPath, format);
@@ -493,7 +473,7 @@ public sealed class LoadTestService : ILoadTestService
                     case LoadTestCompletedEvent completed:
                     {
                         terminalSummary = ToDto(completed.Summary);
-                        terminalStatus = ToStatusName(completed.Summary.Status);
+                        terminalStatus = RunnerStepRuleParser.ToStatusName(completed.Summary.Status);
                         terminalError = completed.Summary.ErrorMessage;
                         break;
                     }
@@ -558,30 +538,12 @@ public sealed class LoadTestService : ILoadTestService
 
     private LoadRunRecord GetRunRecordOrThrow(string runId)
     {
-        lock (_sync)
+        if (_runStore.TryGet(runId, out LoadRunRecord? record) && record is not null)
         {
-            if (_runs.TryGetValue(runId, out LoadRunRecord? record))
-            {
-                return record;
-            }
+            return record;
         }
 
         throw new ApplicationErrorException(IpcErrorCodes.NotFound, $"Load test run '{runId}' was not found.");
-    }
-
-    private void EvictOldRunsIfNeeded()
-    {
-        while (_runOrder.Count > _maxRetainedRuns)
-        {
-            string oldestId = _runOrder.First!.Value;
-            if (_activeRun is not null && string.Equals(_activeRun.RunId, oldestId, StringComparison.Ordinal))
-            {
-                break;
-            }
-
-            _runOrder.RemoveFirst();
-            _runs.Remove(oldestId);
-        }
     }
 
     private async Task<DataFileLoadResult> LoadDataFileOrThrowAsync(string filePath, CancellationToken cancellationToken)
@@ -758,25 +720,18 @@ public sealed class LoadTestService : ILoadTestService
                 throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, $"Step {i} is missing 'requestId'.");
             }
 
-            PersistedItem<RequestDefinition>? found = workspace.Requests
-                .FirstOrDefault(r => string.Equals(r.Value.Id, dto.RequestId.Trim(), StringComparison.Ordinal));
-            if (found is null)
-            {
-                throw new ApplicationErrorException(
-                    IpcErrorCodes.NotFound,
-                    $"Request '{dto.RequestId}' was not found in the active workspace.");
-            }
+            RequestDefinition request = RunnerStepRuleParser.FindRequestOrThrow(workspace, dto.RequestId);
 
             TransportProfile? transport = dto.TransportOverride is null
                 ? null
                 : ContractMapper.ToDomain(dto.TransportOverride);
-            AssertionRule[] assertions = ParseAssertions(dto.Assertions, i);
-            ExtractionRule[] extractions = ParseExtractions(dto.Extractions, i);
+            AssertionRule[] assertions = RunnerStepRuleParser.ParseAssertions(dto.Assertions, i);
+            ExtractionRule[] extractions = RunnerStepRuleParser.ParseExtractions(dto.Extractions, i);
 
             steps.Add(new RunnerStepDefinition
             {
                 StepIndex = i,
-                Request = found.Value,
+                Request = request,
                 TransportOverride = transport,
                 Assertions = assertions,
                 Extractions = extractions
@@ -784,100 +739,6 @@ public sealed class LoadTestService : ILoadTestService
         }
 
         return steps;
-    }
-
-    private static AssertionRule[] ParseAssertions(IReadOnlyList<RunnerAssertionRuleDto>? dtos, int stepIndex)
-    {
-        if (dtos is null || dtos.Count == 0)
-        {
-            return [];
-        }
-
-        var rules = new AssertionRule[dtos.Count];
-        for (int i = 0; i < dtos.Count; i++)
-        {
-            RunnerAssertionRuleDto dto = dtos[i];
-            if (!Enum.TryParse(dto.Kind, ignoreCase: true, out AssertionKind kind) || !Enum.IsDefined(kind))
-            {
-                throw new ApplicationErrorException(
-                    IpcErrorCodes.InvalidParams,
-                    $"Invalid assertion kind '{dto.Kind}' at step {stepIndex}, index {i}.");
-            }
-
-            rules[i] = new AssertionRule
-            {
-                Name = dto.Name,
-                Kind = kind,
-                Target = dto.Target,
-                ExpectedValue = dto.ExpectedValue,
-                ExpectedInt = dto.ExpectedInt,
-                MinInt = dto.MinInt,
-                MaxInt = dto.MaxInt,
-                MaxDurationMs = dto.MaxDurationMs,
-                IgnoreCase = dto.IgnoreCase
-            };
-        }
-
-        return rules;
-    }
-
-    private static ExtractionRule[] ParseExtractions(IReadOnlyList<RunnerExtractionRuleDto>? dtos, int stepIndex)
-    {
-        if (dtos is null || dtos.Count == 0)
-        {
-            return [];
-        }
-
-        var rules = new ExtractionRule[dtos.Count];
-        for (int i = 0; i < dtos.Count; i++)
-        {
-            RunnerExtractionRuleDto dto = dtos[i];
-            if (string.IsNullOrWhiteSpace(dto.JsonPath) || string.IsNullOrWhiteSpace(dto.VariableKey))
-            {
-                throw new ApplicationErrorException(
-                    IpcErrorCodes.InvalidParams,
-                    $"Extraction at step {stepIndex}, index {i} requires both 'jsonPath' and 'variableKey'.");
-            }
-
-            rules[i] = new ExtractionRule(dto.JsonPath.Trim(), dto.VariableKey.Trim(), dto.IsSecret, dto.FailIfMissing);
-        }
-
-        return rules;
-    }
-
-    private static ResolvedHttpRequest ResolveWorkspaceMultipartPaths(ResolvedHttpRequest request, string workspaceRoot)
-    {
-        if (request.Body is not MultipartFormDataBody multipart)
-        {
-            return request;
-        }
-
-        var resolvedFields = new List<MultipartField>(multipart.Fields.Count);
-        foreach (MultipartField field in multipart.Fields)
-        {
-            if (field is MultipartFileField fileField && !Path.IsPathRooted(fileField.FilePath))
-            {
-                string fullPath = PathGuard.ResolveSafePath(workspaceRoot, fileField.FilePath);
-                resolvedFields.Add(fileField with { FilePath = fullPath });
-            }
-            else
-            {
-                resolvedFields.Add(field);
-            }
-        }
-
-        return request with { Body = new MultipartFormDataBody(resolvedFields) };
-    }
-
-    private static string NormalizeExportFormat(string? format)
-    {
-        string normalized = string.IsNullOrWhiteSpace(format) ? "json" : format.Trim().ToLowerInvariant();
-        if (normalized is not ("json" or "csv"))
-        {
-            throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, $"Unsupported export format '{format}'. Use 'json' or 'csv'.");
-        }
-
-        return normalized;
     }
 
     private static string BuildJsonReport(LoadRunRecord record, LoadTestSummaryDto summary)
@@ -891,7 +752,7 @@ public sealed class LoadTestService : ILoadTestService
             Summary = summary
         };
 
-        return JsonSerializer.Serialize(payload, IndentedJsonOptions);
+        return JsonSerializer.Serialize(payload, ReportExportHelper.IndentedJsonOptions);
     }
 
     private static string BuildCsvReport(LoadTestSummaryDto summary)
@@ -908,24 +769,11 @@ public sealed class LoadTestService : ILoadTestService
         sb.AppendLine("stepIndex,method,requestName,totalRequests,failedRequests,errorRatePct,avgRps,minMs,avgMs,p50Ms,p90Ms,p95Ms,p99Ms,maxMs");
         foreach (LoadStepMetricsDto step in summary.Steps)
         {
-            sb.Append(CultureInfo.InvariantCulture, $"{step.StepIndex},{EscapeCsv(step.Method)},{EscapeCsv(step.RequestName)},{step.TotalRequests},{step.FailedRequests},{step.ErrorRatePct:0.##},{step.AvgRps:0.##},{step.MinMs:0.##},{step.AvgMs:0.##},{step.P50Ms:0.##},{step.P90Ms:0.##},{step.P95Ms:0.##},{step.P99Ms:0.##},{step.MaxMs:0.##}");
+            sb.Append(CultureInfo.InvariantCulture, $"{step.StepIndex},{ReportExportHelper.EscapeCsv(step.Method)},{ReportExportHelper.EscapeCsv(step.RequestName)},{step.TotalRequests},{step.FailedRequests},{step.ErrorRatePct:0.##},{step.AvgRps:0.##},{step.MinMs:0.##},{step.AvgMs:0.##},{step.P50Ms:0.##},{step.P90Ms:0.##},{step.P95Ms:0.##},{step.P99Ms:0.##},{step.MaxMs:0.##}");
             sb.AppendLine();
         }
 
         return sb.ToString();
-    }
-
-    private static string EscapeCsv(string value)
-    {
-        if (value.Contains(',', StringComparison.Ordinal) ||
-            value.Contains('"', StringComparison.Ordinal) ||
-            value.Contains('\n', StringComparison.Ordinal) ||
-            value.Contains('\r', StringComparison.Ordinal))
-        {
-            return $"\"{value.Replace("\"", "\"\"", StringComparison.Ordinal)}\"";
-        }
-
-        return value;
     }
 
     private static string BuildProfileSummary(LoadProfileDefinition profile)
@@ -990,13 +838,6 @@ public sealed class LoadTestService : ILoadTestService
                 .ToArray()
         };
     }
-
-    private static string ToStatusName(RunStatus status) => status switch
-    {
-        RunStatus.Completed => "completed",
-        RunStatus.Canceled => "canceled",
-        _ => "failed"
-    };
 
     private static LoadTimeSeriesPointDto ToDto(LoadTimeSeriesPoint point) => new()
     {
@@ -1100,7 +941,7 @@ public sealed class LoadTestService : ILoadTestService
     private static LoadTestSummaryDto ToDto(LoadTestSummary summary) => new()
     {
         RunId = summary.RunId,
-        Status = ToStatusName(summary.Status),
+        Status = RunnerStepRuleParser.ToStatusName(summary.Status),
         StartedAtUtc = summary.StartedAtUtc,
         FinishedAtUtc = summary.FinishedAtUtc,
         TotalDurationMs = summary.TotalDurationMs,

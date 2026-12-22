@@ -338,33 +338,51 @@ public sealed class HttpExecutor : IHttpExecutor
         CancellationToken cancellationToken)
     {
         await using Stream stream = await content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var memory = new MemoryStream();
-        byte[] buffer = new byte[ReadBufferSize];
+        long? contentLength = content.Headers.ContentLength;
+        int initialCapacity = contentLength is > 0
+            ? (int)Math.Min(contentLength.Value, _maxResponseBytes)
+            : 0;
+        using var memory = initialCapacity > 0 ? new MemoryStream(initialCapacity) : new MemoryStream();
+        byte[] buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(ReadBufferSize);
         long totalRead = 0;
         bool truncated = false;
 
-        while (true)
+        try
         {
-            int maxToRead = (int)Math.Min(buffer.Length, _maxResponseBytes - totalRead);
-            if (maxToRead <= 0)
+            while (true)
             {
-                // Tenta ler 1 byte extra apenas para confirmar se a resposta excede o limite
-                int probe = await stream.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false);
-                truncated = probe > 0;
-                break;
+                int maxToRead = (int)Math.Min(buffer.Length, _maxResponseBytes - totalRead);
+                if (maxToRead <= 0)
+                {
+                    // Tenta ler 1 byte extra apenas para confirmar se a resposta excede o limite
+                    int probe = await stream.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false);
+                    truncated = probe > 0;
+                    break;
+                }
+
+                int bytesRead = await stream.ReadAsync(buffer.AsMemory(0, maxToRead), cancellationToken).ConfigureAwait(false);
+                if (bytesRead == 0)
+                {
+                    break;
+                }
+
+                memory.Write(buffer, 0, bytesRead);
+                totalRead += bytesRead;
             }
 
-            int bytesRead = await stream.ReadAsync(buffer.AsMemory(0, maxToRead), cancellationToken).ConfigureAwait(false);
-            if (bytesRead == 0)
-            {
-                break;
-            }
+            byte[] result = memory.TryGetBuffer(out ArraySegment<byte> seg) &&
+                            seg.Offset == 0 &&
+                            seg.Array is not null &&
+                            seg.Count == seg.Array.Length
+                ? seg.Array
+                : memory.ToArray();
 
-            memory.Write(buffer, 0, bytesRead);
-            totalRead += bytesRead;
+            return (result, truncated);
         }
-
-        return (memory.ToArray(), truncated);
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(buffer);
+        }
     }
 
     private async Task<(long BytesRead, bool Truncated)> DrainBodyWithoutRetainingAsync(
