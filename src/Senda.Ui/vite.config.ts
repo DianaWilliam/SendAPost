@@ -13,26 +13,39 @@ export default defineConfig({
   build: {
     outDir: '../Senda.Desktop/wwwroot',
     emptyOutDir: true,
+    modulePreload: {
+      resolveDependencies(_filename, deps) {
+        return deps.filter((dep) => !dep.includes('mock-bridge'));
+      },
+    },
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (!id.includes('node_modules')) {
+          const normalized = id.replace(/\\/g, '/');
+          if (normalized.includes('/src/ipc/mockBridge') || normalized.includes('/src/ipc/mock/')) {
+            return 'mock-bridge';
+          }
+          if (!normalized.includes('node_modules')) {
             return undefined;
           }
-          if (id.includes('@codemirror') || id.includes('@lezer') || id.includes('/codemirror/')) {
+          if (
+            normalized.includes('@codemirror') ||
+            normalized.includes('@lezer') ||
+            normalized.includes('/codemirror/')
+          ) {
             return 'vendor-codemirror';
           }
-          if (id.includes('@tanstack')) {
+          if (normalized.includes('@tanstack')) {
             return 'vendor-table';
           }
-          if (id.includes('lucide-react')) {
+          if (normalized.includes('lucide-react')) {
             return 'vendor-icons';
           }
           if (
-            id.includes('/react/') ||
-            id.includes('/react-dom/') ||
-            id.includes('/scheduler/') ||
-            id.includes('/zustand/')
+            normalized.includes('/react/') ||
+            normalized.includes('/react-dom/') ||
+            normalized.includes('/scheduler/') ||
+            normalized.includes('/zustand/')
           ) {
             return 'vendor-react';
           }

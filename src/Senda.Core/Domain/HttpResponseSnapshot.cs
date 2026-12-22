@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Senda.Core.Domain;
@@ -11,6 +12,8 @@ public sealed record ResponseMetrics(
 
 public sealed record HttpResponseSnapshot
 {
+    private static readonly ConditionalWeakTable<HttpResponseSnapshot, Lazy<string>> DecodedTextCache = [];
+
     public required int StatusCode { get; init; }
     public required string ReasonPhrase { get; init; }
     public required Version HttpVersion { get; init; }
@@ -29,6 +32,17 @@ public sealed record HttpResponseSnapshot
             return string.Empty;
         }
 
+        return DecodedTextCache
+            .GetValue(
+                this,
+                static snapshot => new Lazy<string>(
+                    snapshot.DecodeBodyCore,
+                    LazyThreadSafetyMode.ExecutionAndPublication))
+            .Value;
+    }
+
+    private string DecodeBodyCore()
+    {
         Encoding encoding = ResolveEncoding(Charset);
         return encoding.GetString(Body.Span);
     }

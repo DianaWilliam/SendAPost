@@ -2,13 +2,14 @@ using System.Diagnostics.CodeAnalysis;
 using Senda.Application.Caching;
 using Senda.Application.Contracts;
 using Senda.Application.Ipc;
+using Senda.Application.Services;
 using Senda.Application.State;
 using Senda.Core.Curl;
 using Senda.Core.Domain;
 using Senda.Core.Errors;
 using Senda.Core.Http;
 using Senda.Core.Variables;
-using Senda.Persistence.FileSystem;
+using Senda.Persistence.Repositories;
 
 namespace Senda.Application.Execution;
 
@@ -409,40 +410,13 @@ public sealed class RequestExecutionService : IRequestExecutionService
 
     private ResolvedHttpRequest ResolveWorkspaceMultipartPaths(ResolvedHttpRequest resolvedRequest)
     {
-        if (resolvedRequest.Body is not MultipartFormDataBody multipart)
-        {
-            return resolvedRequest;
-        }
-
         WorkspaceSnapshot? workspace = _session.CurrentWorkspace;
         if (workspace is null)
         {
             return resolvedRequest;
         }
 
-        bool changed = false;
-        var resolvedFields = new MultipartField[multipart.Fields.Count];
-
-        for (int i = 0; i < multipart.Fields.Count; i++)
-        {
-            MultipartField field = multipart.Fields[i];
-            if (field is MultipartFileField fileField &&
-                !string.IsNullOrWhiteSpace(fileField.FilePath) &&
-                !Path.IsPathRooted(fileField.FilePath))
-            {
-                string safePath = PathGuard.ResolveSafePath(workspace.RootPath, fileField.FilePath);
-                resolvedFields[i] = fileField with { FilePath = safePath };
-                changed = true;
-            }
-            else
-            {
-                resolvedFields[i] = field;
-            }
-        }
-
-        return changed
-            ? resolvedRequest with { Body = new MultipartFormDataBody(resolvedFields) }
-            : resolvedRequest;
+        return WorkspaceMultipartPathResolver.Resolve(resolvedRequest, workspace.RootPath);
     }
 
     [SuppressMessage("Globalization", "CA1308:Normalize strings to uppercase", Justification = "MediaType MIME comparisons are lowercase.")]
