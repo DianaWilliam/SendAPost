@@ -36,13 +36,17 @@ public sealed class LoadTestEngine : ILoadTestEngine
     private readonly IRuntimeExtractor _runtimeExtractor;
     private readonly ILoadTransportFactory _transportFactory;
     private readonly Func<IHttpTransportPool, IHttpExecutor> _httpExecutorFactory;
+    private readonly IVariableResolver _variableResolver;
+    private readonly IOAuth2TokenService? _oauth2TokenService;
 
     public LoadTestEngine(
         IRequestResolver requestResolver,
         IAssertionEvaluator assertionEvaluator,
         IRuntimeExtractor runtimeExtractor,
         ILoadTransportFactory? transportFactory = null,
-        Func<IHttpTransportPool, IHttpExecutor>? httpExecutorFactory = null)
+        Func<IHttpTransportPool, IHttpExecutor>? httpExecutorFactory = null,
+        IVariableResolver? variableResolver = null,
+        IOAuth2TokenService? oauth2TokenService = null)
     {
         ArgumentNullException.ThrowIfNull(requestResolver);
         ArgumentNullException.ThrowIfNull(assertionEvaluator);
@@ -53,6 +57,8 @@ public sealed class LoadTestEngine : ILoadTestEngine
         _runtimeExtractor = runtimeExtractor;
         _transportFactory = transportFactory ?? new LoadTransportFactory();
         _httpExecutorFactory = httpExecutorFactory ?? (static pool => new HttpExecutor(pool));
+        _variableResolver = variableResolver ?? new VariableResolver();
+        _oauth2TokenService = oauth2TokenService;
     }
 
     public async IAsyncEnumerable<LoadTestEvent> RunAsync(
@@ -587,6 +593,58 @@ public sealed class LoadTestEngine : ILoadTestEngine
             }
 
             ResolvedHttpRequest resolvedRequest = ((RequestResolutionSuccess)resolution).Request;
+            TransportProfile profile = step.TransportOverride ?? step.Request.Transport ?? plan.DefaultTransport;
+
+            AuthDefinition? effectiveAuth = step.EffectiveAuth ?? step.Request.Auth;
+            if (effectiveAuth is not null && effectiveAuth.Type is not (AuthType.None or AuthType.Inherit))
+            {
+                VariableScopeChain authScope = step.Request.Variables.Count > 0
+                    ? currentScope.WithLayer(VariableLayer.Request, step.Request.Variables)
+                    : currentScope;
+                try
+                {
+                    AuthApplicationResult authResult = await AuthApplier
+                        .ApplyForExecutionAsync(
+                            effectiveAuth,
+                            resolvedRequest.Headers,
+                            [],
+                            authScope,
+                            _variableResolver,
+                            _oauth2TokenService,
+                            profile,
+                            cancellationToken)
+                        .ConfigureAwait(false);
+
+                    if (authResult.HeadersToAdd.Count > 0 || authResult.QueryParamsToAdd.Count > 0)
+                    {
+                        var nextHeaders = resolvedRequest.Headers.Count > 0
+                            ? new List<KeyValuePair<string, string>>(resolvedRequest.Headers)
+                            : [];
+                        nextHeaders.AddRange(authResult.HeadersToAdd);
+                        Uri nextUrl = AuthApplier.AppendQueryParams(resolvedRequest.Url, authResult.QueryParamsToAdd);
+                        resolvedRequest = resolvedRequest with { Headers = nextHeaders, Url = nextUrl };
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    collector.RecordStepExecution(
+                        i,
+                        passed: false,
+                        statusCode: null,
+                        totalDurationMs: 0,
+                        ttfbMs: 0,
+                        bytesReceived: 0,
+                        totalAssertions: 0,
+                        passedAssertions: 0,
+                        failedAssertions: 0,
+                        failureKind: "AuthFailure",
+                        errorMessage: ex.Message,
+                        resolvedUrl: resolvedRequest.Url.AbsoluteUri,
+                        timestampUtc);
+                    continue;
+                }
+            }
+
             if (plan.RequestTransform is not null)
             {
                 try
@@ -613,7 +671,6 @@ public sealed class LoadTestEngine : ILoadTestEngine
                 }
             }
 
-            TransportProfile profile = step.TransportOverride ?? step.Request.Transport ?? plan.DefaultTransport;
             HttpExecutionResult executionResult = await executor
                 .ExecuteAsync(resolvedRequest, profile, executionOptionsByStep[i], cancellationToken)
                 .ConfigureAwait(false);

@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { InspectVariablesResultDto } from '../ipc/types';
 import {
   buildInspectedVariableMap,
+  findDynamicVariableDescriptor,
   findTemplateVariableMatches,
   findVariableAutocompleteContext,
+  isDynamicVariableToken,
 } from './templateVariables';
 
 describe('templateVariables', () => {
@@ -79,5 +81,25 @@ describe('templateVariables', () => {
     expect(findVariableAutocompleteContext('{{baseUrl}}/users')).toBeNull();
     expect(findVariableAutocompleteContext('{{baseUrl\n/users')).toBeNull();
     expect(findVariableAutocompleteContext('no braces here')).toBeNull();
+  });
+
+  it('recognizes built-in dynamic variable tokens and rejects unknown ones', () => {
+    expect(isDynamicVariableToken('$guid')).toBe(true);
+    expect(isDynamicVariableToken('$uuid')).toBe(true);
+    expect(isDynamicVariableToken('$timestamp')).toBe(true);
+    expect(isDynamicVariableToken('$timestampMs')).toBe(true);
+    expect(isDynamicVariableToken('$isoTimestamp')).toBe(true);
+    expect(isDynamicVariableToken('$randomInt')).toBe(true);
+    expect(isDynamicVariableToken('$randomInt(10, 99)')).toBe(true);
+    expect(isDynamicVariableToken('$randomHex')).toBe(true);
+    expect(isDynamicVariableToken('$randomHex(32)')).toBe(true);
+    expect(isDynamicVariableToken('$randomEmail')).toBe(true);
+    expect(isDynamicVariableToken('$randomBool')).toBe(true);
+
+    expect(isDynamicVariableToken('$unknown')).toBe(false);
+    expect(isDynamicVariableToken('baseUrl')).toBe(false);
+    expect(findDynamicVariableDescriptor('$randomInt(1,5)')?.token).toBe('$randomInt');
+    expect(findDynamicVariableDescriptor('$randomHex(8)')?.token).toBe('$randomHex');
+    expect(findDynamicVariableDescriptor('$nope')).toBeNull();
   });
 });

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>senda</AssemblyName>
+    <RootNamespace>Senda.Cli</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Senda.Application\Senda.Application.csproj" />
+  </ItemGroup>
+
+</Project>

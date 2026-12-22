@@ -16,11 +16,15 @@ public sealed partial class VariableResolver : IVariableResolver
 {
     private const int DefaultMaxDepth = 10;
     private readonly int _maxDepth;
+    private readonly IDynamicVariableProvider _dynamicVariableProvider;
 
-    public VariableResolver(int maxDepth = DefaultMaxDepth)
+    public VariableResolver(
+        int maxDepth = DefaultMaxDepth,
+        IDynamicVariableProvider? dynamicVariableProvider = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxDepth, 1);
         _maxDepth = maxDepth;
+        _dynamicVariableProvider = dynamicVariableProvider ?? new SystemDynamicVariableProvider();
     }
 
     [GeneratedRegex(@"\{\{\s*([^{}]+?)\s*\}\}")]
@@ -54,6 +58,18 @@ public sealed partial class VariableResolver : IVariableResolver
         string resolvedText = VariableTokenRegex().Replace(template, match =>
         {
             string key = match.Groups[1].Value;
+
+            if (key.StartsWith('$'))
+            {
+                if (_dynamicVariableProvider.TryResolve(key, out string dynamicValue))
+                {
+                    accumulator.AddDynamicResolved(key, dynamicValue);
+                    return dynamicValue;
+                }
+
+                accumulator.AddUnresolved(key);
+                return match.Value;
+            }
 
             if (!scopes.TryResolve(key, out ResolvedScopeEntry? entry) || entry is null)
             {
@@ -123,6 +139,16 @@ public sealed partial class VariableResolver : IVariableResolver
                 entry.Layer,
                 effectiveIsSecret,
                 preview);
+        }
+
+        public void AddDynamicResolved(string key, string value)
+        {
+            _resolved[key] = new ResolvedVariableInfo(
+                key,
+                VariableLayer.Runtime,
+                IsSecret: false,
+                ResolvedValuePreview: value,
+                IsDynamic: true);
         }
 
         public void AddUnresolved(string key) => _unresolved.Add(key);

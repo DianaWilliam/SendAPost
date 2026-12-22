@@ -61,6 +61,14 @@ export const sendaEditorTheme = EditorView.theme({
     borderBottom: '1px solid rgba(16, 185, 129, 0.45)',
     cursor: 'pointer',
   },
+  '.cm-senda-var-dynamic': {
+    backgroundColor: 'rgba(20, 184, 166, 0.14)',
+    color: '#14b8a6',
+    borderRadius: '3px',
+    padding: '0 2px',
+    borderBottom: '1px dashed rgba(20, 184, 166, 0.55)',
+    cursor: 'pointer',
+  },
   '.cm-senda-var-request': {
     backgroundColor: 'rgba(56, 189, 248, 0.14)',
     color: '#0ea5e9',

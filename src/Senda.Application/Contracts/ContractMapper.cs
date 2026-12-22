@@ -80,7 +80,8 @@ public static class ContractMapper
             config.Id,
             config.Name,
             config.DefaultTransport is null ? null : ToDto(config.DefaultTransport),
-            config.Variables.Select(ToMaskedDto).ToArray());
+            config.Variables.Select(ToMaskedDto).ToArray(),
+            config.Auth is null ? null : ToDto(config.Auth));
     }
 
     public static WorkspaceConfig ToDomain(
@@ -104,7 +105,8 @@ public static class ContractMapper
             Id = dto.Id.Trim(),
             Name = dto.Name.Trim(),
             DefaultTransport = dto.DefaultTransport is null ? null : ToDomain(dto.DefaultTransport),
-            Variables = ToDomainVariables(dto.Variables, existingVariables)
+            Variables = ToDomainVariables(dto.Variables, existingVariables),
+            Auth = dto.Auth is null ? null : ToDomain(dto.Auth)
         };
     }
 
@@ -150,7 +152,8 @@ public static class ContractMapper
             folder.Id,
             folder.Name,
             folder.RelativePath,
-            [.. folder.ItemOrder]);
+            [.. folder.ItemOrder],
+            folder.Auth is null ? null : ToDto(folder.Auth));
     }
 
     public static FolderDefinition ToDomain(FolderDto dto)
@@ -172,7 +175,8 @@ public static class ContractMapper
             Id = dto.Id.Trim(),
             Name = dto.Name.Trim(),
             RelativePath = dto.RelativePath ?? string.Empty,
-            ItemOrder = dto.ItemOrder is null ? [] : [.. dto.ItemOrder]
+            ItemOrder = dto.ItemOrder is null ? [] : [.. dto.ItemOrder],
+            Auth = dto.Auth is null ? null : ToDomain(dto.Auth)
         };
     }
 
@@ -191,7 +195,8 @@ public static class ContractMapper
             Headers = request.Headers.Select(ToDto).ToArray(),
             Variables = request.Variables.Select(ToDtoPlainVariable).ToArray(),
             Body = ToDto(request.Body),
-            Transport = request.Transport is null ? null : ToDto(request.Transport)
+            Transport = request.Transport is null ? null : ToDto(request.Transport),
+            Auth = request.Auth is null ? null : ToDto(request.Auth)
         };
     }
 
@@ -225,7 +230,8 @@ public static class ContractMapper
             Headers = dto.Headers?.Select(ToDomain).ToArray() ?? [],
             Variables = dto.Variables?.Select(ToDomainRequestVariable).ToArray() ?? [],
             Body = dto.Body is null ? HttpRequestBody.None : ToDomain(dto.Body),
-            Transport = dto.Transport is null ? null : ToDomain(dto.Transport)
+            Transport = dto.Transport is null ? null : ToDomain(dto.Transport),
+            Auth = dto.Auth is null ? null : ToDomain(dto.Auth)
         };
     }
 
@@ -420,7 +426,8 @@ public static class ContractMapper
                     v.Key,
                     v.SourceLayer.ToString(),
                     v.IsSecret,
-                    v.ResolvedValuePreview))
+                    v.ResolvedValuePreview,
+                    v.IsDynamic))
                 .ToArray(),
             [.. report.UnresolvedVariables],
             [.. report.CyclicVariables],
@@ -436,6 +443,83 @@ public static class ContractMapper
             diagnostic.RelativePath,
             diagnostic.Kind.ToString(),
             diagnostic.Message);
+    }
+
+    public static AuthDefinitionDto ToDto(AuthDefinition auth)
+    {
+        ArgumentNullException.ThrowIfNull(auth);
+
+        return new AuthDefinitionDto(
+            ToCamelEnum(auth.Type),
+            auth.Token,
+            auth.Prefix,
+            auth.Username,
+            auth.Password,
+            auth.Key,
+            auth.Value,
+            ToCamelEnum(auth.Placement),
+            auth.TokenUrl,
+            auth.ClientId,
+            auth.ClientSecret,
+            auth.Scope,
+            auth.Audience,
+            ToCamelEnum(auth.ClientAuthMode));
+    }
+
+    public static AuthDefinition ToDomain(AuthDefinitionDto dto)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+
+        AuthType type = ParseAuthType(dto.Type);
+        return type switch
+        {
+            AuthType.Inherit => AuthDefinition.Inherit,
+            AuthType.None => AuthDefinition.None,
+            AuthType.Bearer => new AuthDefinition
+            {
+                Type = AuthType.Bearer,
+                Token = dto.Token,
+                Prefix = string.IsNullOrWhiteSpace(dto.Prefix) ? "Bearer" : dto.Prefix
+            },
+            AuthType.Basic => AuthDefinition.CreateBasic(dto.Username, dto.Password),
+            AuthType.ApiKey => new AuthDefinition
+            {
+                Type = AuthType.ApiKey,
+                Key = dto.Key,
+                Value = dto.Value,
+                Placement = string.Equals(dto.Placement, "query", StringComparison.OrdinalIgnoreCase)
+                    ? ApiKeyPlacement.Query
+                    : ApiKeyPlacement.Header
+            },
+            AuthType.OAuth2ClientCredentials => new AuthDefinition
+            {
+                Type = AuthType.OAuth2ClientCredentials,
+                TokenUrl = dto.TokenUrl,
+                ClientId = dto.ClientId,
+                ClientSecret = dto.ClientSecret,
+                Scope = dto.Scope,
+                Audience = dto.Audience,
+                ClientAuthMode = string.Equals(dto.ClientAuthMode, "basicHeader", StringComparison.OrdinalIgnoreCase)
+                    ? OAuth2ClientAuthMode.BasicHeader
+                    : OAuth2ClientAuthMode.Body
+            },
+            _ => AuthDefinition.Inherit
+        };
+    }
+
+    private static AuthType ParseAuthType(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return AuthType.Inherit;
+        }
+
+        if (Enum.TryParse(raw.Trim(), ignoreCase: true, out AuthType parsed) && Enum.IsDefined(parsed))
+        {
+            return parsed;
+        }
+
+        throw new ApplicationErrorException(IpcErrorCodes.InvalidParams, $"Unsupported auth type: '{raw}'.");
     }
 
     public static TransportProfileDto ToDto(TransportProfile profile)

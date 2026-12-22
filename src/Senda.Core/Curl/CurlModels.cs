@@ -23,7 +23,8 @@ public sealed record CurlImportResult(
 public sealed record CurlExportOptions(
     CurlExportMode Mode = CurlExportMode.Resolved,
     CurlShellFormat Format = CurlShellFormat.Bash,
-    bool RevealSecrets = false);
+    bool RevealSecrets = false,
+    AuthDefinition? EffectiveAuth = null);
 
 public sealed record CurlExportResult(
     string Command,

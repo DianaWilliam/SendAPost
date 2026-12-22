@@ -12,4 +12,5 @@ public sealed record RequestDefinition
     public IReadOnlyList<VariableDefinition> Variables { get; init; } = [];
     public HttpRequestBody Body { get; init; } = HttpRequestBody.None;
     public TransportProfile? Transport { get; init; }
+    public AuthDefinition? Auth { get; init; }
 }

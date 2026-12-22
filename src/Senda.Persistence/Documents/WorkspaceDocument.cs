@@ -7,4 +7,5 @@ public sealed record WorkspaceDocument
     public string Name { get; init; } = string.Empty;
     public TransportProfileDocument? DefaultTransport { get; init; }
     public IReadOnlyList<VariableEntryDocument>? Variables { get; init; }
+    public AuthDocument? Auth { get; init; }
 }

@@ -2,7 +2,9 @@ using Senda.Application.Contracts;
 using Senda.Application.Ipc;
 using Senda.Application.State;
 using Senda.Core.Domain;
+using Senda.Core.Import;
 using Senda.Persistence.Documents;
+using Senda.Persistence.FileSystem;
 using Senda.Persistence.Repositories;
 
 namespace Senda.Application.Services;
@@ -76,6 +78,12 @@ public interface IWorkspaceService
         CancellationToken cancellationToken = default);
 
     RevealSecretResultDto RevealSecret(RevealSecretParams request);
+
+    PreviewImportResultDto PreviewImport(PreviewImportParams request);
+
+    Task<ApplyImportResultDto> ApplyImportAsync(
+        ApplyImportParams request,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class WorkspaceService : IWorkspaceService
@@ -934,6 +942,277 @@ public sealed class WorkspaceService : IWorkspaceService
                     $"Custom theme color '{fieldName}' must be a valid #RRGGBB hex value.");
             }
         }
+    }
+
+    public PreviewImportResultDto PreviewImport(PreviewImportParams request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        string? rawContent = request.Content;
+        if (string.IsNullOrWhiteSpace(rawContent) && !string.IsNullOrWhiteSpace(request.FilePath))
+        {
+            if (!File.Exists(request.FilePath))
+            {
+                return new PreviewImportResultDto(
+                    false,
+                    "auto",
+                    string.Empty,
+                    0,
+                    0,
+                    0,
+                    [],
+                    [],
+                    [],
+                    [],
+                    $"File not found: '{request.FilePath}'.");
+            }
+
+            rawContent = File.ReadAllText(request.FilePath);
+        }
+
+        ImportFormat format = ParseImportFormat(request.Format);
+        ImportPreviewResult preview = CollectionImportDetector.Import(rawContent ?? string.Empty, format);
+        if (!preview.IsSuccess)
+        {
+            return new PreviewImportResultDto(
+                false,
+                preview.DetectedFormat.ToString(),
+                preview.SourceName,
+                0,
+                0,
+                0,
+                [],
+                [],
+                preview.Warnings.Select(ToDto).ToArray(),
+                [],
+                preview.ErrorMessage);
+        }
+
+        var collisions = new List<string>();
+        WorkspaceSnapshot? workspace = _session.CurrentWorkspace;
+        if (workspace is not null)
+        {
+            var existingRequestPaths = new HashSet<string>(
+                workspace.Requests.Select(r => r.RelativePath.Replace('\\', '/')),
+                StringComparer.OrdinalIgnoreCase);
+
+            string baseFolder = NormalizeTargetFolder(request.TargetFolderRelativePath);
+            foreach (ImportedRequest imported in preview.Requests)
+            {
+                string folderPart = CombineFolderPaths(baseFolder, imported.FolderRelativePath);
+                string slug = SlugGenerator.GenerateSlug(imported.Request.Name);
+                string candidate = $"{folderPart}/{slug}{SchemaConstants.RequestFileExtension}";
+                if (existingRequestPaths.Contains(candidate))
+                {
+                    collisions.Add(candidate);
+                }
+            }
+        }
+
+        return new PreviewImportResultDto(
+            true,
+            preview.DetectedFormat.ToString(),
+            preview.SourceName,
+            preview.Folders.Count,
+            preview.Requests.Count,
+            preview.Variables.Count,
+            preview.Folders
+                .Select(f => new ImportedFolderSummaryDto(f.Name, f.RelativePath, f.Auth?.Type.ToString()))
+                .ToArray(),
+            preview.Requests
+                .Select(r => new ImportedRequestSummaryDto(
+                    r.Request.Name,
+                    r.Request.Method,
+                    r.Request.UrlTemplate,
+                    r.FolderRelativePath))
+                .ToArray(),
+            preview.Warnings.Select(ToDto).ToArray(),
+            collisions);
+    }
+
+    public async Task<ApplyImportResultDto> ApplyImportAsync(
+        ApplyImportParams request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        WorkspaceSnapshot workspace = _session.CurrentWorkspace
+            ?? throw new ApplicationErrorException(IpcErrorCodes.NotFound, "No workspace is currently open.");
+
+        string? rawContent = request.Content;
+        if (string.IsNullOrWhiteSpace(rawContent) && !string.IsNullOrWhiteSpace(request.FilePath))
+        {
+            if (!File.Exists(request.FilePath))
+            {
+                return new ApplyImportResultDto(
+                    false,
+                    0,
+                    0,
+                    null,
+                    [],
+                    null,
+                    $"File not found: '{request.FilePath}'.");
+            }
+
+            rawContent = await File.ReadAllTextAsync(request.FilePath, cancellationToken).ConfigureAwait(false);
+        }
+
+        ImportFormat format = ParseImportFormat(request.Format);
+        ImportPreviewResult preview = CollectionImportDetector.Import(rawContent ?? string.Empty, format);
+        if (!preview.IsSuccess)
+        {
+            return new ApplyImportResultDto(
+                false,
+                0,
+                0,
+                null,
+                preview.Warnings.Select(ToDto).ToArray(),
+                null,
+                preview.ErrorMessage);
+        }
+
+        string baseFolder = NormalizeTargetFolder(request.TargetFolderRelativePath);
+        int createdFolders = 0;
+        int createdRequests = 0;
+        string? createdEnvName = null;
+
+        var knownFolderPaths = new HashSet<string>(
+            workspace.Folders.Select(f => f.Value.RelativePath.Replace('\\', '/').Trim('/')),
+            StringComparer.OrdinalIgnoreCase);
+
+        var folderPathMap = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (ImportedFolder importedFolder in preview.Folders)
+        {
+            string relativeFolderPath = CombineFolderPaths(baseFolder, importedFolder.RelativePath);
+            folderPathMap[importedFolder.RelativePath] = relativeFolderPath;
+
+            if (knownFolderPaths.Contains(relativeFolderPath) && importedFolder.Auth is null)
+            {
+                continue;
+            }
+
+            var folderDef = new FolderDefinition
+            {
+                Id = Guid.NewGuid().ToString(),
+                Name = importedFolder.Name,
+                RelativePath = relativeFolderPath,
+                Auth = importedFolder.Auth
+            };
+
+            await _workspaceRepository.SaveFolderAsync(workspace.RootPath, folderDef, cancellationToken).ConfigureAwait(false);
+            knownFolderPaths.Add(relativeFolderPath);
+            createdFolders++;
+        }
+
+        foreach (ImportedRequest importedReq in preview.Requests)
+        {
+            string folderRel = string.IsNullOrWhiteSpace(importedReq.FolderRelativePath)
+                ? baseFolder
+                : folderPathMap.TryGetValue(importedReq.FolderRelativePath, out string? mapped)
+                    ? mapped
+                    : CombineFolderPaths(baseFolder, importedReq.FolderRelativePath);
+
+            RequestDefinition toSave = importedReq.Request with { Id = Guid.NewGuid().ToString() };
+            await _workspaceRepository.SaveRequestAsync(workspace.RootPath, toSave, folderRel, existingRelativePath: null, cancellationToken).ConfigureAwait(false);
+            createdRequests++;
+        }
+
+        if (request.ImportVariablesAsEnvironment && preview.Environment is not null && preview.Environment.Variables.Count > 0)
+        {
+            string envName = string.IsNullOrWhiteSpace(request.EnvironmentName)
+                ? preview.Environment.Name
+                : request.EnvironmentName.Trim();
+
+            var envDef = new EnvironmentDefinition
+            {
+                Id = Guid.NewGuid().ToString(),
+                Name = envName,
+                Variables = preview.Environment.Variables
+            };
+
+            await _workspaceRepository.SaveEnvironmentAsync(workspace.RootPath, envDef, existingRelativePath: null, cancellationToken).ConfigureAwait(false);
+            createdEnvName = envName;
+        }
+
+        WorkspaceLoadResult reloaded = await _session.ReloadCurrentWorkspaceAsync(cancellationToken).ConfigureAwait(false);
+
+        return new ApplyImportResultDto(
+            true,
+            createdFolders,
+            createdRequests,
+            createdEnvName,
+            preview.Warnings.Select(ToDto).ToArray(),
+            ContractMapper.ToDto(reloaded.Snapshot!, reloaded.Diagnostics, _session.ActiveEnvironmentId));
+    }
+
+    private static ImportFormat ParseImportFormat(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw) || string.Equals(raw, "auto", StringComparison.OrdinalIgnoreCase))
+        {
+            return ImportFormat.Auto;
+        }
+
+        if (string.Equals(raw, "postman", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(raw, "postmanV21", StringComparison.OrdinalIgnoreCase))
+        {
+            return ImportFormat.PostmanV21;
+        }
+
+        if (string.Equals(raw, "openapi", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(raw, "openApi3Json", StringComparison.OrdinalIgnoreCase))
+        {
+            return ImportFormat.OpenApi3Json;
+        }
+
+        return ImportFormat.Auto;
+    }
+
+    private static ImportWarningDto ToDto(ImportWarning w) =>
+        new(w.Code, w.Message, w.Path, w.Severity.ToString().ToLowerInvariant());
+
+    private static string NormalizeTargetFolder(string? target)
+    {
+        if (string.IsNullOrWhiteSpace(target))
+        {
+            return SchemaConstants.CollectionsDirectoryName;
+        }
+
+        string cleaned = target.Replace('\\', '/').Trim('/');
+        if (!cleaned.StartsWith(SchemaConstants.CollectionsDirectoryName, StringComparison.OrdinalIgnoreCase))
+        {
+            return $"{SchemaConstants.CollectionsDirectoryName}/{cleaned}";
+        }
+
+        return cleaned;
+    }
+
+    private static string CombineFolderPaths(string baseFolder, string relativeSubFolder)
+    {
+        if (string.IsNullOrWhiteSpace(relativeSubFolder))
+        {
+            return baseFolder;
+        }
+
+        string[] segments = relativeSubFolder
+            .Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries)
+            .Select(s => SlugGenerator.GenerateSlug(s))
+            .ToArray();
+
+        return segments.Length == 0 ? baseFolder : $"{baseFolder}/{string.Join('/', segments)}";
+    }
+
+    private static string EnsureUniqueRequestPath(string folderRelPath, string baseSlug, HashSet<string> knownPaths)
+    {
+        string candidate = $"{folderRelPath}/{baseSlug}{SchemaConstants.RequestFileExtension}";
+        int suffix = 2;
+        while (knownPaths.Contains(candidate))
+        {
+            candidate = $"{folderRelPath}/{baseSlug}-{suffix}{SchemaConstants.RequestFileExtension}";
+            suffix++;
+        }
+
+        return candidate;
     }
 
     private static string GetPlatformName()

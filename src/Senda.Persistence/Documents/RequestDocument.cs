@@ -13,4 +13,5 @@ public sealed record RequestDocument
     public IReadOnlyList<VariableEntryDocument>? Variables { get; init; }
     public RequestBodyDocument? Body { get; init; }
     public TransportProfileDocument? Transport { get; init; }
+    public AuthDocument? Auth { get; init; }
 }

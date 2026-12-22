@@ -67,5 +67,11 @@ public sealed class WorkspaceIpcModule : IIpcHandlerModule
 
         registry.Register<SaveFolderParams>("folder.save", async (p, ct) =>
             await _workspaceService.SaveFolderAsync(p, ct).ConfigureAwait(false));
+
+        registry.RegisterSync<PreviewImportParams>("workspace.previewImport", p =>
+            _workspaceService.PreviewImport(p));
+
+        registry.Register<ApplyImportParams>("workspace.applyImport", async (p, ct) =>
+            await _workspaceService.ApplyImportAsync(p, ct).ConfigureAwait(false));
     }
 }

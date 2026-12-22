@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/Senda.Application/Senda.Application.csproj" />
+    <Project Path="src/Senda.Cli/Senda.Cli.csproj" />
     <Project Path="src/Senda.Core/Senda.Core.csproj" />
     <Project Path="src/Senda.Desktop/Senda.Desktop.csproj" />
     <Project Path="src/Senda.Persistence/Senda.Persistence.csproj" />
@@ -8,6 +9,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Senda.Application.Tests/Senda.Application.Tests.csproj" />
+    <Project Path="tests/Senda.Cli.Tests/Senda.Cli.Tests.csproj" />
     <Project Path="tests/Senda.Core.Tests/Senda.Core.Tests.csproj" />
     <Project Path="tests/Senda.Desktop.Tests/Senda.Desktop.Tests.csproj" />
     <Project Path="tests/Senda.Persistence.Tests/Senda.Persistence.Tests.csproj" />
