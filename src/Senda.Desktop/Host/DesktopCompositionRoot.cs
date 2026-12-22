@@ -29,6 +29,7 @@ public sealed class DesktopCompositionRoot : IDisposable
     private readonly RunnerService _runnerService;
     private readonly LoadTestService _loadTestService;
     private readonly LoadHistoryStore _loadHistoryStore;
+    private readonly HttpHistoryStore _httpHistoryStore;
     private readonly TerminalService _terminalService;
     private readonly PhotinoIpcBridge _bridge;
 
@@ -85,12 +86,14 @@ public sealed class DesktopCompositionRoot : IDisposable
             nativeDialogService,
             shellExplorerService);
 
+        _httpHistoryStore = new HttpHistoryStore(serializer, atomicFileWriter);
         var requestExecutionService = new RequestExecutionService(
             _session,
             requestResolver,
             httpExecutor,
             responseStore,
-            _executionTracker);
+            _executionTracker,
+            httpHistoryStore: _httpHistoryStore);
 
         var variableInspectionService = new VariableInspectionService(
             _session,
@@ -175,6 +178,7 @@ public sealed class DesktopCompositionRoot : IDisposable
         _loadTestService.Dispose();
         _runnerService.Dispose();
         _loadHistoryStore.Dispose();
+        _httpHistoryStore.Dispose();
         _responseInspectionService.Dispose();
         _session.Dispose();
         _executionTracker.Dispose();

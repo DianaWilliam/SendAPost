@@ -1,6 +1,8 @@
 using System.Text.Json;
+using Senda.Core.Domain;
 using Senda.Desktop.Bridge;
 using Senda.Desktop.Host;
+using Senda.Persistence.Repositories;
 
 namespace Senda.Desktop.Tests;
 
@@ -44,6 +46,55 @@ public sealed class DesktopCompositionRootTests
         using JsonDocument runSnapDoc = JsonDocument.Parse(runSnapJson);
         Assert.Equal("run-missing", runSnapDoc.RootElement.GetProperty("id").GetString());
         Assert.Equal("NOT_FOUND", runSnapDoc.RootElement.GetProperty("error").GetProperty("code").GetString());
+    }
+
+    [Fact]
+    public async Task Dispatcher_ListsHttpHistoryFromWorkspaceStore()
+    {
+        using var tempDir = new TempDirectory();
+        string workspacePath = Path.Combine(tempDir.FullPath, "ws");
+        var options = new DesktopHostOptions
+        {
+            WwwRootPath = Path.Combine(tempDir.FullPath, "wwwroot"),
+            GlobalConfigDirectory = Path.Combine(tempDir.FullPath, "config")
+        };
+
+        using var root = new DesktopCompositionRoot(options, new NoOpWebViewTransport());
+
+        string initPayload = JsonSerializer.Serialize(new
+        {
+            id = "init-1",
+            method = "workspace.init",
+            @params = new { rootPath = workspacePath, workspaceName = "History Test" }
+        });
+        string initResponse = await root.Dispatcher.DispatchJsonAsync(initPayload);
+        using JsonDocument initDoc = JsonDocument.Parse(initResponse);
+        Assert.False(initDoc.RootElement.TryGetProperty("error", out _));
+
+        using var historyStore = new HttpHistoryStore();
+        await historyStore.AppendAsync(
+            workspacePath,
+            new HttpHistoryEntry
+            {
+                Id = "hist-1",
+                TimestampUtc = DateTimeOffset.UtcNow,
+                RequestName = "Get Users",
+                Method = "GET",
+                ResolvedUrl = "https://example.com/users",
+                StatusCode = 200,
+                DurationMs = 42.5,
+                ResponseBytes = 128
+            });
+
+        string listResponse = await root.Dispatcher.DispatchJsonAsync(
+            """{"id":"hist-list-1","method":"history.list","params":{"limit":10}}""");
+        using JsonDocument listDoc = JsonDocument.Parse(listResponse);
+        Assert.False(listDoc.RootElement.TryGetProperty("error", out _));
+
+        JsonElement entries = listDoc.RootElement.GetProperty("result").GetProperty("entries");
+        Assert.Equal(1, entries.GetArrayLength());
+        Assert.Equal("hist-1", entries[0].GetProperty("id").GetString());
+        Assert.Equal("Get Users", entries[0].GetProperty("requestName").GetString());
     }
 
     private sealed class NoOpWebViewTransport : IWebViewTransport
