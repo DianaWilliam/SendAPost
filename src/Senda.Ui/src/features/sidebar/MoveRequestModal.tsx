@@ -1,5 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import { Folder, FolderInput, X } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import {
@@ -9,6 +10,7 @@ import {
 } from '../../utils/treeBuilder';
 
 export function MoveRequestModal() {
+  const { t } = useTranslation();
   const targetRelativePath = useUiStore((s) => s.moveRequestModalPath);
   const setTargetRelativePath = useUiStore((s) => s.setMoveRequestModalPath);
   const workspace = useWorkspaceStore((s) => s.workspace);
@@ -68,19 +70,21 @@ export function MoveRequestModal() {
     >
       <div
         role="dialog"
-        aria-label="Move Request to Folder"
+        aria-label={t('sidebar.moveModalAria')}
         className="w-full max-w-sm overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-100">
             <FolderInput className="h-4 w-4 shrink-0 text-blue-400" />
-            <span className="truncate">Move &quot;{requestEntry.request.name}&quot;</span>
+            <span className="truncate">
+              {t('sidebar.moveModalTitle', { name: requestEntry.request.name })}
+            </span>
           </div>
           <button
             type="button"
             onClick={() => setTargetRelativePath(null)}
             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-            aria-label="Close move dialog"
+            aria-label={t('sidebar.moveModalCloseAria')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -99,16 +103,16 @@ export function MoveRequestModal() {
           >
             <span className="flex items-center gap-2">
               <Folder className="h-3.5 w-3.5 text-slate-400" />
-              Root (collections/)
+              {t('sidebar.rootCollections')}
             </span>
             {currentFolder === '' && (
-              <span className="text-[10px] text-slate-500">Current</span>
+              <span className="text-[10px] text-slate-500">{t('common.current')}</span>
             )}
           </button>
 
           {folderPaths.length === 0 ? (
             <div className="px-2.5 py-3 text-center text-slate-500">
-              No folders yet. Create a folder in the sidebar first.
+              {t('sidebar.noFoldersYet')}
             </div>
           ) : (
             folderPaths.map((folderPath) => {
@@ -132,7 +136,9 @@ export function MoveRequestModal() {
                     <span className="truncate font-mono text-[11px]">{folderPath}</span>
                   </span>
                   {isCurrent && (
-                    <span className="shrink-0 text-[10px] text-slate-500">Current</span>
+                    <span className="shrink-0 text-[10px] text-slate-500">
+                      {t('common.current')}
+                    </span>
                   )}
                 </button>
               );

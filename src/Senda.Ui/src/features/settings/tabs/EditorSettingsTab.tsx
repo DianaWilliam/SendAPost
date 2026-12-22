@@ -1,19 +1,19 @@
 import { useSettingsStore } from '../../../state/settingsStore';
+import { useTranslation } from '../../../i18n';
 
 export function EditorSettingsTab() {
+  const { t } = useTranslation();
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
   return (
     <div className="space-y-4">
-      <h3 className="text-sm font-semibold text-slate-100">Editor Preferences</h3>
+      <h3 className="text-sm font-semibold text-slate-100">{t('settings.editorPrefsTitle')}</h3>
 
       <label className="flex items-center justify-between gap-4 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
         <div>
-          <div className="font-medium text-slate-200">Word Wrap</div>
-          <div className="text-[11px] text-slate-400">
-            Wrap long lines inside JSON/XML request and response editors.
-          </div>
+          <div className="font-medium text-slate-200">{t('settings.wordWrap')}</div>
+          <div className="text-[11px] text-slate-400">{t('settings.wordWrapDesc')}</div>
         </div>
         <input
           type="checkbox"
@@ -30,10 +30,8 @@ export function EditorSettingsTab() {
 
       <label className="flex items-center justify-between gap-4 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
         <div>
-          <div className="font-medium text-slate-200">Auto-format JSON responses</div>
-          <div className="text-[11px] text-slate-400">
-            Automatically pretty-print valid JSON bodies in the response viewer.
-          </div>
+          <div className="font-medium text-slate-200">{t('settings.autoFormatJson')}</div>
+          <div className="text-[11px] text-slate-400">{t('settings.autoFormatJsonDesc')}</div>
         </div>
         <input
           type="checkbox"
@@ -50,10 +48,8 @@ export function EditorSettingsTab() {
 
       <label className="flex items-center justify-between gap-4 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
         <div>
-          <div className="font-medium text-slate-200">Tab Size</div>
-          <div className="text-[11px] text-slate-400">
-            Number of spaces per tab in CodeMirror editors.
-          </div>
+          <div className="font-medium text-slate-200">{t('settings.tabSize')}</div>
+          <div className="text-[11px] text-slate-400">{t('settings.tabSizeDesc')}</div>
         </div>
         <select
           value={settings.editor.tabSize}
@@ -65,9 +61,9 @@ export function EditorSettingsTab() {
           }
           className="rounded border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
         >
-          <option value={2}>2 spaces</option>
-          <option value={4}>4 spaces</option>
-          <option value={8}>8 spaces</option>
+          <option value={2}>{t('settings.tabSpaces', { count: 2 })}</option>
+          <option value={4}>{t('settings.tabSpaces', { count: 4 })}</option>
+          <option value={8}>{t('settings.tabSpaces', { count: 8 })}</option>
         </select>
       </label>
     </div>

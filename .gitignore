@@ -137,6 +137,8 @@ _NCrunch*
 # =========================
 src/Senda.Ui/node_modules/
 src/Senda.Ui/dist/
+src/Senda.Ui/playwright-report/
+src/Senda.Ui/test-results/
 src/Senda.Desktop/wwwroot/assets/
 
 # =========================

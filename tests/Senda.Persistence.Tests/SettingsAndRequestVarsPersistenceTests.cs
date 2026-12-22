@@ -113,4 +113,68 @@ public sealed class SettingsAndRequestVarsPersistenceTests
             Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task GlobalConfigStore_HandlesLegacyInvalidAndPtBrLanguage()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"senda-lang-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            string configPath = Path.Combine(tempRoot, SchemaConstants.GlobalConfigFileName);
+
+            // Legacy global.senda.json without settings.language -> defaults to "en"
+            const string legacyJson = """
+                {
+                  "schemaVersion": 1,
+                  "settings": {
+                    "general": {
+                      "reopenLastWorkspace": true,
+                      "confirmUnsavedTabClose": true
+                    }
+                  }
+                }
+                """;
+            await File.WriteAllTextAsync(configPath, legacyJson);
+
+            using var store = new GlobalConfigStore(baseDirectory: tempRoot);
+            GlobalConfig legacyLoaded = await store.LoadAsync();
+            Assert.Equal(AppSettings.DefaultLanguage, legacyLoaded.Settings.Language);
+
+            // Invalid language in global.senda.json -> normalizes to "en"
+            const string invalidJson = """
+                {
+                  "schemaVersion": 1,
+                  "settings": {
+                    "language": "fr-FR"
+                  }
+                }
+                """;
+            await File.WriteAllTextAsync(configPath, invalidJson);
+
+            GlobalConfig invalidLoaded = await store.LoadAsync();
+            Assert.Equal(AppSettings.DefaultLanguage, invalidLoaded.Settings.Language);
+
+            // "pt-BR" round-trips cleanly
+            await store.SaveAsync(new GlobalConfig
+            {
+                Settings = new AppSettings { Language = "pt-BR" }
+            });
+
+            GlobalConfig ptBrLoaded = await store.LoadAsync();
+            Assert.Equal("pt-BR", ptBrLoaded.Settings.Language);
+
+            // Normalization edge cases
+            Assert.Equal("en", AppSettings.NormalizeLanguage(null));
+            Assert.Equal("en", AppSettings.NormalizeLanguage("   "));
+            Assert.Equal("en", AppSettings.NormalizeLanguage("EN"));
+            Assert.Equal("en", AppSettings.NormalizeLanguage("fr-FR"));
+            Assert.Equal("pt-BR", AppSettings.NormalizeLanguage("pt-br"));
+            Assert.Equal("pt-BR", AppSettings.NormalizeLanguage(" pt_BR "));
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }

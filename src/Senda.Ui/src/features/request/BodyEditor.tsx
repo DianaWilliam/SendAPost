@@ -1,5 +1,6 @@
 import { Plus, Trash2, Wand2 } from 'lucide-react';
 import { CodeEditor, type CodeEditorLanguage } from '../../editor/CodeEditor';
+import { useTranslation } from '../../i18n';
 import type {
   InspectedVariableDto,
   MultipartFieldDto,
@@ -26,21 +27,16 @@ function inferRawLanguage(contentType: string | null | undefined): CodeEditorLan
   return 'text';
 }
 
-const BODY_TYPES: Array<{ value: RequestBodyType; label: string }> = [
-  { value: 'none', label: 'None' },
-  { value: 'json', label: 'JSON' },
-  { value: 'raw', label: 'Raw Text' },
-  { value: 'formUrlEncoded', label: 'Form URL-Encoded' },
-  { value: 'multipart', label: 'Multipart' },
-];
-
-export function BodyEditor({
-  body,
-  onChange,
-  documentKey = 'body',
-  variables,
-}: BodyEditorProps) {
+export function BodyEditor({ body, onChange, documentKey = 'body', variables }: BodyEditorProps) {
+  const { t } = useTranslation();
   const currentType = (body.type ?? 'none') as RequestBodyType;
+  const bodyTypes: Array<{ value: RequestBodyType; label: string }> = [
+    { value: 'none', label: t('body.none') },
+    { value: 'json', label: t('body.json') },
+    { value: 'raw', label: t('body.raw') },
+    { value: 'formUrlEncoded', label: t('body.formUrlEncoded') },
+    { value: 'multipart', label: t('body.multipart') },
+  ];
 
   const handleTypeChange = (nextType: RequestBodyType) => {
     if (nextType === currentType) {
@@ -115,7 +111,7 @@ export function BodyEditor({
     <div className="flex h-full flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-slate-900/80 p-1">
-          {BODY_TYPES.map((option) => (
+          {bodyTypes.map((option) => (
             <button
               key={option.value}
               type="button"
@@ -136,17 +132,17 @@ export function BodyEditor({
             type="button"
             onClick={handleFormatJson}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs text-slate-300 hover:bg-slate-800"
-            title="Format valid JSON"
+            title={t('body.formatJsonTitle')}
           >
             <Wand2 className="h-3.5 w-3.5" />
-            Format JSON
+            {t('body.formatJson')}
           </button>
         )}
       </div>
 
       {currentType === 'none' && (
         <div className="rounded-lg border border-dashed border-slate-800 px-4 py-8 text-center text-xs text-slate-500">
-          This request does not send a body payload.
+          {t('body.noneHint')}
         </div>
       )}
 
@@ -161,20 +157,18 @@ export function BodyEditor({
           placeholder={'{\n  "key": "{{value}}"\n}'}
           minHeight="240px"
           className="flex-1"
-          ariaLabel="JSON Request Body"
+          ariaLabel={t('body.jsonAria')}
         />
       )}
 
       {currentType === 'raw' && (
         <div className="flex flex-1 flex-col gap-2">
           <div className="flex items-center gap-2">
-            <span className="text-xs text-slate-400">Content-Type</span>
+            <span className="text-xs text-slate-400">{t('body.contentType')}</span>
             <input
               type="text"
               value={body.contentType ?? 'text/plain'}
-              onChange={(e) =>
-                onChange({ ...body, type: 'raw', contentType: e.target.value })
-              }
+              onChange={(e) => onChange({ ...body, type: 'raw', contentType: e.target.value })}
               placeholder="text/plain"
               className="w-64 rounded-md border border-slate-800 bg-slate-950 px-2.5 py-1 font-mono text-xs text-slate-100 focus:border-blue-500/70 focus:outline-none"
             />
@@ -186,10 +180,10 @@ export function BodyEditor({
             documentKey={`${documentKey}:raw`}
             variables={variables}
             enableVariables
-            placeholder="Raw request payload..."
+            placeholder={t('body.rawPlaceholder')}
             minHeight="210px"
             className="flex-1"
-            ariaLabel="Raw Request Body"
+            ariaLabel={t('body.rawAria')}
           />
         </div>
       )}
@@ -203,9 +197,9 @@ export function BodyEditor({
           variables={variables}
           enableTemplateValues
           documentKeyPrefix={`${documentKey}:form`}
-          keyPlaceholder="Field"
-          valuePlaceholder="Value"
-          emptyLabel="No form fields added yet."
+          keyPlaceholder={t('body.formField')}
+          valuePlaceholder={t('common.value')}
+          emptyLabel={t('body.emptyFormFields')}
         />
       )}
 
@@ -213,17 +207,17 @@ export function BodyEditor({
         <div className="flex flex-col gap-2">
           {parts.length === 0 ? (
             <div className="rounded-lg border border-dashed border-slate-800 px-3 py-5 text-center text-xs text-slate-500">
-              No multipart parts configured.
+              {t('body.emptyMultipart')}
             </div>
           ) : (
             <div className="overflow-hidden rounded-lg border border-slate-800">
               <table className="w-full border-collapse text-left text-xs">
                 <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
                   <tr>
-                    <th className="w-9 px-2 py-2 text-center">On</th>
-                    <th className="w-24 px-2 py-2">Kind</th>
-                    <th className="px-2 py-2">Name</th>
-                    <th className="px-2 py-2">Value / File Path</th>
+                    <th className="w-9 px-2 py-2 text-center">{t('common.on')}</th>
+                    <th className="w-24 px-2 py-2">{t('body.multipartKind')}</th>
+                    <th className="px-2 py-2">{t('body.multipartName')}</th>
+                    <th className="px-2 py-2">{t('body.multipartValueOrPath')}</th>
                     <th className="w-9 px-2 py-2" />
                   </tr>
                 </thead>
@@ -244,8 +238,8 @@ export function BodyEditor({
                           onChange={(e) => updatePart(index, { kind: e.target.value })}
                           className="w-full rounded border border-slate-700 bg-slate-900 px-1.5 py-1 text-xs text-slate-200 focus:outline-none"
                         >
-                          <option value="text">Text</option>
-                          <option value="file">File</option>
+                          <option value="text">{t('body.multipartText')}</option>
+                          <option value="file">{t('body.multipartFile')}</option>
                         </select>
                       </td>
                       <td className="px-1.5 py-1.5">
@@ -263,7 +257,7 @@ export function BodyEditor({
                             type="text"
                             value={part.filePath ?? ''}
                             onChange={(e) => updatePart(index, { filePath: e.target.value })}
-                            placeholder="Relative or absolute file path"
+                            placeholder={t('body.multipartFilePathPlaceholder')}
                             className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
                           />
                         ) : (
@@ -271,7 +265,7 @@ export function BodyEditor({
                             type="text"
                             value={part.value ?? ''}
                             onChange={(e) => updatePart(index, { value: e.target.value })}
-                            placeholder="Part value"
+                            placeholder={t('body.multipartValuePlaceholder')}
                             className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
                           />
                         )}
@@ -281,7 +275,7 @@ export function BodyEditor({
                           type="button"
                           onClick={() => removePart(index)}
                           className="rounded p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300"
-                          aria-label={`Remove part ${index + 1}`}
+                          aria-label={t('body.removePartAria', { index: index + 1 })}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -300,7 +294,7 @@ export function BodyEditor({
               className="inline-flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800"
             >
               <Plus className="h-3.5 w-3.5" />
-              Add Part
+              {t('body.addPart')}
             </button>
           </div>
         </div>

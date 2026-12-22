@@ -1,5 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RefreshCw, RotateCcw } from 'lucide-react';
+import { translate } from '../../i18n';
+import { useSettingsStore } from '../../state/settingsStore';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -18,7 +20,8 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   };
 
   public static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    const message = error?.message?.trim() || 'An unexpected rendering error occurred.';
+    const language = useSettingsStore.getState().settings.language;
+    const message = error?.message?.trim() || translate(language, 'modals.errorDefaultMsg');
     return {
       hasError: true,
       errorMessage: message.length > 240 ? `${message.slice(0, 240)}...` : message,
@@ -46,9 +49,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return this.props.children;
     }
 
+    const language = useSettingsStore.getState().settings.language;
     const title = this.props.scope
-      ? `Something went wrong in ${this.props.scope}`
-      : 'Something went wrong';
+      ? translate(language, 'modals.errorTitleWithScope', { scope: this.props.scope })
+      : translate(language, 'modals.errorTitleGeneric');
 
     return (
       <div
@@ -71,7 +75,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
           >
             <RotateCcw className="h-3.5 w-3.5" />
-            Try again
+            {translate(language, 'modals.tryAgain')}
           </button>
           <button
             type="button"
@@ -79,7 +83,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
           >
             <RefreshCw className="h-3.5 w-3.5" />
-            Reload app
+            {translate(language, 'modals.reloadApp')}
           </button>
         </div>
       </div>

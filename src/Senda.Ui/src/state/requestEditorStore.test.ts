@@ -9,10 +9,7 @@ import type {
 import { EPHEMERAL_DRAFTS_STORAGE_KEY } from '../utils/storage';
 import { useRequestEditorStore } from './requestEditorStore';
 import { useUiStore } from './uiStore';
-import {
-  resetWorkspaceBootstrapGuardForTests,
-  useWorkspaceStore,
-} from './workspaceStore';
+import { resetWorkspaceBootstrapGuardForTests, useWorkspaceStore } from './workspaceStore';
 
 function createPersistedRequest(
   id: string,
@@ -154,8 +151,18 @@ describe('requestEditorStore & workspaceStore regressions', () => {
   });
 
   it('preserves unsaved edits in dirtyDraftsById when switching between requests', () => {
-    const reqA = createPersistedRequest('req-a', 'Request A', 'collections/a.request.json', 'https://a.test');
-    const reqB = createPersistedRequest('req-b', 'Request B', 'collections/b.request.json', 'https://b.test');
+    const reqA = createPersistedRequest(
+      'req-a',
+      'Request A',
+      'collections/a.request.json',
+      'https://a.test',
+    );
+    const reqB = createPersistedRequest(
+      'req-b',
+      'Request B',
+      'collections/b.request.json',
+      'https://b.test',
+    );
 
     useRequestEditorStore.getState().loadRequest(reqA);
     useRequestEditorStore.getState().updateDraft((curr) => ({
@@ -177,7 +184,12 @@ describe('requestEditorStore & workspaceStore regressions', () => {
   });
 
   it('preserves unsaved edits when renaming a dirty active request via workspaceStore', async () => {
-    const reqA = createPersistedRequest('req-a', 'Request A', 'collections/a.request.json', 'https://a.test');
+    const reqA = createPersistedRequest(
+      'req-a',
+      'Request A',
+      'collections/a.request.json',
+      'https://a.test',
+    );
     const initialSnapshot = createWorkspaceSnapshot([reqA]);
     const renamedPersisted = createPersistedRequest(
       'req-a',
@@ -215,14 +227,22 @@ describe('requestEditorStore & workspaceStore regressions', () => {
     expect(editor.draft?.urlTemplate).toBe('https://unsaved-edit.test');
     expect(editor.draft?.body?.content).toBe('{"draft":true}');
     expect(editor.isDirty).toBe(true);
-    expect(editor.dirtyDraftsById['req-a']?.sourceRelativePath).toBe('collections/renamed-a.request.json');
-    expect(useWorkspaceStore.getState().selectedRequestPath).toBe('collections/renamed-a.request.json');
+    expect(editor.dirtyDraftsById['req-a']?.sourceRelativePath).toBe(
+      'collections/renamed-a.request.json',
+    );
+    expect(useWorkspaceStore.getState().selectedRequestPath).toBe(
+      'collections/renamed-a.request.json',
+    );
   });
 
   it('keeps selectedRequestPath synced when active request is externally renamed by file watcher', async () => {
     const reqA = createPersistedRequest('req-a', 'Request A', 'collections/a.request.json');
     const initialSnapshot = createWorkspaceSnapshot([reqA]);
-    const movedReqA = createPersistedRequest('req-a', 'Request A', 'collections/moved-a.request.json');
+    const movedReqA = createPersistedRequest(
+      'req-a',
+      'Request A',
+      'collections/moved-a.request.json',
+    );
     const nextSnapshot = createWorkspaceSnapshot([movedReqA]);
 
     useWorkspaceStore.setState({
@@ -243,8 +263,12 @@ describe('requestEditorStore & workspaceStore regressions', () => {
       snapshot: nextSnapshot,
     });
 
-    expect(useRequestEditorStore.getState().sourceRelativePath).toBe('collections/moved-a.request.json');
-    expect(useWorkspaceStore.getState().selectedRequestPath).toBe('collections/moved-a.request.json');
+    expect(useRequestEditorStore.getState().sourceRelativePath).toBe(
+      'collections/moved-a.request.json',
+    );
+    expect(useWorkspaceStore.getState().selectedRequestPath).toBe(
+      'collections/moved-a.request.json',
+    );
   });
 
   it('appends response body chunks and ignores stale chunks after switching response', async () => {
@@ -291,7 +315,9 @@ describe('requestEditorStore & workspaceStore regressions', () => {
     expect(useRequestEditorStore.getState().loadedChunk?.hasMore).toBe(true);
 
     // Start appending second chunk, then supersede with a different response before it resolves.
-    const appendPromise = useRequestEditorStore.getState().loadResponseBodyChunk('res-1', 5, 5, true);
+    const appendPromise = useRequestEditorStore
+      .getState()
+      .loadResponseBodyChunk('res-1', 5, 5, true);
 
     const secondExec = createSuccessResult('exec-2', 'res-2', '{"newer":true}');
     useRequestEditorStore.setState((state) => ({
@@ -349,8 +375,18 @@ describe('requestEditorStore & workspaceStore regressions', () => {
   });
 
   it('moves a dirty request between folders without calling request.save or losing edits', async () => {
-    const reqA = createPersistedRequest('req-a', 'Request A', 'collections/auth/login.request.json', 'https://a.test');
-    const movedReqA = createPersistedRequest('req-a', 'Request A', 'collections/users/login.request.json', 'https://a.test');
+    const reqA = createPersistedRequest(
+      'req-a',
+      'Request A',
+      'collections/auth/login.request.json',
+      'https://a.test',
+    );
+    const movedReqA = createPersistedRequest(
+      'req-a',
+      'Request A',
+      'collections/users/login.request.json',
+      'https://a.test',
+    );
 
     useWorkspaceStore.setState({
       workspace: createWorkspaceSnapshot([reqA]),
@@ -381,8 +417,12 @@ describe('requestEditorStore & workspaceStore regressions', () => {
     expect(editor.sourceRelativePath).toBe('collections/users/login.request.json');
     expect(editor.draft?.urlTemplate).toBe('https://dirty-move.test');
     expect(editor.isDirty).toBe(true);
-    expect(editor.dirtyDraftsById['req-a']?.sourceRelativePath).toBe('collections/users/login.request.json');
-    expect(useWorkspaceStore.getState().selectedRequestPath).toBe('collections/users/login.request.json');
+    expect(editor.dirtyDraftsById['req-a']?.sourceRelativePath).toBe(
+      'collections/users/login.request.json',
+    );
+    expect(useWorkspaceStore.getState().selectedRequestPath).toBe(
+      'collections/users/login.request.json',
+    );
   });
 
   it('creates ephemeral in-memory requests, avoids external conflicts, persists to localStorage, and clears on save', async () => {
@@ -438,7 +478,11 @@ describe('requestEditorStore & workspaceStore regressions', () => {
     expect(useRequestEditorStore.getState().loadEphemeralById(draftId)).toBe(true);
 
     // Saving marks it non-ephemeral and removes it from localStorage.
-    const persisted = createPersistedRequest(draftId, 'Scratch Request', 'collections/scratch-request.request.json');
+    const persisted = createPersistedRequest(
+      draftId,
+      'Scratch Request',
+      'collections/scratch-request.request.json',
+    );
     saveSpy.mockResolvedValue({
       relativePath: persisted.relativePath,
       snapshot: createWorkspaceSnapshot([persisted]),
@@ -454,5 +498,54 @@ describe('requestEditorStore & workspaceStore regressions', () => {
     expect(window.localStorage.getItem(EPHEMERAL_DRAFTS_STORAGE_KEY)).toBe('{}');
 
     vi.unstubAllGlobals();
+  });
+
+  it('preserves auth configuration across loadRequest, openEphemeralDraft, and markSaved', () => {
+    const authConfig = {
+      type: 'bearer' as const,
+      bearer: {
+        token: '{{apiToken}}',
+        prefix: 'Bearer',
+      },
+    };
+
+    const persisted = createPersistedRequest(
+      'req-auth',
+      'Authenticated Request',
+      'collections/auth.request.json',
+    );
+    persisted.request.auth = authConfig;
+
+    useRequestEditorStore.getState().loadRequest(persisted);
+    expect(useRequestEditorStore.getState().draft?.auth).toEqual(authConfig);
+
+    const updatedAuth = {
+      type: 'apiKey' as const,
+      apiKey: {
+        key: 'X-Api-Key',
+        value: 'secret-value',
+        in: 'header' as const,
+      },
+    };
+
+    useRequestEditorStore.getState().updateDraft((cur) => ({
+      ...cur,
+      auth: updatedAuth,
+    }));
+    expect(useRequestEditorStore.getState().draft?.auth).toEqual(updatedAuth);
+
+    useRequestEditorStore
+      .getState()
+      .markSaved('collections/auth.request.json', { ...persisted.request, auth: updatedAuth });
+    expect(useRequestEditorStore.getState().draft?.auth).toEqual(updatedAuth);
+
+    useRequestEditorStore.getState().openEphemeralDraft({
+      id: 'ephemeral-auth',
+      name: 'Ephemeral Auth',
+      method: 'POST',
+      urlTemplate: 'https://api.example.com/login',
+      auth: authConfig,
+    });
+    expect(useRequestEditorStore.getState().draft?.auth).toEqual(authConfig);
   });
 });

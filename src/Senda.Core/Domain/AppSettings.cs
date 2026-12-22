@@ -86,11 +86,38 @@ public sealed record LoadTestSettings
 
 public sealed record AppSettings
 {
+    public const string DefaultLanguage = "en";
+
+    public static IReadOnlyList<string> AllowedLanguages { get; } = ["en", "pt-BR"];
+
     public static AppSettings Default { get; } = new();
 
+    public string Language { get; init; } = DefaultLanguage;
     public AppearanceSettings Appearance { get; init; } = new();
     public GeneralSettings General { get; init; } = new();
     public TransportProfile HttpDefaults { get; init; } = TransportProfile.Default;
     public EditorSettings Editor { get; init; } = new();
     public LoadTestSettings LoadTest { get; init; } = new();
+
+    public static string NormalizeLanguage(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return DefaultLanguage;
+        }
+
+        string trimmed = value.Trim();
+        if (string.Equals(trimmed, "pt-BR", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(trimmed, "pt_BR", StringComparison.OrdinalIgnoreCase))
+        {
+            return "pt-BR";
+        }
+
+        if (string.Equals(trimmed, "en", StringComparison.OrdinalIgnoreCase))
+        {
+            return DefaultLanguage;
+        }
+
+        return DefaultLanguage;
+    }
 }

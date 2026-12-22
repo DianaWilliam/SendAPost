@@ -41,9 +41,7 @@ describe('responseInspection helpers', () => {
       rootKind: 'object',
       errorMessage: null,
       defaultTablePath: '$.data',
-      tableCandidates: [
-        { path: '$.data', kind: 'objectArray', rowCount: 3, estimatedColumns: 5 },
-      ],
+      tableCandidates: [{ path: '$.data', kind: 'objectArray', rowCount: 3, estimatedColumns: 5 }],
     };
 
     expect(buildQuickJsonPathExamples(inspection)).toEqual([

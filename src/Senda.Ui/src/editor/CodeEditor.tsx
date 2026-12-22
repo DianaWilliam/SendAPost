@@ -15,10 +15,7 @@ import { useEffect, useRef } from 'react';
 import type { InspectedVariableDto } from '../ipc/types';
 import { useSettingsStore } from '../state/settingsStore';
 import { sendaEditorTheme, sendaHighlightStyle } from './sendaTheme';
-import {
-  createVariableExtension,
-  setInspectedVariablesEffect,
-} from './variableExtension';
+import { createVariableExtension, setInspectedVariablesEffect } from './variableExtension';
 
 export type CodeEditorLanguage = 'json' | 'xml' | 'text';
 

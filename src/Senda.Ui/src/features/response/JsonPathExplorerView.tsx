@@ -25,6 +25,7 @@ import {
   suggestVariableKey,
 } from '../../utils/responseInspection';
 import type { ExtractRuntimeTarget } from './ExtractRuntimeModal';
+import { useTranslation } from '../../i18n';
 
 interface JsonPathExplorerViewProps {
   responseId: string;
@@ -37,6 +38,7 @@ export function JsonPathExplorerView({
   inspection,
   onOpenExtract,
 }: JsonPathExplorerViewProps) {
+  const { t } = useTranslation();
   const initialExpr = inspection.defaultTablePath ?? '$';
 
   const [expression, setExpression] = useState(initialExpr);
@@ -137,7 +139,7 @@ export function JsonPathExplorerView({
             value={expression}
             onChange={(e) => setExpression(e.target.value)}
             placeholder="$.data[?(@.active == true)].name"
-            aria-label="JSONPath expression"
+            aria-label={t('response.jsonPathAria')}
             className="flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
           />
           <button
@@ -145,13 +147,17 @@ export function JsonPathExplorerView({
             disabled={isLoading || !expression.trim()}
             className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
           >
-            {isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-            Run
+            {isLoading ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Play className="h-3.5 w-3.5" />
+            )}
+            {t('common.run')}
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-slate-500">Examples:</span>
+          <span className="text-[11px] text-slate-500">{t('response.jsonPathExamples')}</span>
           {examples.map((ex) => (
             <button
               key={ex}
@@ -170,7 +176,7 @@ export function JsonPathExplorerView({
 
       {isExpired ? (
         <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-4 text-xs text-amber-200">
-          Response expired from memory cache. Re-run the request to inspect it.
+          {t('response.expiredCache')}
         </div>
       ) : rpcError ? (
         <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
@@ -185,7 +191,7 @@ export function JsonPathExplorerView({
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
             <div className="min-w-0 flex-1">
               <p className="text-xs font-medium text-rose-200">
-                {result.errorMessage ?? 'Invalid JSONPath expression.'}
+                {result.errorMessage ?? t('response.jsonPathInvalid')}
               </p>
               {result.errorPosition !== null && result.errorPosition >= 0 && (
                 <pre className="mt-2 overflow-auto rounded border border-rose-500/20 bg-slate-950/90 p-2 font-mono text-[11px] text-slate-200">
@@ -207,10 +213,12 @@ export function JsonPathExplorerView({
               <strong className="font-medium text-slate-200">
                 {result.totalMatches.toLocaleString()}
               </strong>{' '}
-              {result.totalMatches === 1 ? 'match' : 'matches'}
+              {result.totalMatches === 1
+                ? t('response.jsonPathMatchSingular')
+                : t('response.jsonPathMatchPlural')}
               {result.truncated && (
                 <span className="ml-2 text-amber-300">
-                  (showing first {result.matches.length})
+                  {t('response.jsonPathShowingFirst', { count: result.matches.length })}
                 </span>
               )}
             </span>
@@ -218,7 +226,8 @@ export function JsonPathExplorerView({
 
           {result.matches.length === 0 ? (
             <div className="rounded-lg border border-dashed border-slate-800 p-6 text-center text-xs text-slate-500">
-              No nodes matched <code className="text-slate-300">{result.expression}</code>.
+              {t('response.jsonPathNoNodes')}{' '}
+              <code className="text-slate-300">{result.expression}</code>.
             </div>
           ) : (
             <div className="flex flex-col gap-2">
@@ -238,7 +247,11 @@ export function JsonPathExplorerView({
                         <button
                           type="button"
                           onClick={() => toggleExpanded(idx)}
-                          aria-label={isExpanded ? 'Collapse raw JSON' : 'Expand raw JSON'}
+                          aria-label={
+                            isExpanded
+                              ? t('response.jsonPathCollapseRaw')
+                              : t('response.jsonPathExpandRaw')
+                          }
                           className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
                         >
                           {isExpanded ? (
@@ -253,10 +266,10 @@ export function JsonPathExplorerView({
                             void handleCopy(
                               match.normalizedPath,
                               `p:${idx}`,
-                              `Copied path: ${match.normalizedPath}`,
+                              t('response.jsonPathCopiedPath', { path: match.normalizedPath }),
                             )
                           }
-                          title="Click to copy normalized path"
+                          title={t('response.jsonPathClickToCopy')}
                           className="truncate font-mono text-xs text-blue-300 hover:underline"
                         >
                           {match.normalizedPath}
@@ -274,7 +287,11 @@ export function JsonPathExplorerView({
                         <button
                           type="button"
                           onClick={() =>
-                            void handleCopy(match.rawJson, `v:${idx}`, 'Copied match JSON.')
+                            void handleCopy(
+                              match.rawJson,
+                              `v:${idx}`,
+                              t('response.jsonPathCopiedJson'),
+                            )
                           }
                           className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-300 hover:bg-slate-800"
                         >
@@ -283,7 +300,7 @@ export function JsonPathExplorerView({
                           ) : (
                             <Copy className="h-3 w-3" />
                           )}
-                          Copy
+                          {t('common.copy')}
                         </button>
                         <button
                           type="button"
@@ -298,7 +315,7 @@ export function JsonPathExplorerView({
                           className="inline-flex items-center gap-1 rounded bg-blue-600/85 px-2 py-0.5 text-[11px] font-medium text-white hover:bg-blue-500"
                         >
                           <Variable className="h-3 w-3" />
-                          Extract
+                          {t('response.jsonPathExtract')}
                         </button>
                       </div>
                     </div>

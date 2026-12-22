@@ -277,75 +277,75 @@ public static class PostmanCollectionImporter
         switch (mode)
         {
             case "raw":
-            {
-                string raw = GetString(bodyEl, "raw") ?? string.Empty;
-                string? lang = null;
-                if (bodyEl.TryGetProperty("options", out JsonElement opts) &&
-                    opts.TryGetProperty("raw", out JsonElement rawOpts))
                 {
-                    lang = GetString(rawOpts, "language");
-                }
+                    string raw = GetString(bodyEl, "raw") ?? string.Empty;
+                    string? lang = null;
+                    if (bodyEl.TryGetProperty("options", out JsonElement opts) &&
+                        opts.TryGetProperty("raw", out JsonElement rawOpts))
+                    {
+                        lang = GetString(rawOpts, "language");
+                    }
 
-                if (string.Equals(lang, "json", StringComparison.OrdinalIgnoreCase) ||
-                    raw.TrimStart().StartsWith('{') ||
-                    raw.TrimStart().StartsWith('['))
-                {
-                    return new JsonBody(raw);
-                }
+                    if (string.Equals(lang, "json", StringComparison.OrdinalIgnoreCase) ||
+                        raw.TrimStart().StartsWith('{') ||
+                        raw.TrimStart().StartsWith('['))
+                    {
+                        return new JsonBody(raw);
+                    }
 
-                return new RawTextBody(raw, "text/plain");
-            }
+                    return new RawTextBody(raw, "text/plain");
+                }
 
             case "urlencoded":
-            {
-                var fields = new List<KeyValueEntry>();
-                if (bodyEl.TryGetProperty("urlencoded", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
                 {
-                    foreach (JsonElement f in list.EnumerateArray())
+                    var fields = new List<KeyValueEntry>();
+                    if (bodyEl.TryGetProperty("urlencoded", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
                     {
-                        string? key = GetString(f, "key");
-                        if (string.IsNullOrEmpty(key))
+                        foreach (JsonElement f in list.EnumerateArray())
                         {
-                            continue;
+                            string? key = GetString(f, "key");
+                            if (string.IsNullOrEmpty(key))
+                            {
+                                continue;
+                            }
+
+                            bool enabled = !f.TryGetProperty("disabled", out JsonElement dis) || dis.ValueKind != JsonValueKind.True;
+                            fields.Add(new KeyValueEntry(key, GetString(f, "value") ?? string.Empty, enabled));
                         }
-
-                        bool enabled = !f.TryGetProperty("disabled", out JsonElement dis) || dis.ValueKind != JsonValueKind.True;
-                        fields.Add(new KeyValueEntry(key, GetString(f, "value") ?? string.Empty, enabled));
                     }
-                }
 
-                return new FormUrlEncodedBody(fields);
-            }
+                    return new FormUrlEncodedBody(fields);
+                }
 
             case "formdata":
-            {
-                var parts = new List<MultipartField>();
-                if (bodyEl.TryGetProperty("formdata", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
                 {
-                    foreach (JsonElement f in list.EnumerateArray())
+                    var parts = new List<MultipartField>();
+                    if (bodyEl.TryGetProperty("formdata", out JsonElement list) && list.ValueKind == JsonValueKind.Array)
                     {
-                        string? key = GetString(f, "key");
-                        if (string.IsNullOrEmpty(key))
+                        foreach (JsonElement f in list.EnumerateArray())
                         {
-                            continue;
-                        }
+                            string? key = GetString(f, "key");
+                            if (string.IsNullOrEmpty(key))
+                            {
+                                continue;
+                            }
 
-                        bool enabled = !f.TryGetProperty("disabled", out JsonElement dis) || dis.ValueKind != JsonValueKind.True;
-                        string? type = GetString(f, "type");
-                        if (string.Equals(type, "file", StringComparison.OrdinalIgnoreCase))
-                        {
-                            string src = GetString(f, "src") ?? string.Empty;
-                            parts.Add(new MultipartFileField(key, src, null, enabled));
-                        }
-                        else
-                        {
-                            parts.Add(new MultipartTextField(key, GetString(f, "value") ?? string.Empty, enabled));
+                            bool enabled = !f.TryGetProperty("disabled", out JsonElement dis) || dis.ValueKind != JsonValueKind.True;
+                            string? type = GetString(f, "type");
+                            if (string.Equals(type, "file", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string src = GetString(f, "src") ?? string.Empty;
+                                parts.Add(new MultipartFileField(key, src, null, enabled));
+                            }
+                            else
+                            {
+                                parts.Add(new MultipartTextField(key, GetString(f, "value") ?? string.Empty, enabled));
+                            }
                         }
                     }
-                }
 
-                return new MultipartFormDataBody(parts);
-            }
+                    return new MultipartFormDataBody(parts);
+                }
 
             case null:
             case "":
@@ -389,18 +389,18 @@ public static class PostmanCollectionImporter
                     ReadAuthParam(authEl, "basic", "password") ?? string.Empty);
 
             case "apikey":
-            {
-                string placementRaw = ReadAuthParam(authEl, "apikey", "in") ?? "header";
-                return new AuthDefinition
                 {
-                    Type = AuthType.ApiKey,
-                    Key = ReadAuthParam(authEl, "apikey", "key") ?? string.Empty,
-                    Value = ReadAuthParam(authEl, "apikey", "value") ?? string.Empty,
-                    Placement = string.Equals(placementRaw, "query", StringComparison.OrdinalIgnoreCase)
-                        ? ApiKeyPlacement.Query
-                        : ApiKeyPlacement.Header
-                };
-            }
+                    string placementRaw = ReadAuthParam(authEl, "apikey", "in") ?? "header";
+                    return new AuthDefinition
+                    {
+                        Type = AuthType.ApiKey,
+                        Key = ReadAuthParam(authEl, "apikey", "key") ?? string.Empty,
+                        Value = ReadAuthParam(authEl, "apikey", "value") ?? string.Empty,
+                        Placement = string.Equals(placementRaw, "query", StringComparison.OrdinalIgnoreCase)
+                            ? ApiKeyPlacement.Query
+                            : ApiKeyPlacement.Header
+                    };
+                }
 
             default:
                 warnings.Add(new ImportWarning("unsupportedAuthType", $"Postman auth type '{type}' was skipped.", path));

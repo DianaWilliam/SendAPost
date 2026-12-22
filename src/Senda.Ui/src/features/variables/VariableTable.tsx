@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eraser, Eye, EyeOff, Lock, Plus, Trash2 } from 'lucide-react';
 import type { VariableItemDto } from '../../ipc/types';
+import { useTranslation } from '../../i18n';
 
 interface VariableTableProps {
   variables: VariableItemDto[];
@@ -25,8 +26,10 @@ export function VariableTable({
   onChange,
   onRevealSecret,
   scopeKey = 'default',
-  emptyLabel = 'No variables defined in this scope.',
+  emptyLabel,
 }: VariableTableProps) {
+  const { t } = useTranslation();
+  const resolvedEmptyLabel = emptyLabel ?? t('variables.tableDefaultEmpty');
   const rowIdsRef = useRef<WeakMap<VariableItemDto, string>>(new WeakMap());
   const nextRowSeqRef = useRef(1);
   const variablesRef = useRef(variables);
@@ -183,19 +186,19 @@ export function VariableTable({
     <div className="flex flex-col gap-2">
       {variables.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-800 px-3 py-6 text-center text-xs text-slate-500">
-          {emptyLabel}
+          {resolvedEmptyLabel}
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-slate-800">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="w-9 px-2 py-2 text-center">On</th>
-                <th className="w-44 px-2 py-2">Key</th>
-                <th className="px-2 py-2">Value</th>
-                <th className="w-16 px-2 py-2 text-center">Secret</th>
-                <th className="hidden px-2 py-2 md:table-cell">Description</th>
-                <th className="w-24 px-2 py-2 text-right">Actions</th>
+                <th className="w-9 px-2 py-2 text-center">{t('common.on')}</th>
+                <th className="w-44 px-2 py-2">{t('common.key')}</th>
+                <th className="px-2 py-2">{t('common.value')}</th>
+                <th className="w-16 px-2 py-2 text-center">{t('variables.secret')}</th>
+                <th className="hidden px-2 py-2 md:table-cell">{t('common.description')}</th>
+                <th className="w-24 px-2 py-2 text-right">{t('common.actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/80 bg-slate-950/50">
@@ -210,7 +213,9 @@ export function VariableTable({
                 const canReveal =
                   isSecret &&
                   ((item.value !== null && item.value !== '') ||
-                    (Boolean(item.hasValue) && Boolean(onRevealSecret) && Boolean(item.key.trim())));
+                    (Boolean(item.hasValue) &&
+                      Boolean(onRevealSecret) &&
+                      Boolean(item.key.trim())));
                 const canClear = isSecret && (Boolean(item.hasValue) || Boolean(item.value));
 
                 return (
@@ -221,7 +226,7 @@ export function VariableTable({
                         checked={item.enabled !== false}
                         onChange={(e) => updateRow(index, { enabled: e.target.checked })}
                         className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-blue-500"
-                        aria-label={`Enable variable ${item.key || index + 1}`}
+                        aria-label={t('variables.tableEnableAria', { name: item.key || index + 1 })}
                       />
                     </td>
 
@@ -230,7 +235,7 @@ export function VariableTable({
                         type="text"
                         value={item.key}
                         onChange={(e) => updateRow(index, { key: e.target.value })}
-                        placeholder="variableName"
+                        placeholder={t('variables.tableKeyPlaceholder')}
                         spellCheck={false}
                         className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
                       />
@@ -252,10 +257,10 @@ export function VariableTable({
                           }}
                           placeholder={
                             isMaskedStored
-                              ? '•••••••• (stored locally)'
+                              ? t('variables.tableStoredLocally')
                               : isSecret
-                                ? 'Enter secret value...'
-                                : 'Value'
+                                ? t('variables.tableEnterSecret')
+                                : t('common.value')
                           }
                           spellCheck={false}
                           className="min-w-0 flex-1 rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
@@ -272,7 +277,7 @@ export function VariableTable({
                           void handleToggleSecret(index, item, rowId, e.target.checked)
                         }
                         className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-violet-500"
-                        aria-label={`Mark variable ${item.key || index + 1} as secret`}
+                        aria-label={t('variables.tableSecretAria', { name: item.key || index + 1 })}
                       />
                     </td>
 
@@ -280,10 +285,8 @@ export function VariableTable({
                       <input
                         type="text"
                         value={item.description ?? ''}
-                        onChange={(e) =>
-                          updateRow(index, { description: e.target.value || null })
-                        }
-                        placeholder="Optional note"
+                        onChange={(e) => updateRow(index, { description: e.target.value || null })}
+                        placeholder={t('common.optionalNote')}
                         className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-slate-400 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
                       />
                     </td>
@@ -296,8 +299,16 @@ export function VariableTable({
                             disabled={!canReveal || revealingRowId === rowId}
                             onClick={() => void handleToggleReveal(item, rowId)}
                             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200 disabled:opacity-30"
-                            title={isVisible ? 'Hide secret' : 'Reveal secret'}
-                            aria-label={isVisible ? 'Hide secret' : 'Reveal secret'}
+                            title={
+                              isVisible
+                                ? t('variables.tableHideSecret')
+                                : t('variables.tableRevealSecret')
+                            }
+                            aria-label={
+                              isVisible
+                                ? t('variables.tableHideSecret')
+                                : t('variables.tableRevealSecret')
+                            }
                           >
                             {isVisible ? (
                               <EyeOff className="h-3.5 w-3.5" />
@@ -312,8 +323,8 @@ export function VariableTable({
                             type="button"
                             onClick={() => handleClearSecret(index, rowId)}
                             className="rounded p-1 text-slate-400 hover:bg-amber-500/15 hover:text-amber-300"
-                            title="Clear stored secret"
-                            aria-label="Clear stored secret"
+                            title={t('variables.tableClearSecret')}
+                            aria-label={t('variables.tableClearSecret')}
                           >
                             <Eraser className="h-3.5 w-3.5" />
                           </button>
@@ -323,8 +334,8 @@ export function VariableTable({
                           type="button"
                           onClick={() => removeRow(index)}
                           className="rounded p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300"
-                          title="Remove variable"
-                          aria-label={`Remove variable ${index + 1}`}
+                          title={t('variables.tableRemoveVar')}
+                          aria-label={t('variables.tableRemoveVarAria', { index: index + 1 })}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </button>
@@ -345,7 +356,7 @@ export function VariableTable({
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-slate-100"
         >
           <Plus className="h-3.5 w-3.5" />
-          Add Variable
+          {t('variables.tableAddVar')}
         </button>
       </div>
     </div>

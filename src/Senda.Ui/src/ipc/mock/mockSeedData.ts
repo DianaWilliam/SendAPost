@@ -22,7 +22,13 @@ export const MOCK_RUNNER_DATA_ROWS: Array<Record<string, string>> = [
 export function createInitialGlobalConfig(): GlobalConfigDto {
   return {
     variables: [
-      { key: 'globalUserAgent', value: 'SendAPost-Mock/0.1', isSecret: false, hasValue: true, enabled: true },
+      {
+        key: 'globalUserAgent',
+        value: 'SendAPost-Mock/0.1',
+        isSecret: false,
+        hasValue: true,
+        enabled: true,
+      },
     ],
     recentWorkspaces: [
       {
@@ -37,6 +43,39 @@ export function createInitialGlobalConfig(): GlobalConfigDto {
       },
     ],
     lastActiveWorkspacePath: '/mock/senda-demo',
+    settings: {
+      language: 'en',
+      appearance: {
+        activeThemeId: 'postman-dark',
+        uiFontFamily: 'inter',
+        uiFontSize: 15,
+        editorFontFamily: 'system-mono',
+        editorFontSize: 12,
+        customThemes: [],
+      },
+      general: {
+        reopenLastWorkspace: true,
+        confirmUnsavedTabClose: true,
+      },
+      httpDefaults: {
+        verifySsl: true,
+        followRedirects: true,
+        maxRedirects: 10,
+        timeoutMs: 30_000,
+        proxyUri: null,
+        useCookies: false,
+      },
+      editor: {
+        wordWrap: true,
+        tabSize: 2,
+        autoFormatResponseJson: true,
+      },
+      loadTest: {
+        vuWarningThreshold: 100,
+        rpsWarningThreshold: 1000,
+        maxHistoryEntries: 50,
+      },
+    },
   };
 }
 
@@ -59,7 +98,13 @@ export function createDemoWorkspace(rootPath = '/mock/senda-demo'): WorkspaceSna
           id: 'env-dev',
           name: 'Development',
           variables: [
-            { key: 'baseUrl', value: 'https://api.dev.senda.local', isSecret: false, hasValue: true, enabled: true },
+            {
+              key: 'baseUrl',
+              value: 'https://api.dev.senda.local',
+              isSecret: false,
+              hasValue: true,
+              enabled: true,
+            },
             { key: 'apiToken', value: null, isSecret: true, hasValue: true, enabled: true },
           ],
         },
@@ -70,7 +115,13 @@ export function createDemoWorkspace(rootPath = '/mock/senda-demo'): WorkspaceSna
           id: 'env-prod',
           name: 'Production',
           variables: [
-            { key: 'baseUrl', value: 'https://api.senda.local', isSecret: false, hasValue: true, enabled: true },
+            {
+              key: 'baseUrl',
+              value: 'https://api.senda.local',
+              isSecret: false,
+              hasValue: true,
+              enabled: true,
+            },
             { key: 'apiToken', value: null, isSecret: true, hasValue: true, enabled: true },
           ],
         },
@@ -126,9 +177,7 @@ export function createDemoWorkspace(rootPath = '/mock/senda-demo'): WorkspaceSna
             { key: 'page', value: '1', enabled: true },
             { key: 'limit', value: '20', enabled: true },
           ],
-          headers: [
-            { key: 'Authorization', value: 'Bearer {{apiToken}}', enabled: true },
-          ],
+          headers: [{ key: 'Authorization', value: 'Bearer {{apiToken}}', enabled: true }],
           body: { type: 'none' },
         },
       },

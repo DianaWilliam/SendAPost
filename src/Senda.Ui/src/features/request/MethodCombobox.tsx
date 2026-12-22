@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { getMethodBadgeClasses } from '../../utils/formatters';
 
 export const STANDARD_HTTP_METHODS = [
@@ -18,6 +19,7 @@ interface MethodComboboxProps {
 }
 
 export function MethodCombobox({ value, onChange }: MethodComboboxProps) {
+  const { t } = useTranslation();
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -55,11 +57,9 @@ export function MethodCombobox({ value, onChange }: MethodComboboxProps) {
         <input
           ref={inputRef}
           type="text"
-          aria-label="HTTP Method"
+          aria-label={t('request.methodAria')}
           value={normalizedValue}
-          onChange={(e) =>
-            onChange(e.target.value.replace(/[^a-zA-Z-]/g, '').toUpperCase())
-          }
+          onChange={(e) => onChange(e.target.value.replace(/[^a-zA-Z-]/g, '').toUpperCase())}
           onBlur={() => {
             if (!normalizedValue.trim()) {
               onChange('GET');
@@ -82,7 +82,7 @@ export function MethodCombobox({ value, onChange }: MethodComboboxProps) {
         <button
           type="button"
           onClick={() => setIsOpen((prev) => !prev)}
-          aria-label="Choose HTTP method"
+          aria-label={t('request.chooseMethodAria')}
           aria-expanded={isOpen}
           className="flex h-full shrink-0 items-center justify-center px-1.5 opacity-80 hover:opacity-100 focus:outline-none"
         >
@@ -93,7 +93,7 @@ export function MethodCombobox({ value, onChange }: MethodComboboxProps) {
       {isOpen && (
         <ul
           role="listbox"
-          aria-label="HTTP Methods"
+          aria-label={t('request.methodsAria')}
           className="absolute left-0 top-full z-40 mt-1 w-32 overflow-hidden rounded-md border border-slate-700 bg-slate-900 py-1 shadow-xl"
         >
           {STANDARD_HTTP_METHODS.map((item) => {

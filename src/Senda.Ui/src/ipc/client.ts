@@ -94,8 +94,7 @@ export class SendaClient {
       this.bridge.invoke('workspace.openInExplorer', params),
     previewImport: (params: PreviewImportParams) =>
       this.bridge.invoke('workspace.previewImport', params),
-    applyImport: (params: ApplyImportParams) =>
-      this.bridge.invoke('workspace.applyImport', params),
+    applyImport: (params: ApplyImportParams) => this.bridge.invoke('workspace.applyImport', params),
   };
 
   readonly history = {
@@ -174,8 +173,7 @@ export class SendaClient {
   readonly terminal = {
     execute: (params: ExecuteTerminalCommandParams) =>
       this.bridge.invoke('terminal.execute', params),
-    cancel: (params: CancelTerminalCommandParams) =>
-      this.bridge.invoke('terminal.cancel', params),
+    cancel: (params: CancelTerminalCommandParams) => this.bridge.invoke('terminal.cancel', params),
     getGitStatus: () => this.bridge.invoke('terminal.getGitStatus'),
   };
 

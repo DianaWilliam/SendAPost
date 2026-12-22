@@ -82,9 +82,7 @@ export function SplitResizer({
       onDoubleClick={onDoubleClick}
       onKeyDown={handleKeyDown}
       className={`group relative shrink-0 touch-none select-none focus:outline-none ${
-        isVerticalBar
-          ? 'w-1.5 cursor-col-resize'
-          : 'h-1.5 cursor-row-resize'
+        isVerticalBar ? 'w-1.5 cursor-col-resize' : 'h-1.5 cursor-row-resize'
       }`}
     >
       <div

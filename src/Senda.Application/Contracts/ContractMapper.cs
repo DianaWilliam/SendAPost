@@ -290,7 +290,8 @@ public static class ContractMapper
             new LoadTestSettingsDto(
                 settings.LoadTest.VuWarningThreshold,
                 settings.LoadTest.RpsWarningThreshold,
-                settings.LoadTest.MaxHistoryEntries));
+                settings.LoadTest.MaxHistoryEntries),
+            AppSettings.NormalizeLanguage(settings.Language));
     }
 
     public static AppSettings ToDomain(AppSettingsDto dto)
@@ -304,6 +305,7 @@ public static class ContractMapper
 
         return new AppSettings
         {
+            Language = AppSettings.NormalizeLanguage(dto.Language),
             Appearance = new AppearanceSettings
             {
                 ActiveThemeId = string.IsNullOrWhiteSpace(appearanceDto.ActiveThemeId)

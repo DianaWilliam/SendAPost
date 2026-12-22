@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { LoadTimeSeriesPointDto } from '../../ipc/types';
+import { useTranslation } from '../../i18n';
 
 interface LoadChartsProps {
   points: LoadTimeSeriesPointDto[];
@@ -32,6 +33,7 @@ function buildPolyline(
 }
 
 export function LoadCharts({ points }: LoadChartsProps) {
+  const { t } = useTranslation();
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
   const metrics = useMemo(() => {
@@ -66,7 +68,7 @@ export function LoadCharts({ points }: LoadChartsProps) {
     setHoverIdx(closest);
   };
 
-  const hovered = hoverIdx !== null ? points[hoverIdx] ?? null : null;
+  const hovered = hoverIdx !== null ? (points[hoverIdx] ?? null) : null;
   const hoverX = hovered
     ? PAD.left + (hovered.elapsedSeconds / Math.max(1, metrics.maxSec)) * INNER_W
     : null;
@@ -78,7 +80,7 @@ export function LoadCharts({ points }: LoadChartsProps) {
       {/* Latency Chart */}
       <div className="relative rounded-lg border border-slate-800 bg-slate-900/60 p-3">
         <div className="mb-2 flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-200">Latency Over Time (ms)</span>
+          <span className="font-semibold text-slate-200">{t('load.chartLatencyTitle')}</span>
           <div className="flex items-center gap-3 text-[10px]">
             <span className="inline-flex items-center gap-1 text-emerald-300">
               <span className="h-2 w-2 rounded-full bg-emerald-400" /> p50
@@ -103,7 +105,14 @@ export function LoadCharts({ points }: LoadChartsProps) {
             const val = t * metrics.maxLatency;
             return (
               <g key={t}>
-                <line x1={PAD.left} y1={y} x2={W - PAD.right} y2={y} stroke="#1e293b" strokeWidth="1" />
+                <line
+                  x1={PAD.left}
+                  y1={y}
+                  x2={W - PAD.right}
+                  y2={y}
+                  stroke="#1e293b"
+                  strokeWidth="1"
+                />
                 <text x={PAD.left - 6} y={y + 3} textAnchor="end" fontSize="9" fill="#64748b">
                   {val >= 100 ? Math.round(val) : val.toFixed(0)}
                 </text>
@@ -134,7 +143,7 @@ export function LoadCharts({ points }: LoadChartsProps) {
             </>
           ) : (
             <text x={W / 2} y={H / 2} textAnchor="middle" fontSize="11" fill="#475569">
-              Run a load test to plot live latency percentiles
+              {t('load.chartLatencyEmpty')}
             </text>
           )}
 
@@ -170,16 +179,16 @@ export function LoadCharts({ points }: LoadChartsProps) {
       {/* Throughput, VUs & Errors Chart */}
       <div className="relative rounded-lg border border-slate-800 bg-slate-900/60 p-3">
         <div className="mb-2 flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-200">RPS, Active VUs &amp; Errors</span>
+          <span className="font-semibold text-slate-200">{t('load.chartThroughputTitle')}</span>
           <div className="flex items-center gap-3 text-[10px]">
             <span className="inline-flex items-center gap-1 text-blue-300">
-              <span className="h-2 w-2 rounded-full bg-blue-400" /> RPS
+              <span className="h-2 w-2 rounded-full bg-blue-400" /> {t('load.chartRps')}
             </span>
             <span className="inline-flex items-center gap-1 text-purple-300">
-              <span className="h-2 w-2 rounded-full bg-purple-400" /> VUs
+              <span className="h-2 w-2 rounded-full bg-purple-400" /> {t('load.chartVus')}
             </span>
             <span className="inline-flex items-center gap-1 text-rose-300">
-              <span className="h-2 w-2 rounded-sm bg-rose-500/80" /> Err/s
+              <span className="h-2 w-2 rounded-sm bg-rose-500/80" /> {t('load.chartErrPerSec')}
             </span>
           </div>
         </div>
@@ -194,11 +203,24 @@ export function LoadCharts({ points }: LoadChartsProps) {
             const y = PAD.top + INNER_H - t * INNER_H;
             return (
               <g key={t}>
-                <line x1={PAD.left} y1={y} x2={W - PAD.right} y2={y} stroke="#1e293b" strokeWidth="1" />
+                <line
+                  x1={PAD.left}
+                  y1={y}
+                  x2={W - PAD.right}
+                  y2={y}
+                  stroke="#1e293b"
+                  strokeWidth="1"
+                />
                 <text x={PAD.left - 6} y={y + 3} textAnchor="end" fontSize="9" fill="#64748b">
                   {(t * metrics.maxRps).toFixed(0)}
                 </text>
-                <text x={W - PAD.right + 6} y={y + 3} textAnchor="start" fontSize="9" fill="#a855f7">
+                <text
+                  x={W - PAD.right + 6}
+                  y={y + 3}
+                  textAnchor="start"
+                  fontSize="9"
+                  fill="#a855f7"
+                >
                   {(t * metrics.maxVus).toFixed(0)}
                 </text>
               </g>
@@ -241,7 +263,7 @@ export function LoadCharts({ points }: LoadChartsProps) {
             </>
           ) : (
             <text x={W / 2} y={H / 2} textAnchor="middle" fontSize="11" fill="#475569">
-              RPS, VUs and error rate will stream every 1s
+              {t('load.chartThroughputEmpty')}
             </text>
           )}
 
@@ -267,9 +289,15 @@ export function LoadCharts({ points }: LoadChartsProps) {
         {hovered && (
           <div className="pointer-events-none absolute right-3 top-10 rounded border border-slate-700 bg-slate-950/95 px-2.5 py-1.5 font-mono text-[10px] text-slate-200 shadow-lg">
             <div className="mb-0.5 text-slate-400">t = {hovered.elapsedSeconds}s</div>
-            <div className="text-blue-300">RPS: {hovered.requestsPerSec.toFixed(1)}</div>
-            <div className="text-purple-300">VUs: {hovered.activeVus}</div>
-            <div className="text-rose-300">Err/s: {hovered.errorsPerSec.toFixed(1)}</div>
+            <div className="text-blue-300">
+              {t('load.chartRps')}: {hovered.requestsPerSec.toFixed(1)}
+            </div>
+            <div className="text-purple-300">
+              {t('load.chartVus')}: {hovered.activeVus}
+            </div>
+            <div className="text-rose-300">
+              {t('load.chartErrPerSec')}: {hovered.errorsPerSec.toFixed(1)}
+            </div>
           </div>
         )}
       </div>

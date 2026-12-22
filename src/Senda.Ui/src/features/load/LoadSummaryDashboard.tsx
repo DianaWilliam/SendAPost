@@ -1,12 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  CheckCircle2,
-  Download,
-  Play,
-  Square,
-  Trash2,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, Download, Play, Square, Trash2, XCircle } from 'lucide-react';
 import { useLoadTestStore } from '../../state/loadTestStore';
 import {
   computeBaselineDelta,
@@ -15,10 +8,21 @@ import {
 } from '../../utils/loadProfileHelpers';
 import { getMethodBadgeClasses } from '../../utils/formatters';
 import { LoadCharts } from './LoadCharts';
+import { type TranslationKey, useTranslation } from '../../i18n';
+
+const LOAD_STATUS_KEYS: Record<string, TranslationKey> = {
+  idle: 'runner.statusIdle',
+  starting: 'runner.statusStarting',
+  running: 'runner.statusRunning',
+  completed: 'runner.statusCompleted',
+  canceled: 'runner.statusCanceled',
+  failed: 'runner.statusFailed',
+};
 
 type DashboardTab = 'steps' | 'statusCodes' | 'thresholds' | 'errors' | 'history';
 
 export function LoadSummaryDashboard() {
+  const { t } = useTranslation();
   const status = useLoadTestStore((s) => s.status);
   const elapsedSeconds = useLoadTestStore((s) => s.elapsedSeconds);
   const totalDurationSeconds = useLoadTestStore((s) => s.totalDurationSeconds);
@@ -47,8 +51,7 @@ export function LoadSummaryDashboard() {
     [history, baselineHistoryId],
   );
 
-  const currentRps =
-    timeSeries.length > 0 ? timeSeries[timeSeries.length - 1].requestsPerSec : 0;
+  const currentRps = timeSeries.length > 0 ? timeSeries[timeSeries.length - 1].requestsPerSec : 0;
   const progressPct =
     totalDurationSeconds > 0
       ? Math.min(100, Math.round((elapsedSeconds / totalDurationSeconds) * 100))
@@ -63,16 +66,12 @@ export function LoadSummaryDashboard() {
 
   const totalStatusCount = statusCodeEntries.reduce((acc, item) => acc + item.count, 0);
 
-  const allThresholdsPassed = summary?.allThresholdsPassed ?? (
-    metrics && metrics.thresholds.length > 0
-      ? metrics.thresholds.every((t) => t.passed)
-      : null
-  );
+  const allThresholdsPassed =
+    summary?.allThresholdsPassed ??
+    (metrics && metrics.thresholds.length > 0 ? metrics.thresholds.every((t) => t.passed) : null);
 
   const p95Delta =
-    metrics && baseline
-      ? computeBaselineDelta(metrics.p95Ms, baseline.p95Ms, true, 'ms')
-      : null;
+    metrics && baseline ? computeBaselineDelta(metrics.p95Ms, baseline.p95Ms, true, 'ms') : null;
   const rpsDelta =
     metrics && baseline
       ? computeBaselineDelta(metrics.avgRps, baseline.avgRps, false, 'req/s')
@@ -95,7 +94,7 @@ export function LoadSummaryDashboard() {
                 className="inline-flex items-center gap-1.5 rounded-md bg-rose-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-500"
               >
                 <Square className="h-3.5 w-3.5 fill-current" />
-                Stop Test
+                {t('load.stopTest')}
               </button>
             ) : (
               <button
@@ -104,12 +103,12 @@ export function LoadSummaryDashboard() {
                 className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-500"
               >
                 <Play className="h-3.5 w-3.5 fill-current" />
-                Start Load Test
+                {t('load.startTest')}
               </button>
             )}
 
             <span className="rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[10px] uppercase text-slate-300">
-              {status}
+              {LOAD_STATUS_KEYS[status] ? t(LOAD_STATUS_KEYS[status]) : status}
             </span>
 
             {allThresholdsPassed !== null && (
@@ -125,7 +124,7 @@ export function LoadSummaryDashboard() {
                 ) : (
                   <XCircle className="h-3 w-3" />
                 )}
-                Thresholds {allThresholdsPassed ? 'Passed' : 'Failed'}
+                {allThresholdsPassed ? t('load.thresholdsPassed') : t('load.thresholdsFailed')}
               </span>
             )}
           </div>
@@ -133,15 +132,18 @@ export function LoadSummaryDashboard() {
           <div className="flex flex-wrap items-center gap-2">
             {history.length > 0 && (
               <select
-                aria-label="Compare with baseline"
+                aria-label={t('load.compareBaselineAria')}
                 value={baselineHistoryId ?? ''}
                 onChange={(e) => setBaselineHistoryId(e.target.value || null)}
                 className="max-w-[200px] rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200 focus:outline-none"
               >
-                <option value="">No Baseline Comparison</option>
+                <option value="">{t('load.noBaselineComparison')}</option>
                 {history.map((entry) => (
                   <option key={entry.id} value={entry.id}>
-                    vs {entry.scenarioName} ({entry.avgRps.toFixed(1)} rps)
+                    {t('load.baselineOption', {
+                      name: entry.scenarioName,
+                      rps: entry.avgRps.toFixed(1),
+                    })}
                   </option>
                 ))}
               </select>
@@ -154,7 +156,7 @@ export function LoadSummaryDashboard() {
               className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-40"
             >
               <Download className="h-3 w-3" />
-              JSON
+              {t('load.json')}
             </button>
             <button
               type="button"
@@ -163,7 +165,7 @@ export function LoadSummaryDashboard() {
               className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-800 disabled:opacity-40"
             >
               <Download className="h-3 w-3" />
-              CSV
+              {t('load.csv')}
             </button>
           </div>
         </div>
@@ -173,13 +175,18 @@ export function LoadSummaryDashboard() {
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-800">
               <div
                 className={`h-full transition-all ${
-                  isRunning ? 'bg-blue-500' : status === 'completed' ? 'bg-emerald-500' : 'bg-amber-500'
+                  isRunning
+                    ? 'bg-blue-500'
+                    : status === 'completed'
+                      ? 'bg-emerald-500'
+                      : 'bg-amber-500'
                 }`}
                 style={{ width: `${isRunning ? progressPct : summary ? 100 : 0}%` }}
               />
             </div>
             <span className="font-mono text-[10px] text-slate-400">
-              {formatDurationCompact(elapsedSeconds)} / {formatDurationCompact(totalDurationSeconds)}
+              {formatDurationCompact(elapsedSeconds)} /{' '}
+              {formatDurationCompact(totalDurationSeconds)}
             </span>
           </div>
         )}
@@ -196,44 +203,58 @@ export function LoadSummaryDashboard() {
         {/* KPI Cards */}
         <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3 xl:grid-cols-6">
           <KpiCard
-            label="Total Requests"
+            label={t('load.kpiTotalRequests')}
             value={metrics ? metrics.totalRequests.toLocaleString() : '0'}
             sub={
               metrics && metrics.droppedIterations > 0
-                ? `${metrics.droppedIterations} dropped`
+                ? t('load.kpiDropped', { count: metrics.droppedIterations })
                 : metrics
-                  ? `${metrics.totalIterations} iterations`
+                  ? t('load.kpiIterations', { count: metrics.totalIterations })
                   : undefined
             }
           />
           <KpiCard
-            label="RPS (Avg)"
+            label={t('load.kpiAvgRps')}
             value={metrics ? metrics.avgRps.toFixed(1) : '0.0'}
-            sub={`now ${currentRps.toFixed(1)} · peak ${metrics ? metrics.peakRps.toFixed(1) : '0.0'}`}
+            sub={t('load.kpiRpsSub', {
+              now: currentRps.toFixed(1),
+              peak: metrics ? metrics.peakRps.toFixed(1) : '0.0',
+            })}
             delta={rpsDelta}
           />
           <KpiCard
-            label="Latency p95"
+            label={t('load.kpiLatencyP95')}
             value={metrics ? `${metrics.p95Ms.toFixed(1)} ms` : '0 ms'}
-            sub={metrics ? `p50 ${metrics.p50Ms.toFixed(0)} · p99 ${metrics.p99Ms.toFixed(0)}` : undefined}
+            sub={
+              metrics
+                ? t('load.kpiLatencySub', {
+                    p50: metrics.p50Ms.toFixed(0),
+                    p99: metrics.p99Ms.toFixed(0),
+                  })
+                : undefined
+            }
             delta={p95Delta}
           />
           <KpiCard
-            label="Error Rate"
+            label={t('load.kpiErrorRate')}
             value={metrics ? `${metrics.errorRatePct.toFixed(2)}%` : '0.00%'}
-            sub={metrics ? `${metrics.failedRequests} failed` : undefined}
+            sub={metrics ? t('load.kpiFailedCount', { count: metrics.failedRequests }) : undefined}
             delta={errorDelta}
             tone={metrics && metrics.errorRatePct > 0 ? 'danger' : 'neutral'}
           />
           <KpiCard
-            label="Active / Peak VUs"
+            label={t('load.kpiActivePeakVus')}
             value={`${activeVus} / ${metrics?.peakVus ?? 0}`}
-            sub={metrics ? `TTFB avg ${metrics.avgTtfbMs.toFixed(1)} ms` : undefined}
+            sub={metrics ? t('load.kpiTtfbAvg', { ms: metrics.avgTtfbMs.toFixed(1) }) : undefined}
           />
           <KpiCard
-            label="Throughput"
+            label={t('load.kpiThroughput')}
             value={metrics ? formatBytesPerSec(metrics.throughputBytesPerSec) : '0 B/s'}
-            sub={metrics ? `${(metrics.totalBytesReceived / 1024).toFixed(1)} KB total` : undefined}
+            sub={
+              metrics
+                ? t('load.kpiKbTotal', { kb: (metrics.totalBytesReceived / 1024).toFixed(1) })
+                : undefined
+            }
           />
         </div>
 
@@ -246,11 +267,14 @@ export function LoadSummaryDashboard() {
             <div className="flex items-center gap-1 text-xs">
               {(
                 [
-                  ['steps', `Steps (${metrics?.steps.length ?? 0})`],
-                  ['statusCodes', `Status Codes (${statusCodeEntries.length})`],
-                  ['thresholds', `Thresholds (${metrics?.thresholds.length ?? 0})`],
-                  ['errors', `Recent Errors (${metrics?.recentErrors.length ?? 0})`],
-                  ['history', `History (${history.length})`],
+                  ['steps', t('load.tabSteps', { count: metrics?.steps.length ?? 0 })],
+                  ['statusCodes', t('load.tabStatusCodes', { count: statusCodeEntries.length })],
+                  [
+                    'thresholds',
+                    t('load.tabThresholds', { count: metrics?.thresholds.length ?? 0 }),
+                  ],
+                  ['errors', t('load.tabErrors', { count: metrics?.recentErrors.length ?? 0 })],
+                  ['history', t('load.tabHistory', { count: history.length })],
                 ] as Array<[DashboardTab, string]>
               ).map(([key, label]) => (
                 <button
@@ -273,7 +297,7 @@ export function LoadSummaryDashboard() {
                 onClick={() => void clearHistory()}
                 className="text-[11px] text-slate-400 hover:text-rose-300"
               >
-                Clear history
+                {t('load.clearHistory')}
               </button>
             )}
           </div>
@@ -284,10 +308,10 @@ export function LoadSummaryDashboard() {
                 <table className="w-full text-left text-xs">
                   <thead className="text-[10px] uppercase text-slate-500">
                     <tr>
-                      <th className="pb-2 pr-3">Step</th>
-                      <th className="pb-2 pr-3">Reqs</th>
-                      <th className="pb-2 pr-3">Err %</th>
-                      <th className="pb-2 pr-3">Avg</th>
+                      <th className="pb-2 pr-3">{t('load.colStep')}</th>
+                      <th className="pb-2 pr-3">{t('load.colReqs')}</th>
+                      <th className="pb-2 pr-3">{t('load.colErrPct')}</th>
+                      <th className="pb-2 pr-3">{t('load.colAvg')}</th>
                       <th className="pb-2 pr-3">p50</th>
                       <th className="pb-2 pr-3">p95</th>
                       <th className="pb-2">p99</th>
@@ -297,12 +321,14 @@ export function LoadSummaryDashboard() {
                     {(metrics?.steps ?? []).length === 0 ? (
                       <tr>
                         <td colSpan={7} className="py-4 text-center font-sans text-slate-500">
-                          No step metrics recorded yet.
+                          {t('load.noStepMetrics')}
                         </td>
                       </tr>
                     ) : (
                       (metrics?.steps ?? []).map((step) => {
-                        const baseStep = baseline?.steps.find((s) => s.stepIndex === step.stepIndex);
+                        const baseStep = baseline?.steps.find(
+                          (s) => s.stepIndex === step.stepIndex,
+                        );
                         const stepDelta = baseStep
                           ? computeBaselineDelta(step.p95Ms, baseStep.p95Ms, true, 'ms')
                           : null;
@@ -355,7 +381,7 @@ export function LoadSummaryDashboard() {
               <div className="space-y-2">
                 {statusCodeEntries.length === 0 ? (
                   <div className="py-4 text-center text-xs text-slate-500">
-                    No HTTP status codes recorded yet.
+                    {t('load.noStatusCodes')}
                   </div>
                 ) : (
                   statusCodeEntries.map(({ code, count }) => {
@@ -391,7 +417,7 @@ export function LoadSummaryDashboard() {
               <div className="space-y-1.5">
                 {(metrics?.thresholds ?? []).length === 0 ? (
                   <div className="py-4 text-center text-xs text-slate-500">
-                    No thresholds configured for this scenario.
+                    {t('load.noThresholdsConfigured')}
                   </div>
                 ) : (
                   (metrics?.thresholds ?? []).map((thr) => (
@@ -412,7 +438,7 @@ export function LoadSummaryDashboard() {
                         <span className="font-medium">{thr.label}</span>
                       </div>
                       <span className="font-mono text-[11px]">
-                        actual: {thr.actualValue.toFixed(2)}
+                        {t('load.actualValue', { value: thr.actualValue.toFixed(2) })}
                       </span>
                     </div>
                   ))
@@ -424,7 +450,7 @@ export function LoadSummaryDashboard() {
               <div className="max-h-56 space-y-1.5 overflow-y-auto">
                 {(metrics?.recentErrors ?? []).length === 0 ? (
                   <div className="py-4 text-center text-xs text-slate-500">
-                    No errors recorded.
+                    {t('load.noErrors')}
                   </div>
                 ) : (
                   (metrics?.recentErrors ?? []).map((err, idx) => (
@@ -451,7 +477,7 @@ export function LoadSummaryDashboard() {
               <div className="space-y-1.5">
                 {history.length === 0 ? (
                   <div className="py-4 text-center text-xs text-slate-500">
-                    Completed load tests are stored locally in <code>.senda.local/load-history.json</code>.
+                    {t('load.emptyHistoryPrefix')} <code>.senda.local/load-history.json</code>.
                   </div>
                 ) : (
                   history.map((entry) => {
@@ -473,12 +499,14 @@ export function LoadSummaryDashboard() {
                             </span>
                             {isBaseline && (
                               <span className="rounded bg-blue-600/30 px-1.5 py-0.2 text-[9px] font-semibold text-blue-200">
-                                Baseline
+                                {t('load.baselineBadge')}
                               </span>
                             )}
                           </div>
                           <div className="mt-0.5 font-mono text-[10px] text-slate-400">
-                            {new Date(entry.startedAtUtc).toLocaleString()} · {entry.avgRps.toFixed(1)} rps · p95 {entry.p95Ms.toFixed(1)}ms · err {entry.errorRatePct.toFixed(2)}%
+                            {new Date(entry.startedAtUtc).toLocaleString()} ·{' '}
+                            {entry.avgRps.toFixed(1)} rps · p95 {entry.p95Ms.toFixed(1)}ms · err{' '}
+                            {entry.errorRatePct.toFixed(2)}%
                           </div>
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -487,13 +515,13 @@ export function LoadSummaryDashboard() {
                             onClick={() => setBaselineHistoryId(isBaseline ? null : entry.id)}
                             className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[10px] text-slate-200 hover:bg-slate-800"
                           >
-                            {isBaseline ? 'Clear baseline' : 'Set baseline'}
+                            {isBaseline ? t('load.clearBaseline') : t('load.setBaseline')}
                           </button>
                           <button
                             type="button"
                             onClick={() => void deleteHistoryEntry(entry.id)}
                             className="rounded p-1 text-slate-500 hover:bg-rose-500/20 hover:text-rose-300"
-                            aria-label="Delete history entry"
+                            aria-label={t('load.deleteHistoryAria')}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
@@ -526,9 +554,7 @@ function KpiCard({
 }) {
   return (
     <div className="rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-2">
-      <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">
-        {label}
-      </div>
+      <div className="text-[10px] font-medium uppercase tracking-wider text-slate-500">{label}</div>
       <div
         className={`mt-0.5 font-mono text-base font-semibold ${
           tone === 'danger' ? 'text-rose-300' : 'text-slate-100'
@@ -549,7 +575,9 @@ function KpiCard({
           {delta.formatted}
         </div>
       )}
-      {!delta && sub && <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">{sub}</div>}
+      {!delta && sub && (
+        <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">{sub}</div>
+      )}
     </div>
   );
 }

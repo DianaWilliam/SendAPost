@@ -217,12 +217,12 @@ public sealed class HttpExecutor : IHttpExecutor
                 return null;
 
             case RawTextBody raw:
-            {
-                var content = new StringContent(raw.Content, Encoding.UTF8);
-                content.Headers.Remove("Content-Type");
-                content.Headers.TryAddWithoutValidation("Content-Type", raw.ContentType);
-                return content;
-            }
+                {
+                    var content = new StringContent(raw.Content, Encoding.UTF8);
+                    content.Headers.Remove("Content-Type");
+                    content.Headers.TryAddWithoutValidation("Content-Type", raw.ContentType);
+                    return content;
+                }
 
             case JsonBody json:
                 return new StringContent(json.Content, Encoding.UTF8, "application/json");
@@ -232,66 +232,66 @@ public sealed class HttpExecutor : IHttpExecutor
                     form.Fields.Select(f => new KeyValuePair<string, string>(f.Key, f.Value)));
 
             case MultipartFormDataBody multipart:
-            {
-                var content = new MultipartFormDataContent();
-                try
                 {
-                    foreach (MultipartField field in multipart.Fields)
+                    var content = new MultipartFormDataContent();
+                    try
                     {
-                        switch (field)
+                        foreach (MultipartField field in multipart.Fields)
                         {
-                            case MultipartTextField text:
+                            switch (field)
                             {
-                                var part = new StringContent(text.Value, Encoding.UTF8);
-                                try
-                                {
-                                    ApplyPartContentType(part, text.ContentType);
-                                    content.Add(part, text.Name);
-                                }
-                                catch
-                                {
-                                    part.Dispose();
-                                    throw;
-                                }
-                                break;
-                            }
-                            case MultipartFileField file:
-                            {
-                                Stream fileStream = File.OpenRead(file.FilePath);
-                                StreamContent? part = null;
-                                try
-                                {
-                                    part = new StreamContent(fileStream);
-                                    ApplyPartContentType(part, file.ContentType);
-                                    string fileName = file.FileName ?? Path.GetFileName(file.FilePath);
-                                    content.Add(part, file.Name, fileName);
-                                }
-                                catch
-                                {
-                                    if (part is not null)
+                                case MultipartTextField text:
                                     {
-                                        part.Dispose();
+                                        var part = new StringContent(text.Value, Encoding.UTF8);
+                                        try
+                                        {
+                                            ApplyPartContentType(part, text.ContentType);
+                                            content.Add(part, text.Name);
+                                        }
+                                        catch
+                                        {
+                                            part.Dispose();
+                                            throw;
+                                        }
+                                        break;
                                     }
-                                    else
+                                case MultipartFileField file:
                                     {
-                                        fileStream.Dispose();
-                                    }
+                                        Stream fileStream = File.OpenRead(file.FilePath);
+                                        StreamContent? part = null;
+                                        try
+                                        {
+                                            part = new StreamContent(fileStream);
+                                            ApplyPartContentType(part, file.ContentType);
+                                            string fileName = file.FileName ?? Path.GetFileName(file.FilePath);
+                                            content.Add(part, file.Name, fileName);
+                                        }
+                                        catch
+                                        {
+                                            if (part is not null)
+                                            {
+                                                part.Dispose();
+                                            }
+                                            else
+                                            {
+                                                fileStream.Dispose();
+                                            }
 
-                                    throw;
-                                }
-                                break;
+                                            throw;
+                                        }
+                                        break;
+                                    }
                             }
                         }
-                    }
 
-                    return content;
+                        return content;
+                    }
+                    catch
+                    {
+                        content.Dispose();
+                        throw;
+                    }
                 }
-                catch
-                {
-                    content.Dispose();
-                    throw;
-                }
-            }
 
             default:
                 return null;

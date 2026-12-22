@@ -253,6 +253,7 @@ public static class DocumentMapper
     {
         return new AppSettingsDocument
         {
+            Language = AppSettings.NormalizeLanguage(settings.Language),
             Appearance = new AppearanceSettingsDocument
             {
                 ActiveThemeId = settings.Appearance.ActiveThemeId,
@@ -350,6 +351,7 @@ public static class DocumentMapper
 
         return new AppSettings
         {
+            Language = AppSettings.NormalizeLanguage(document.Language),
             Appearance = appearance,
             General = general,
             HttpDefaults = httpDefaults,

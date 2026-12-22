@@ -114,7 +114,12 @@ describe('treeBuilder', () => {
       },
       {
         relativePath: 'collections/orders/list.request.json',
-        request: { id: 'r2', name: 'List Orders', method: 'GET', urlTemplate: '{{baseUrl}}/v2/orders' },
+        request: {
+          id: 'r2',
+          name: 'List Orders',
+          method: 'GET',
+          urlTemplate: '{{baseUrl}}/v2/orders',
+        },
       },
     ];
 

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from '../../i18n';
 import type { HeaderSuggestion } from '../../utils/headerCatalog';
 
 interface HeaderKeyInputProps {
@@ -25,6 +26,7 @@ export function HeaderKeyInput({
   className = '',
   ariaLabel,
 }: HeaderKeyInputProps) {
+  const { t } = useTranslation();
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -119,7 +121,8 @@ export function HeaderKeyInput({
     }
   };
 
-  const showDropdown = open && filtered.length > 0 && rect !== null && typeof document !== 'undefined';
+  const showDropdown =
+    open && filtered.length > 0 && rect !== null && typeof document !== 'undefined';
 
   return (
     <>
@@ -175,14 +178,16 @@ export function HeaderKeyInput({
                   }}
                   onMouseEnter={() => setActiveIndex(idx)}
                   className={`flex w-full flex-col gap-0.5 px-2.5 py-1.5 text-left transition-colors ${
-                    isSelected ? 'bg-blue-600/25 text-slate-100' : 'text-slate-200 hover:bg-slate-800'
+                    isSelected
+                      ? 'bg-blue-600/25 text-slate-100'
+                      : 'text-slate-200 hover:bg-slate-800'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-mono text-xs font-medium">{item.name}</span>
                     {item.source === 'workspace' && (
                       <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/10 px-1 py-0.2 text-[9px] font-medium uppercase tracking-wider text-emerald-300">
-                        Workspace
+                        {t('request.headerWorkspaceBadge')}
                       </span>
                     )}
                   </div>

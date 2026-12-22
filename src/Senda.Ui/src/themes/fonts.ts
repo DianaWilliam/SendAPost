@@ -1,10 +1,6 @@
 export type UiFontFamilyId = 'inter' | 'system' | 'segoe' | 'sans';
 export type EditorFontFamilyId =
-  | 'system-mono'
-  | 'jetbrains-mono'
-  | 'fira-code'
-  | 'cascadia-code'
-  | 'consolas';
+  'system-mono' | 'jetbrains-mono' | 'fira-code' | 'cascadia-code' | 'consolas';
 
 export const DEFAULT_UI_FONT_FAMILY: UiFontFamilyId = 'inter';
 export const DEFAULT_UI_FONT_SIZE = 15;
@@ -21,14 +17,12 @@ export const UI_FONT_PRESETS: FontPresetOption<UiFontFamilyId>[] = [
   {
     id: 'inter',
     label: 'Inter (Bundled)',
-    stack:
-      '"Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif',
+    stack: '"Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif',
   },
   {
     id: 'system',
     label: 'System UI',
-    stack:
-      'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+    stack: 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   },
   {
     id: 'segoe',
@@ -52,14 +46,12 @@ export const EDITOR_FONT_PRESETS: FontPresetOption<EditorFontFamilyId>[] = [
   {
     id: 'jetbrains-mono',
     label: 'JetBrains Mono',
-    stack:
-      '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    stack: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
   },
   {
     id: 'fira-code',
     label: 'Fira Code',
-    stack:
-      '"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
+    stack: '"Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
   },
   {
     id: 'cascadia-code',
@@ -79,9 +71,7 @@ export function normalizeUiFontFamily(value: string | null | undefined): UiFontF
   return match ? match.id : DEFAULT_UI_FONT_FAMILY;
 }
 
-export function normalizeEditorFontFamily(
-  value: string | null | undefined,
-): EditorFontFamilyId {
+export function normalizeEditorFontFamily(value: string | null | undefined): EditorFontFamilyId {
   const normalized = value?.trim().toLowerCase();
   const match = EDITOR_FONT_PRESETS.find((preset) => preset.id === normalized);
   return match ? match.id : DEFAULT_EDITOR_FONT_FAMILY;
@@ -89,16 +79,12 @@ export function normalizeEditorFontFamily(
 
 export function resolveUiFontStack(value: string | null | undefined): string {
   const id = normalizeUiFontFamily(value);
-  return (
-    UI_FONT_PRESETS.find((preset) => preset.id === id)?.stack ??
-    UI_FONT_PRESETS[0].stack
-  );
+  return UI_FONT_PRESETS.find((preset) => preset.id === id)?.stack ?? UI_FONT_PRESETS[0].stack;
 }
 
 export function resolveEditorFontStack(value: string | null | undefined): string {
   const id = normalizeEditorFontFamily(value);
   return (
-    EDITOR_FONT_PRESETS.find((preset) => preset.id === id)?.stack ??
-    EDITOR_FONT_PRESETS[0].stack
+    EDITOR_FONT_PRESETS.find((preset) => preset.id === id)?.stack ?? EDITOR_FONT_PRESETS[0].stack
   );
 }

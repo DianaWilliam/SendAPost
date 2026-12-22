@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Keyboard, X } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { useUiStore } from '../../state/uiStore';
 
 interface ShortcutGroup {
@@ -7,44 +8,47 @@ interface ShortcutGroup {
   items: Array<{ keys: string[]; description: string }>;
 }
 
-const isMac =
-  typeof navigator !== 'undefined' && /mac/i.test(navigator.platform ?? '');
+const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform ?? '');
 const modKey = isMac ? 'Cmd' : 'Ctrl';
 
-const SHORTCUT_GROUPS: ShortcutGroup[] = [
-  {
-    title: 'Navigation',
-    items: [
-      { keys: [modKey, 'K'], description: 'Open Command Palette (Requests, Envs, Commands)' },
-      { keys: [modKey, 'P'], description: 'Quick Open (same as Command Palette)' },
-      { keys: [modKey, 'Shift', 'P'], description: 'Command Palette filtered to commands (>)' },
-      { keys: [modKey, 'W'], description: 'Close active tab (or Alt+W)' },
-      { keys: ['Alt', '← / →'], description: 'Switch to previous / next tab' },
-    ],
-  },
-  {
-    title: 'Editor',
-    items: [
-      { keys: [modKey, 'Enter'], description: 'Send active request (works inside body editor)' },
-      { keys: [modKey, 'S'], description: 'Save active request' },
-      { keys: [modKey, 'N'], description: 'Create new request' },
-    ],
-  },
-  {
-    title: 'Layout & Help',
-    items: [
-      { keys: [modKey, 'B'], description: 'Toggle collections sidebar' },
-      { keys: [modKey, '`'], description: 'Toggle integrated terminal' },
-      { keys: [modKey, '\\'], description: 'Toggle side-by-side / stacked layout' },
-      { keys: [modKey, ','], description: 'Open Settings & Themes' },
-      { keys: [modKey, '/'], description: 'Open this keyboard shortcuts guide' },
-    ],
-  },
-];
-
 export function ShortcutsModal() {
+  const { t } = useTranslation();
   const show = useUiStore((s) => s.showShortcutsModal);
   const setShow = useUiStore((s) => s.setShowShortcutsModal);
+
+  const shortcutGroups = useMemo<ShortcutGroup[]>(
+    () => [
+      {
+        title: t('modals.shortcutsGroupNav'),
+        items: [
+          { keys: [modKey, 'K'], description: t('modals.shortcutCmdPalette') },
+          { keys: [modKey, 'P'], description: t('modals.shortcutQuickOpen') },
+          { keys: [modKey, 'Shift', 'P'], description: t('modals.shortcutCmdOnly') },
+          { keys: [modKey, 'W'], description: t('modals.shortcutCloseTab') },
+          { keys: ['Alt', '← / →'], description: t('modals.shortcutCycleTab') },
+        ],
+      },
+      {
+        title: t('modals.shortcutsGroupEditor'),
+        items: [
+          { keys: [modKey, 'Enter'], description: t('modals.shortcutSend') },
+          { keys: [modKey, 'S'], description: t('modals.shortcutSave') },
+          { keys: [modKey, 'N'], description: t('modals.shortcutNew') },
+        ],
+      },
+      {
+        title: t('modals.shortcutsGroupLayout'),
+        items: [
+          { keys: [modKey, 'B'], description: t('modals.shortcutSidebar') },
+          { keys: [modKey, '`'], description: t('modals.shortcutTerminal') },
+          { keys: [modKey, '\\'], description: t('modals.shortcutSplit') },
+          { keys: [modKey, ','], description: t('modals.shortcutSettings') },
+          { keys: [modKey, '/'], description: t('modals.shortcutCheatsheet') },
+        ],
+      },
+    ],
+    [t],
+  );
 
   useEffect(() => {
     if (!show) {
@@ -77,26 +81,26 @@ export function ShortcutsModal() {
     >
       <div
         role="dialog"
-        aria-label="Keyboard Shortcuts"
+        aria-label={t('modals.shortcutsAria')}
         className="w-full max-w-lg overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
             <Keyboard className="h-4 w-4 text-blue-400" />
-            Keyboard Shortcuts
+            {t('modals.shortcutsTitle')}
           </div>
           <button
             type="button"
             onClick={() => setShow(false)}
             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-            aria-label="Close shortcuts dialog"
+            aria-label={t('modals.shortcutsCloseAria')}
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
         <div className="space-y-4 p-4">
-          {SHORTCUT_GROUPS.map((group) => (
+          {shortcutGroups.map((group) => (
             <section key={group.title}>
               <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                 {group.title}

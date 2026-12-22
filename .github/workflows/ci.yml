@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [master]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -14,8 +18,8 @@ env:
   DOTNET_NOLOGO: "1"
 
 jobs:
-  backend:
-    name: Backend (.NET 10)
+  dotnet-format-and-quality:
+    name: .NET Format & Quality
     runs-on: ubuntu-latest
 
     steps:
@@ -30,14 +34,45 @@ jobs:
       - name: Restore
         run: dotnet restore Senda.slnx
 
+      - name: Verify formatting and analyzers
+        run: dotnet format Senda.slnx --verify-no-changes
+
+  dotnet-build-and-test:
+    name: .NET Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
       - name: Build
-        run: dotnet build Senda.slnx --no-restore -m:1
+        run: dotnet build Senda.slnx --configuration Release
 
       - name: Test
-        run: dotnet test Senda.slnx --no-build --no-restore -m:1
+        run: dotnet test Senda.slnx --configuration Release --no-build --verbosity normal
 
-  frontend:
-    name: Frontend (React + Vite)
+      - name: CLI smoke test
+        run: dotnet run --project src/Senda.Cli --configuration Release --no-build -- --help
+
+  ui-quality-and-e2e:
+    name: UI Quality & E2E (React + Vite + Playwright)
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -57,11 +92,62 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Lint
+        run: npm run lint
+
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Test
-        run: npm run test
+      - name: Unit tests
+        run: npm test
 
-      - name: Build
+      - name: Build production bundle
         run: npm run build
+
+      - name: Verify mock-bridge bundle isolation
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          mock_chunks=(src/Senda.Desktop/wwwroot/assets/mock-bridge-*.js)
+          if [ ${#mock_chunks[@]} -eq 0 ]; then
+            echo "ERROR: Expected mock-bridge-*.js chunk in src/Senda.Desktop/wwwroot/assets/"
+            exit 1
+          fi
+          if grep -q "mock-bridge" src/Senda.Desktop/wwwroot/index.html; then
+            echo "ERROR: mock-bridge referenced in src/Senda.Desktop/wwwroot/index.html"
+            exit 1
+          fi
+          entry_chunks=(src/Senda.Desktop/wwwroot/assets/index-*.js)
+          if [ ${#entry_chunks[@]} -eq 0 ]; then
+            echo "ERROR: Expected index-*.js entry chunk in src/Senda.Desktop/wwwroot/assets/"
+            exit 1
+          fi
+          if grep -q "mock-bridge" "${entry_chunks[@]}"; then
+            echo "ERROR: mock-bridge referenced in main index-*.js bundle"
+            exit 1
+          fi
+          echo "Verified mock-bridge chunk isolation: ${mock_chunks[*]}"
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('src/Senda.Ui/package-lock.json') }}
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run E2E tests
+        run: npm run test:e2e
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: src/Senda.Ui/playwright-report
+          retention-days: 14

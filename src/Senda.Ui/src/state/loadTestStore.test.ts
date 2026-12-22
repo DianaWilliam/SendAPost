@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
-  resetLoadTestSubscriptionsForTests,
-  useLoadTestStore,
-} from './loadTestStore';
+import { resetLoadTestSubscriptionsForTests, useLoadTestStore } from './loadTestStore';
 import type { LoadTestCompletedEventDto, LoadTestTickEventDto } from '../ipc/types';
 
 describe('loadTestStore', () => {

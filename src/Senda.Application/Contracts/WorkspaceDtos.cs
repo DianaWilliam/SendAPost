@@ -1,3 +1,5 @@
+using Senda.Core.Domain;
+
 namespace Senda.Application.Contracts;
 
 public sealed record VariableItemDto(
@@ -212,7 +214,8 @@ public sealed record AppSettingsDto(
     GeneralSettingsDto General,
     TransportProfileDto HttpDefaults,
     EditorSettingsDto Editor,
-    LoadTestSettingsDto LoadTest);
+    LoadTestSettingsDto LoadTest,
+    string Language = AppSettings.DefaultLanguage);
 
 public sealed record GlobalConfigDto(
     IReadOnlyList<VariableItemDto> Variables,

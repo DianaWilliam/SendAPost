@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Terminal, X } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { sendaClient } from '../../ipc/client';
 import type { ImportCurlResultDto } from '../../ipc/types';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
@@ -8,6 +9,7 @@ import { useUiStore } from '../../state/uiStore';
 import { extractErrorMessage, getMethodBadgeClasses } from '../../utils/formatters';
 
 export function ImportCurlModal() {
+  const { t } = useTranslation();
   const isOpen = useUiStore((s) => s.showImportCurlModal);
   const setOpen = useUiStore((s) => s.setShowImportCurlModal);
   const setActiveView = useUiStore((s) => s.setActiveView);
@@ -115,7 +117,7 @@ export function ImportCurlModal() {
     useTabsStore.getState().openTab(result.request.id);
     setActiveView('editor');
     setOpen(false);
-    addToast('success', `Imported "${result.request.name}" as unsaved draft.`);
+    addToast('success', t('modals.importCurlSuccessToast', { name: result.request.name }));
     if (result.warnings.length > 0) {
       addToast('info', result.warnings[0]);
     }
@@ -134,19 +136,19 @@ export function ImportCurlModal() {
     >
       <div
         role="dialog"
-        aria-label="Import cURL"
+        aria-label={t('modals.importCurlAria')}
         className="w-full max-w-2xl overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
             <Terminal className="h-4 w-4 text-blue-400" />
-            Import from cURL
+            {t('modals.importCurlTitle')}
           </div>
           <button
             type="button"
             onClick={() => setOpen(false)}
             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-            aria-label="Close import cURL dialog"
+            aria-label={t('modals.importCurlCloseAria')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -154,7 +156,8 @@ export function ImportCurlModal() {
 
         <div className="space-y-3 p-4 text-xs">
           <p className="text-slate-400">
-            Paste a Bash/POSIX, PowerShell, or CMD <code className="text-slate-200">curl</code> command. It will open as an unsaved draft tab in memory.
+            {t('modals.importCurlDescPrefix')} <code className="text-slate-200">curl</code>{' '}
+            {t('modals.importCurlDescSuffix')}
           </p>
 
           <textarea
@@ -195,9 +198,19 @@ export function ImportCurlModal() {
                 </span>
               </div>
               <div className="flex flex-wrap gap-3 text-[11px] text-slate-400">
-                <span>{parsedReq.queryParams?.length ?? 0} params</span>
-                <span>{parsedReq.headers?.length ?? 0} headers</span>
-                <span>Body: {parsedReq.body?.type ?? 'none'}</span>
+                <span>
+                  {t('modals.importCurlStatsParams', {
+                    count: parsedReq.queryParams?.length ?? 0,
+                  })}
+                </span>
+                <span>
+                  {t('modals.importCurlStatsHeaders', {
+                    count: parsedReq.headers?.length ?? 0,
+                  })}
+                </span>
+                <span>
+                  {t('modals.importCurlStatsBody', { type: parsedReq.body?.type ?? 'none' })}
+                </span>
               </div>
               {preview && preview.warnings.length > 0 && (
                 <div className="space-y-0.5 pt-1 text-[11px] text-amber-300">
@@ -215,7 +228,7 @@ export function ImportCurlModal() {
               onClick={() => setOpen(false)}
               className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 font-medium text-slate-300 hover:bg-slate-700"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
@@ -223,7 +236,7 @@ export function ImportCurlModal() {
               onClick={() => void handleImport()}
               className="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500 disabled:opacity-40"
             >
-              Import Request
+              {t('modals.importCurlSubmit')}
             </button>
           </div>
         </div>

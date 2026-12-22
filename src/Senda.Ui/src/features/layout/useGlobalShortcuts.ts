@@ -46,7 +46,9 @@ export function useGlobalShortcuts(): void {
         ui.showShortcutsModal ||
         ui.showSettingsModal ||
         ui.showImportCurlModal ||
+        ui.showImportCollectionModal ||
         ui.showExportCurlModal ||
+        ui.showHistoryPanel ||
         ui.saveRequestModalTarget !== null ||
         ui.environmentsModalTab !== null;
 
@@ -115,10 +117,7 @@ export function useGlobalShortcuts(): void {
       }
 
       // Close Active Tab: Ctrl+W or Alt+W
-      if (
-        ((mod && key === 'w') || (altOnly && key === 'w')) &&
-        ui.activeView === 'editor'
-      ) {
+      if (((mod && key === 'w') || (altOnly && key === 'w')) && ui.activeView === 'editor') {
         const activeTabId = useTabsStore.getState().activeTabId;
         if (!activeTabId) {
           return;

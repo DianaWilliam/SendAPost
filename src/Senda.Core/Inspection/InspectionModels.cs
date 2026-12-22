@@ -297,25 +297,25 @@ public static class JsonInspectionFormatting
                 return element.GetRawText();
 
             case JsonValueKind.Array:
-            {
-                int count = element.GetArrayLength();
-                return count == 1
-                    ? "[1 item]"
-                    : string.Create(CultureInfo.InvariantCulture, $"[{count} items]");
-            }
-
-            case JsonValueKind.Object:
-            {
-                int count = 0;
-                foreach (JsonProperty _ in element.EnumerateObject())
                 {
-                    count++;
+                    int count = element.GetArrayLength();
+                    return count == 1
+                        ? "[1 item]"
+                        : string.Create(CultureInfo.InvariantCulture, $"[{count} items]");
                 }
 
-                return count == 1
-                    ? "{1 key}"
-                    : string.Create(CultureInfo.InvariantCulture, $"{{{count} keys}}");
-            }
+            case JsonValueKind.Object:
+                {
+                    int count = 0;
+                    foreach (JsonProperty _ in element.EnumerateObject())
+                    {
+                        count++;
+                    }
+
+                    return count == 1
+                        ? "{1 key}"
+                        : string.Create(CultureInfo.InvariantCulture, $"{{{count} keys}}");
+                }
 
             default:
                 return string.Empty;

@@ -110,12 +110,7 @@ export interface RequestBodyDto {
 }
 
 export type AuthTypeDto =
-  | 'inherit'
-  | 'none'
-  | 'bearer'
-  | 'basic'
-  | 'apiKey'
-  | 'oauth2ClientCredentials';
+  'inherit' | 'none' | 'bearer' | 'basic' | 'apiKey' | 'oauth2ClientCredentials';
 
 export interface AuthDefinitionDto {
   type: AuthTypeDto;
@@ -259,7 +254,10 @@ export interface LoadTestSettingsDto {
   maxHistoryEntries: number;
 }
 
+export type AppLanguageDto = 'en' | 'pt-BR';
+
 export interface AppSettingsDto {
+  language: AppLanguageDto;
   appearance: AppearanceSettingsDto;
   general: GeneralSettingsDto;
   httpDefaults: TransportProfileDto;
@@ -577,7 +575,8 @@ export interface ClearRuntimeVariablesResultDto {
   cleared: boolean;
 }
 
-export type JsonValueKind = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null' | (string & {});
+export type JsonValueKind =
+  'object' | 'array' | 'string' | 'number' | 'boolean' | 'null' | (string & {});
 
 export type TabularSourceKind = 'objectArray' | 'primitiveArray' | 'singleObject' | (string & {});
 
@@ -698,10 +697,7 @@ export type RunnerAssertionKind =
   | 'jsonPathEquals'
   | 'jsonPathContains';
 
-export type RunnerFailurePolicy =
-  | 'continueAll'
-  | 'stopIterationOnFailure'
-  | 'stopRunOnFailure';
+export type RunnerFailurePolicy = 'continueAll' | 'stopIterationOnFailure' | 'stopRunOnFailure';
 
 export type RunnerStepStatus = 'passed' | 'failed' | 'skipped' | 'canceled';
 export type RunnerRunStatus = 'running' | 'completed' | 'canceled' | 'failed';
@@ -1319,10 +1315,7 @@ export type LoadThresholdMetric =
   | 'rpsAvg'
   | 'checksPassRatePct';
 export type LoadThresholdOperator =
-  | 'lessThan'
-  | 'lessThanOrEqual'
-  | 'greaterThan'
-  | 'greaterThanOrEqual';
+  'lessThan' | 'lessThanOrEqual' | 'greaterThan' | 'greaterThanOrEqual';
 
 export interface LoadStageDto {
   durationSeconds: number;

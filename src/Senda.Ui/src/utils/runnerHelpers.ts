@@ -131,9 +131,7 @@ export const ASSERTION_KIND_OPTIONS: AssertionKindOption[] = [
 ];
 
 export function getAssertionKindOption(kind: string): AssertionKindOption {
-  return (
-    ASSERTION_KIND_OPTIONS.find((opt) => opt.value === kind) ?? ASSERTION_KIND_OPTIONS[0]
-  );
+  return ASSERTION_KIND_OPTIONS.find((opt) => opt.value === kind) ?? ASSERTION_KIND_OPTIONS[0];
 }
 
 export function createDefaultAssertion(
@@ -181,7 +179,11 @@ export function validateRunnerConfig(params: {
     return 'Add at least one request step before running.';
   }
 
-  if (!Number.isInteger(params.maxConcurrency) || params.maxConcurrency < 1 || params.maxConcurrency > 32) {
+  if (
+    !Number.isInteger(params.maxConcurrency) ||
+    params.maxConcurrency < 1 ||
+    params.maxConcurrency > 32
+  ) {
     return 'Concurrency must be an integer between 1 and 32.';
   }
 
@@ -194,7 +196,10 @@ export function validateRunnerConfig(params: {
   }
 
   const hasDataFile = Boolean(params.dataFilePath.trim());
-  if (!hasDataFile && (!Number.isInteger(params.iterations) || params.iterations < 1 || params.iterations > 10_000)) {
+  if (
+    !hasDataFile &&
+    (!Number.isInteger(params.iterations) || params.iterations < 1 || params.iterations > 10_000)
+  ) {
     return 'Iterations must be an integer between 1 and 10000.';
   }
 
@@ -206,13 +211,19 @@ export function validateRunnerConfig(params: {
       if (opt.needsTarget && !a.target?.trim()) {
         return `Step #${i + 1}, assertion #${j + 1}: target is required.`;
       }
-      if (opt.needsExpectedInt && (a.expectedInt === null || a.expectedInt === undefined || Number.isNaN(a.expectedInt))) {
+      if (
+        opt.needsExpectedInt &&
+        (a.expectedInt === null || a.expectedInt === undefined || Number.isNaN(a.expectedInt))
+      ) {
         return `Step #${i + 1}, assertion #${j + 1}: expected status code is required.`;
       }
-      if (opt.needsDuration && (a.maxDurationMs === null || a.maxDurationMs === undefined || a.maxDurationMs < 0)) {
+      if (
+        opt.needsDuration &&
+        (a.maxDurationMs === null || a.maxDurationMs === undefined || a.maxDurationMs < 0)
+      ) {
         return `Step #${i + 1}, assertion #${j + 1}: max duration must be >= 0 ms.`;
       }
-      if (opt.needsRange && ((a.minInt ?? 200) > (a.maxInt ?? 299))) {
+      if (opt.needsRange && (a.minInt ?? 200) > (a.maxInt ?? 299)) {
         return `Step #${i + 1}, assertion #${j + 1}: status range min cannot exceed max.`;
       }
     }
@@ -228,7 +239,9 @@ export function validateRunnerConfig(params: {
   return null;
 }
 
-export function getOutcomeKey(outcome: Pick<RunnerStepOutcomeDto, 'iterationIndex' | 'stepIndex'>): string {
+export function getOutcomeKey(
+  outcome: Pick<RunnerStepOutcomeDto, 'iterationIndex' | 'stepIndex'>,
+): string {
   return `${outcome.iterationIndex}:${outcome.stepIndex}`;
 }
 

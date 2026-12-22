@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/translator';
 import { sendaClient } from '../../ipc/client';
 import { extractErrorMessage } from '../../utils/formatters';
 import { useSettingsStore } from '../settingsStore';
@@ -30,7 +31,7 @@ export const createVariablesSlice: WorkspaceSliceCreator<VariablesSlice> = (set,
       const envId =
         environmentIdOverride !== undefined
           ? environmentIdOverride
-          : get().workspace?.activeEnvironmentId ?? null;
+          : (get().workspace?.activeEnvironmentId ?? null);
       const inspected = await sendaClient.variables.inspect({ environmentId: envId });
       set({ inspectedVariables: inspected });
     } catch (error) {
@@ -52,7 +53,12 @@ export const createVariablesSlice: WorkspaceSliceCreator<VariablesSlice> = (set,
       });
       set({ globalConfig: updated, isSaving: false });
       await get().refreshVariables();
-      useUiStore.getState().addToast('success', 'Global variables saved.');
+      useUiStore
+        .getState()
+        .addToast(
+          'success',
+          translate(useSettingsStore.getState().settings.language, 'variables.toastGlobalSaved'),
+        );
       return true;
     } catch (error) {
       set({ isSaving: false });
@@ -67,7 +73,12 @@ export const createVariablesSlice: WorkspaceSliceCreator<VariablesSlice> = (set,
       const snapshot = await sendaClient.workspace.saveConfig({ config });
       set({ workspace: snapshot, isSaving: false });
       await get().refreshVariables(snapshot.activeEnvironmentId ?? null);
-      useUiStore.getState().addToast('success', 'Workspace variables saved.');
+      useUiStore
+        .getState()
+        .addToast(
+          'success',
+          translate(useSettingsStore.getState().settings.language, 'variables.toastWorkspaceSaved'),
+        );
       return true;
     } catch (error) {
       set({ isSaving: false });
@@ -85,7 +96,12 @@ export const createVariablesSlice: WorkspaceSliceCreator<VariablesSlice> = (set,
       });
       set({ workspace: saved.snapshot, isSaving: false });
       await get().refreshVariables(saved.snapshot.activeEnvironmentId ?? null);
-      useUiStore.getState().addToast('success', `Saved environment "${environment.name}".`);
+      useUiStore.getState().addToast(
+        'success',
+        translate(useSettingsStore.getState().settings.language, 'variables.toastEnvSaved', {
+          name: environment.name,
+        }),
+      );
       return saved;
     } catch (error) {
       set({ isSaving: false });
@@ -103,7 +119,12 @@ export const createVariablesSlice: WorkspaceSliceCreator<VariablesSlice> = (set,
       });
       set({ workspace: result.snapshot, isSaving: false });
       await get().refreshVariables(result.snapshot.activeEnvironmentId ?? null);
-      useUiStore.getState().addToast('info', 'Environment deleted.');
+      useUiStore
+        .getState()
+        .addToast(
+          'info',
+          translate(useSettingsStore.getState().settings.language, 'variables.toastEnvDeleted'),
+        );
       return true;
     } catch (error) {
       set({ isSaving: false });
@@ -113,9 +134,10 @@ export const createVariablesSlice: WorkspaceSliceCreator<VariablesSlice> = (set,
   },
 
   setRuntimeVariable: async (key, value, isSecret = false) => {
+    const language = useSettingsStore.getState().settings.language;
     const trimmedKey = key.trim();
     if (!trimmedKey) {
-      useUiStore.getState().addToast('error', 'Variable key is required.');
+      useUiStore.getState().addToast('error', translate(language, 'variables.toastKeyRequired'));
       return false;
     }
 
@@ -126,7 +148,12 @@ export const createVariablesSlice: WorkspaceSliceCreator<VariablesSlice> = (set,
         isSecret,
       });
       await get().refreshVariables();
-      useUiStore.getState().addToast('success', `Updated runtime variable "${trimmedKey}".`);
+      useUiStore
+        .getState()
+        .addToast(
+          'success',
+          translate(language, 'variables.toastRuntimeUpdated', { key: trimmedKey }),
+        );
       return true;
     } catch (error) {
       useUiStore.getState().addToast('error', extractErrorMessage(error));
@@ -149,7 +176,12 @@ export const createVariablesSlice: WorkspaceSliceCreator<VariablesSlice> = (set,
     try {
       await sendaClient.variables.clearRuntime();
       await get().refreshVariables();
-      useUiStore.getState().addToast('info', 'Cleared all runtime variables.');
+      useUiStore
+        .getState()
+        .addToast(
+          'info',
+          translate(useSettingsStore.getState().settings.language, 'variables.toastRuntimeCleared'),
+        );
       return true;
     } catch (error) {
       useUiStore.getState().addToast('error', extractErrorMessage(error));

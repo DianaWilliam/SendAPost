@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { translate } from '../i18n/translator';
 import { sendaClient } from '../ipc/client';
 import type {
   DataDistributionMode,
@@ -22,15 +23,11 @@ import {
   createDefaultProfile,
   validateLoadTestConfig,
 } from '../utils/loadProfileHelpers';
+import { useSettingsStore } from './settingsStore';
 import { useUiStore } from './uiStore';
 
 export type LoadTestUiStatus =
-  | 'idle'
-  | 'starting'
-  | 'running'
-  | 'completed'
-  | 'canceled'
-  | 'failed';
+  'idle' | 'starting' | 'running' | 'completed' | 'canceled' | 'failed';
 
 export interface LoadStepDraft {
   draftId: string;
@@ -160,9 +157,10 @@ interface LoadTestState {
 }
 
 function buildScenarioDto(state: LoadTestState): LoadScenarioDto {
+  const language = useSettingsStore.getState().settings.language;
   return {
     id: state.scenarioId,
-    name: state.name.trim() || 'Untitled Load Test',
+    name: state.name.trim() || translate(language, 'load.untitledScenarioName'),
     description: state.description.trim() || null,
     environmentId: state.environmentIdOverride,
     profile: state.profile,
@@ -275,7 +273,8 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
 
   setName: (name) => set({ name, isDirty: true }),
   setDescription: (description) => set({ description, isDirty: true }),
-  setEnvironmentIdOverride: (environmentIdOverride) => set({ environmentIdOverride, isDirty: true }),
+  setEnvironmentIdOverride: (environmentIdOverride) =>
+    set({ environmentIdOverride, isDirty: true }),
   setProfile: (patch) =>
     set((state) => ({
       profile: { ...state.profile, ...patch },
@@ -350,7 +349,9 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
 
   pickDataFile: async () => {
     try {
-      const result = await sendaClient.runner.pickDataFile({ title: 'Select Load Test Data File' });
+      const result = await sendaClient.runner.pickDataFile({
+        title: translate(useSettingsStore.getState().settings.language, 'load.pickDataFileTitle'),
+      });
       if (result.selectedPath) {
         set({ dataFilePath: result.selectedPath, previewError: null, isDirty: true });
         await get().previewDataFile(result.selectedPath);
@@ -385,7 +386,8 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
   setThinkTimeMs: (thinkTimeMs) => set({ thinkTimeMs, isDirty: true }),
   setIterationDelayMs: (iterationDelayMs) => set({ iterationDelayMs, isDirty: true }),
   setCookiesPerVu: (cookiesPerVu) => set({ cookiesPerVu, isDirty: true }),
-  setIncludeSessionRuntime: (includeSessionRuntime) => set({ includeSessionRuntime, isDirty: true }),
+  setIncludeSessionRuntime: (includeSessionRuntime) =>
+    set({ includeSessionRuntime, isDirty: true }),
   setThresholds: (thresholds) => set({ thresholds, isDirty: true }),
 
   saveScenario: async () => {
@@ -404,7 +406,12 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
         isDirty: false,
         isSavingScenario: false,
       });
-      useUiStore.getState().addToast('success', `Saved load scenario "${result.scenario.name}".`);
+      useUiStore.getState().addToast(
+        'success',
+        translate(useSettingsStore.getState().settings.language, 'load.toastSavedScenario', {
+          name: result.scenario.name,
+        }),
+      );
       return true;
     } catch (error) {
       set({ isSavingScenario: false });
@@ -419,7 +426,12 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
       if (get().relativePath === relativePath) {
         get().newScenario();
       }
-      useUiStore.getState().addToast('success', 'Deleted load scenario.');
+      useUiStore
+        .getState()
+        .addToast(
+          'success',
+          translate(useSettingsStore.getState().settings.language, 'load.toastDeletedScenario'),
+        );
       return true;
     } catch (error) {
       useUiStore.getState().addToast('error', extractErrorMessage(error));
@@ -463,7 +475,9 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
     try {
       const started = await sendaClient.loadTest.start({
         scenarioId: state.scenarioId,
-        scenarioName: state.name.trim() || 'Ad-hoc Load Test',
+        scenarioName:
+          state.name.trim() ||
+          translate(useSettingsStore.getState().settings.language, 'load.adhocScenarioName'),
         environmentId: state.environmentIdOverride,
         profile: state.profile,
         steps: state.steps.map((s) => ({
@@ -529,7 +543,12 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
       const result = await sendaClient.loadTest.exportReport({ runId, format });
       set({ isExporting: false });
       if (result.exported && result.outputPath) {
-        useUiStore.getState().addToast('success', `Exported ${format.toUpperCase()} report.`);
+        useUiStore.getState().addToast(
+          'success',
+          translate(useSettingsStore.getState().settings.language, 'runner.toastExportedReport', {
+            format: format.toUpperCase(),
+          }),
+        );
       }
     } catch (error) {
       set({ isExporting: false });
@@ -572,11 +591,7 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
     }
 
     const nextStatus: LoadTestUiStatus =
-      event.status === 'canceled'
-        ? 'canceled'
-        : event.status === 'failed'
-          ? 'failed'
-          : 'completed';
+      event.status === 'canceled' ? 'canceled' : event.status === 'failed' ? 'failed' : 'completed';
 
     set((state) => ({
       status: nextStatus,
@@ -585,7 +600,10 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
       timeSeries: event.summary.timeSeries.length > 0 ? event.summary.timeSeries : state.timeSeries,
       runError: event.errorMessage ?? null,
       history: event.historyEntry
-        ? [event.historyEntry, ...state.history.filter((h) => h.id !== event.historyEntry!.id)].slice(0, 50)
+        ? [
+            event.historyEntry,
+            ...state.history.filter((h) => h.id !== event.historyEntry!.id),
+          ].slice(0, 50)
         : state.history,
     }));
   },
@@ -616,7 +634,12 @@ export const useLoadTestStore = create<LoadTestState>((set, get) => ({
     try {
       await sendaClient.loadTest.clearHistory();
       set({ history: [], baselineHistoryId: null });
-      useUiStore.getState().addToast('success', 'Cleared load test history.');
+      useUiStore
+        .getState()
+        .addToast(
+          'success',
+          translate(useSettingsStore.getState().settings.language, 'load.toastClearedHistory'),
+        );
     } catch (error) {
       useUiStore.getState().addToast('error', extractErrorMessage(error));
     }

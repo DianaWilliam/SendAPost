@@ -107,9 +107,28 @@ describe('runnerHelpers', () => {
 
   it('filters outcomes by status, text, and iteration token', () => {
     const outcomes = [
-      makeOutcome({ iterationIndex: 0, stepIndex: 0, requestName: 'Login', status: 'passed', statusCode: 200 }),
-      makeOutcome({ iterationIndex: 1, stepIndex: 1, requestName: 'Create Order', status: 'failed', statusCode: 500, errorMessage: 'boom' }),
-      makeOutcome({ iterationIndex: 1, stepIndex: 2, requestName: 'Cleanup', status: 'skipped', statusCode: null }),
+      makeOutcome({
+        iterationIndex: 0,
+        stepIndex: 0,
+        requestName: 'Login',
+        status: 'passed',
+        statusCode: 200,
+      }),
+      makeOutcome({
+        iterationIndex: 1,
+        stepIndex: 1,
+        requestName: 'Create Order',
+        status: 'failed',
+        statusCode: 500,
+        errorMessage: 'boom',
+      }),
+      makeOutcome({
+        iterationIndex: 1,
+        stepIndex: 2,
+        requestName: 'Cleanup',
+        status: 'skipped',
+        statusCode: null,
+      }),
     ];
 
     expect(filterRunnerOutcomes(outcomes, 'all', '')).toHaveLength(3);

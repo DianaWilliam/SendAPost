@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Eye, EyeOff, Pencil, Plus, X } from 'lucide-react';
+import { useTranslation, type TranslationKey } from '../i18n';
 import { findDynamicVariableDescriptor, mergeRequestVariablesIntoMap } from './templateVariables';
 import { useVariableHoverStore } from './variableHoverStore';
 import { useRequestEditorStore } from '../state/requestEditorStore';
@@ -8,7 +9,17 @@ import { useUiStore } from '../state/uiStore';
 import { useWorkspaceStore } from '../state/workspaceStore';
 import type { InspectedVariableDto, SecretScope, VariableItemDto } from '../ipc/types';
 
-type EditableLayer = 'Request' | 'Environment' | 'Workspace' | 'Global' | 'Runtime';
+const LAYER_LABEL_KEYS: Record<string, TranslationKey> = {
+  PathParam: 'variables.layerPathParam',
+  Request: 'variables.layerRequest',
+  Runtime: 'variables.layerRuntime',
+  Dynamic: 'variables.layerDynamic',
+  DataFile: 'variables.layerDataFile',
+  Environment: 'variables.layerEnvironment',
+  Workspace: 'variables.layerWorkspace',
+  Global: 'variables.layerGlobal',
+  Unresolved: 'variables.layerUnresolved',
+};
 
 const LAYER_BADGE_STYLES: Record<string, string> = {
   PathParam: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
@@ -36,7 +47,10 @@ function upsertVariable(
   return [...list, { key, value, isSecret: false, hasValue: value.length > 0, enabled: true }];
 }
 
+type EditableLayer = 'Request' | 'Environment' | 'Workspace' | 'Global' | 'Runtime';
+
 export function VariableHoverPopover() {
+  const { t } = useTranslation();
   const target = useVariableHoverStore((s) => s.target);
   const setPointerInsidePopover = useVariableHoverStore((s) => s.setPointerInsidePopover);
   const setPinned = useVariableHoverStore((s) => s.setPinned);
@@ -72,7 +86,9 @@ export function VariableHoverPopover() {
     if (!workspace?.activeEnvironmentId) {
       return null;
     }
-    return workspace.environments.find((e) => e.environment.id === workspace.activeEnvironmentId) ?? null;
+    return (
+      workspace.environments.find((e) => e.environment.id === workspace.activeEnvironmentId) ?? null
+    );
   }, [workspace]);
 
   const pathParamEntry = useMemo(() => {
@@ -129,12 +145,12 @@ export function VariableHoverPopover() {
     ? 'PathParam'
     : isDynamic
       ? 'Dynamic'
-      : inspected?.effectiveLayer ?? 'Unresolved';
+      : (inspected?.effectiveLayer ?? 'Unresolved');
 
   const currentDisplayValue = isPathParam
     ? (pathParamEntry?.value ?? '')
     : isDynamic
-      ? `${dynamicDescriptor.description}\ne.g. ${dynamicDescriptor.example}`
+      ? `${dynamicDescriptor.description}\n${t('variables.popoverExamplePrefix')} ${dynamicDescriptor.example}`
       : isSecret
         ? (revealedValue ?? '••••••')
         : (inspected?.previewValue ?? '');
@@ -186,7 +202,7 @@ export function VariableHoverPopover() {
       valueToCopy = pathParamEntry?.value ?? '';
     } else if (isSecret) {
       if (revealedValue === null) {
-        addToast('info', 'Reveal the secret first before copying.');
+        addToast('info', t('variables.popoverRevealFirst'));
         return;
       }
       valueToCopy = revealedValue;
@@ -199,7 +215,7 @@ export function VariableHoverPopover() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1400);
     } catch {
-      addToast('error', 'Could not copy to clipboard.');
+      addToast('error', t('common.copyFailed'));
     }
   };
 
@@ -255,18 +271,21 @@ export function VariableHoverPopover() {
               : [...existing, { key: target.key, value: nextVal, enabled: true, description: '' }];
           return { ...curr, pathParams: nextParams };
         });
-        addToast('success', `Updated :${target.key}.`);
+        addToast('success', t('variables.popoverUpdatedPathParam', { key: target.key }));
       } else if (layer === 'Request') {
         updateDraft((curr) => ({
           ...curr,
           variables: upsertVariable(curr.variables ?? [], target.key, nextVal),
         }));
-        addToast('success', `Saved {{${target.key}}} in Request.`);
+        addToast('success', t('variables.popoverSavedRequest', { token: `{{${target.key}}}` }));
       } else if (layer === 'Runtime') {
         await setRuntimeVariable(target.key, nextVal, isSecret);
       } else if (layer === 'Environment' && activeEnv) {
         const nextVars = upsertVariable(activeEnv.environment.variables, target.key, nextVal);
-        await saveEnvironment({ ...activeEnv.environment, variables: nextVars }, activeEnv.relativePath);
+        await saveEnvironment(
+          { ...activeEnv.environment, variables: nextVars },
+          activeEnv.relativePath,
+        );
       } else if (layer === 'Workspace' && workspace) {
         const nextVars = upsertVariable(workspace.config.variables, target.key, nextVal);
         await saveWorkspaceConfig({ ...workspace.config, variables: nextVars });
@@ -313,6 +332,9 @@ export function VariableHoverPopover() {
 
   const canReveal = isSecret && secretScopeInfo() !== null;
   const canEdit = isPathParam || effectiveLayer !== 'DataFile';
+  const formatLayer = (layer: string) =>
+    LAYER_LABEL_KEYS[layer] ? t(LAYER_LABEL_KEYS[layer]) : layer;
+  const effectiveLayerLabel = formatLayer(effectiveLayer);
 
   return createPortal(
     <div
@@ -327,141 +349,164 @@ export function VariableHoverPopover() {
       className={`fixed z-50 ${openAbove ? 'pb-2' : 'pt-2'}`}
     >
       <div className="rounded-lg border border-slate-700 bg-slate-900 p-2.5 text-xs text-slate-100 shadow-2xl">
-      <div className="mb-1.5 flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-1.5">
-          <span className="truncate font-mono font-semibold text-slate-100">
-            {isPathParam ? `:${target.key}` : `{{${target.key}}}`}
-          </span>
-          <span
-            className={`shrink-0 rounded-full border px-1.5 py-0.2 text-[10px] font-medium ${
-              LAYER_BADGE_STYLES[effectiveLayer] ?? LAYER_BADGE_STYLES.Unresolved
-            }`}
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate font-mono font-semibold text-slate-100">
+              {isPathParam ? `:${target.key}` : `{{${target.key}}}`}
+            </span>
+            <span
+              className={`shrink-0 rounded-full border px-1.5 py-0.2 text-[10px] font-medium ${
+                LAYER_BADGE_STYLES[effectiveLayer] ?? LAYER_BADGE_STYLES.Unresolved
+              }`}
+            >
+              {isSecret
+                ? `${effectiveLayerLabel} ${t('variables.popoverSecretSuffix')}`
+                : effectiveLayerLabel}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={closeImmediately}
+            className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+            aria-label={t('variables.popoverCloseAria')}
           >
-            {isSecret ? `${effectiveLayer} · secret` : effectiveLayer}
-          </span>
+            <X className="h-3 w-3" />
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={closeImmediately}
-          className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-          aria-label="Close variable popover"
-        >
-          <X className="h-3 w-3" />
-        </button>
-      </div>
 
-      {isEditing ? (
-        <div className="space-y-2">
-          {!isPathParam && !inspected && (
-            <select
-              value={createLayer}
-              onChange={(e) => setCreateLayer(e.target.value as EditableLayer)}
-              className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200 focus:border-blue-500 focus:outline-none"
-            >
-              <option value="Request">Save to Request</option>
-              {activeEnv && <option value="Environment">Save to Environment ({activeEnv.environment.name})</option>}
-              {workspace && <option value="Workspace">Save to Workspace</option>}
-              <option value="Global">Save to Global</option>
-              <option value="Runtime">Save to Runtime (session)</option>
-            </select>
-          )}
-          <input
-            ref={inputRef}
-            type="text"
-            value={editValue}
-            onChange={(e) => setEditValue(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') {
-                e.preventDefault();
-                void handleSaveEdit();
-              } else if (e.key === 'Escape') {
-                e.preventDefault();
-                setIsEditing(false);
-                setPinned(false);
-              }
-            }}
-            placeholder="Enter value..."
-            className="w-full rounded border border-blue-500/70 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:outline-none"
-          />
-          <div className="flex justify-end gap-1.5">
-            <button
-              type="button"
-              onClick={() => {
-                setIsEditing(false);
-                setPinned(false);
-              }}
-              className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={isSaving}
-              onClick={() => void handleSaveEdit()}
-              className="rounded bg-blue-600 px-2.5 py-0.5 text-[10px] font-medium text-white hover:bg-blue-500 disabled:opacity-50"
-            >
-              {inspected || isPathParam ? 'Save' : 'Create'}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <>
-          <div className="mb-2 max-h-20 overflow-auto rounded bg-slate-950/90 px-2 py-1.5 font-mono text-[11px] break-all text-slate-200">
-            {!isPathParam && !inspected ? (
-              <span className="text-amber-300/90">Unresolved variable in active scope chain.</span>
-            ) : currentDisplayValue ? (
-              currentDisplayValue
-            ) : (
-              <span className="italic text-slate-500">(empty string)</span>
+        {isEditing ? (
+          <div className="space-y-2">
+            {!isPathParam && !inspected && (
+              <select
+                value={createLayer}
+                onChange={(e) => setCreateLayer(e.target.value as EditableLayer)}
+                className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-[11px] text-slate-200 focus:border-blue-500 focus:outline-none"
+              >
+                <option value="Request">{t('variables.popoverSaveRequest')}</option>
+                {activeEnv && (
+                  <option value="Environment">
+                    {t('variables.popoverSaveEnv', { name: activeEnv.environment.name })}
+                  </option>
+                )}
+                {workspace && (
+                  <option value="Workspace">{t('variables.popoverSaveWorkspace')}</option>
+                )}
+                <option value="Global">{t('variables.popoverSaveGlobal')}</option>
+                <option value="Runtime">{t('variables.popoverSaveRuntime')}</option>
+              </select>
             )}
-          </div>
-
-          <div className="flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1">
-              {canReveal && (
-                <button
-                  type="button"
-                  onClick={() => void handleReveal()}
-                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700"
-                >
-                  {revealedValue !== null ? <EyeOff className="h-3 w-3" /> : <Eye className="h-3 w-3" />}
-                  {revealedValue !== null ? 'Hide' : 'Reveal'}
-                </button>
-              )}
-              {(isPathParam || inspected) && (
-                <button
-                  type="button"
-                  onClick={() => void handleCopy()}
-                  className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700"
-                >
-                  {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                  {copied ? 'Copied' : 'Copy'}
-                </button>
-              )}
-            </div>
-
-            {canEdit && (
+            <input
+              ref={inputRef}
+              type="text"
+              value={editValue}
+              onChange={(e) => setEditValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  void handleSaveEdit();
+                } else if (e.key === 'Escape') {
+                  e.preventDefault();
+                  setIsEditing(false);
+                  setPinned(false);
+                }
+              }}
+              placeholder={t('variables.popoverEnterValue')}
+              className="w-full rounded border border-blue-500/70 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:outline-none"
+            />
+            <div className="flex justify-end gap-1.5">
               <button
                 type="button"
-                onClick={() => void startEdit()}
-                className="inline-flex items-center gap-1 rounded bg-blue-600/90 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-blue-500"
+                onClick={() => {
+                  setIsEditing(false);
+                  setPinned(false);
+                }}
+                className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-300 hover:bg-slate-700"
               >
-                {isPathParam || inspected ? <Pencil className="h-3 w-3" /> : <Plus className="h-3 w-3" />}
-                {isPathParam || inspected ? 'Edit' : 'Create'}
+                {t('common.cancel')}
               </button>
-            )}
-          </div>
-
-          {overriddenLayers.length > 0 && (
-            <div className="mt-2 border-t border-slate-800 pt-1.5 text-[10px] text-slate-400">
-              Overrides:{' '}
-              {overriddenLayers
-                .map((entry) => `${entry.layer}: ${entry.isSecret ? '••••••' : entry.previewValue || '(empty)'}`)
-                .join(' | ')}
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={() => void handleSaveEdit()}
+                className="rounded bg-blue-600 px-2.5 py-0.5 text-[10px] font-medium text-white hover:bg-blue-500 disabled:opacity-50"
+              >
+                {inspected || isPathParam ? t('common.save') : t('common.create')}
+              </button>
             </div>
-          )}
-        </>
-      )}
+          </div>
+        ) : (
+          <>
+            <div className="mb-2 max-h-20 overflow-auto rounded bg-slate-950/90 px-2 py-1.5 font-mono text-[11px] break-all text-slate-200">
+              {!isPathParam && !inspected ? (
+                <span className="text-amber-300/90">{t('variables.popoverUnresolved')}</span>
+              ) : currentDisplayValue ? (
+                currentDisplayValue
+              ) : (
+                <span className="italic text-slate-500">{t('common.emptyStringParens')}</span>
+              )}
+            </div>
+
+            <div className="flex items-center justify-between gap-1.5">
+              <div className="flex items-center gap-1">
+                {canReveal && (
+                  <button
+                    type="button"
+                    onClick={() => void handleReveal()}
+                    className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700"
+                  >
+                    {revealedValue !== null ? (
+                      <EyeOff className="h-3 w-3" />
+                    ) : (
+                      <Eye className="h-3 w-3" />
+                    )}
+                    {revealedValue !== null ? t('common.hide') : t('common.reveal')}
+                  </button>
+                )}
+                {(isPathParam || inspected) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleCopy()}
+                    className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[10px] text-slate-200 hover:bg-slate-700"
+                  >
+                    {copied ? (
+                      <Check className="h-3 w-3 text-emerald-400" />
+                    ) : (
+                      <Copy className="h-3 w-3" />
+                    )}
+                    {copied ? t('common.copied') : t('common.copy')}
+                  </button>
+                )}
+              </div>
+
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => void startEdit()}
+                  className="inline-flex items-center gap-1 rounded bg-blue-600/90 px-2 py-0.5 text-[10px] font-medium text-white hover:bg-blue-500"
+                >
+                  {isPathParam || inspected ? (
+                    <Pencil className="h-3 w-3" />
+                  ) : (
+                    <Plus className="h-3 w-3" />
+                  )}
+                  {isPathParam || inspected ? t('common.edit') : t('common.create')}
+                </button>
+              )}
+            </div>
+
+            {overriddenLayers.length > 0 && (
+              <div className="mt-2 border-t border-slate-800 pt-1.5 text-[10px] text-slate-400">
+                {t('variables.overrides')}{' '}
+                {overriddenLayers
+                  .map(
+                    (entry) =>
+                      `${formatLayer(entry.layer)}: ${entry.isSecret ? '••••••' : entry.previewValue || t('common.emptyParens')}`,
+                  )
+                  .join(' | ')}
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>,
     document.body,

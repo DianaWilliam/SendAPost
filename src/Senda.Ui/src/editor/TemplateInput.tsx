@@ -1,11 +1,7 @@
 import { startCompletion } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { Annotation, Compartment, EditorState } from '@codemirror/state';
-import {
-  EditorView,
-  keymap,
-  placeholder as cmPlaceholder,
-} from '@codemirror/view';
+import { EditorView, keymap, placeholder as cmPlaceholder } from '@codemirror/view';
 import { useEffect, useRef } from 'react';
 import type { InspectedVariableDto, KeyValueEntryDto } from '../ipc/types';
 import { sendaEditorTheme } from './sendaTheme';

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Code2, Eye, EyeOff, Play, Save, Square, X } from 'lucide-react';
 import { TemplateInput } from '../../editor/TemplateInput';
 import { mergeRequestVariablesIntoMap } from '../../editor/templateVariables';
+import { useTranslation } from '../../i18n';
 import { sendaClient } from '../../ipc/client';
 import type { PreviewResolveResultDto, VariableItemDto } from '../../ipc/types';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
@@ -16,6 +17,7 @@ import { KeyValueTable } from './KeyValueTable';
 import { MethodCombobox } from './MethodCombobox';
 
 export function RequestPane() {
+  const { t } = useTranslation();
   const workspace = useWorkspaceStore((s) => s.workspace);
   const inspectedVariables = useWorkspaceStore((s) => s.inspectedVariables);
   const isSaving = useWorkspaceStore((s) => s.isSaving);
@@ -51,10 +53,7 @@ export function RequestPane() {
     [inspectedVariables, draft?.variables],
   );
 
-  const pathParamMap = useMemo(
-    () => buildPathParamMap(draft?.pathParams),
-    [draft?.pathParams],
-  );
+  const pathParamMap = useMemo(() => buildPathParamMap(draft?.pathParams), [draft?.pathParams]);
 
   const headerSuggestions = useMemo(
     () => buildHeaderSuggestions(workspace?.requests ?? [], draft?.headers),
@@ -78,16 +77,14 @@ export function RequestPane() {
   if (!draft) {
     return (
       <section className="flex h-full flex-col items-center justify-center gap-3 bg-slate-950/60 p-6 text-center">
-        <p className="text-sm font-medium text-slate-300">No request selected</p>
-        <p className="max-w-xs text-xs text-slate-500">
-          Pick a request from the collection sidebar or create a new one to start sending HTTP calls.
-        </p>
+        <p className="text-sm font-medium text-slate-300">{t('request.noRequestSelected')}</p>
+        <p className="max-w-xs text-xs text-slate-500">{t('request.noRequestSelectedDesc')}</p>
         <button
           type="button"
           onClick={() => void createRequest(null)}
           className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-500"
         >
-          Create Request
+          {t('request.createRequest')}
         </button>
       </section>
     );
@@ -138,9 +135,7 @@ export function RequestPane() {
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
             <span>
-              {externalRequest
-                ? 'This request file changed on disk while you have unsaved edits.'
-                : 'This request file was deleted on disk while you have unsaved edits.'}
+              {externalRequest ? t('request.externalChanged') : t('request.externalDeleted')}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -149,14 +144,14 @@ export function RequestPane() {
               onClick={reloadActiveRequestFromExternal}
               className="rounded border border-amber-400/40 bg-amber-500/20 px-2 py-0.5 text-[11px] font-medium hover:bg-amber-500/30"
             >
-              {externalRequest ? 'Reload from Disk' : 'Discard Draft'}
+              {externalRequest ? t('request.reloadFromDisk') : t('request.discardDraft')}
             </button>
             <button
               type="button"
               onClick={keepLocalChanges}
               className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[11px] text-slate-200 hover:bg-slate-800"
             >
-              Keep My Changes
+              {t('request.keepMyChanges')}
             </button>
           </div>
         </div>
@@ -167,10 +162,8 @@ export function RequestPane() {
           <input
             type="text"
             value={draft.name}
-            onChange={(e) =>
-              updateDraft((curr) => ({ ...curr, name: e.target.value }))
-            }
-            placeholder="Request name"
+            onChange={(e) => updateDraft((curr) => ({ ...curr, name: e.target.value }))}
+            placeholder={t('request.namePlaceholder')}
             className="w-full truncate rounded border border-transparent bg-transparent px-1 py-0.5 text-sm font-semibold text-slate-100 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
           />
           {sourceRelativePath ? (
@@ -179,8 +172,10 @@ export function RequestPane() {
             </div>
           ) : isEphemeral ? (
             <div className="truncate px-1 font-mono text-[11px] text-amber-400/80">
-              Unsaved draft (in memory)
-              {defaultFolderRelativePath ? ` · will save to ${defaultFolderRelativePath}/` : ''}
+              {t('request.unsavedDraftMemory')}
+              {defaultFolderRelativePath
+                ? ` · ${t('request.willSaveTo', { folder: defaultFolderRelativePath })}`
+                : ''}
             </div>
           ) : null}
         </div>
@@ -188,37 +183,37 @@ export function RequestPane() {
         <div className="flex items-center gap-2">
           {isDirty && (
             <span className="rounded bg-amber-500/15 px-2 py-0.5 text-[11px] font-medium text-amber-300">
-              Unsaved
+              {t('request.unsaved')}
             </span>
           )}
           <button
             type="button"
             onClick={() => setShowExportCurlModal(true)}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
-            title="View or copy as cURL"
+            title={t('request.curlTitle')}
           >
             <Code2 className="h-3.5 w-3.5" />
-            cURL
+            {t('request.curl')}
           </button>
           <button
             type="button"
             disabled={isPreviewing}
             onClick={() => void handlePreviewResolve(false)}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40"
-            title="Preview resolved URL and headers"
+            title={t('request.previewTitle')}
           >
             <Eye className="h-3.5 w-3.5" />
-            Preview
+            {t('common.preview')}
           </button>
           <button
             type="button"
             disabled={isSaving || (!isDirty && !isEphemeral)}
             onClick={() => void saveActiveRequest()}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40"
-            title="Save request (Ctrl+S)"
+            title={t('request.saveTitle')}
           >
             <Save className="h-3.5 w-3.5" />
-            Save
+            {t('common.save')}
           </button>
         </div>
       </div>
@@ -234,9 +229,7 @@ export function RequestPane() {
       >
         <MethodCombobox
           value={method}
-          onChange={(nextMethod) =>
-            updateDraft((curr) => ({ ...curr, method: nextMethod }))
-          }
+          onChange={(nextMethod) => updateDraft((curr) => ({ ...curr, method: nextMethod }))}
         />
 
         <TemplateInput
@@ -258,8 +251,8 @@ export function RequestPane() {
           enablePathParams
           pathParams={pathParamMap}
           documentKey={`${draft.id}:url`}
-          placeholder="https://api.example.com/{{version}}/users/:id"
-          ariaLabel="Request URL"
+          placeholder={t('request.urlPlaceholder')}
+          ariaLabel={t('request.urlAria')}
           className="h-9 flex-1 rounded-md"
         />
 
@@ -270,16 +263,16 @@ export function RequestPane() {
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-500"
           >
             <Square className="h-3.5 w-3.5 fill-current" />
-            Cancel
+            {t('common.cancel')}
           </button>
         ) : (
           <button
             type="submit"
-            title="Send request (Ctrl+Enter)"
+            title={t('request.sendTitle')}
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md bg-blue-600 px-4 text-xs font-semibold text-white hover:bg-blue-500"
           >
             <Play className="h-3.5 w-3.5 fill-current" />
-            Send
+            {t('request.send')}
           </button>
         )}
       </form>
@@ -294,7 +287,9 @@ export function RequestPane() {
         >
           <div className="mb-1.5 flex items-center justify-between gap-2">
             <span className="font-semibold">
-              {previewResult.isSuccess ? 'Resolved Request Preview' : 'Resolution Preview Failed'}
+              {previewResult.isSuccess
+                ? t('request.previewResolvedTitle')
+                : t('request.previewFailedTitle')}
             </span>
             <div className="flex items-center gap-1.5">
               {(previewResult.hasMaskedSecrets || revealPreviewSecrets) && (
@@ -307,12 +302,12 @@ export function RequestPane() {
                   {revealPreviewSecrets ? (
                     <>
                       <EyeOff className="h-3 w-3" />
-                      Hide secrets
+                      {t('request.hideSecrets')}
                     </>
                   ) : (
                     <>
                       <Eye className="h-3 w-3" />
-                      Reveal secrets
+                      {t('request.revealSecrets')}
                     </>
                   )}
                 </button>
@@ -321,7 +316,7 @@ export function RequestPane() {
                 type="button"
                 onClick={handleClosePreview}
                 className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-                aria-label="Close preview"
+                aria-label={t('request.closePreviewAria')}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -356,7 +351,7 @@ export function RequestPane() {
                   key={`u-${name}`}
                   className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-amber-200"
                 >
-                  unresolved: {`{{${name}}}`}
+                  {t('request.warningUnresolved', { token: `{{${name}}}` })}
                 </span>
               ))}
               {previewResult.resolutionReport.cyclicVariables.map((name) => (
@@ -364,7 +359,7 @@ export function RequestPane() {
                   key={`c-${name}`}
                   className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 font-mono text-rose-200"
                 >
-                  cyclic: {`{{${name}}}`}
+                  {t('request.warningCyclic', { token: `{{${name}}}` })}
                 </span>
               ))}
               {previewResult.resolutionReport.maxDepthExceededVariables.map((name) => (
@@ -372,7 +367,7 @@ export function RequestPane() {
                   key={`d-${name}`}
                   className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 font-mono text-rose-200"
                 >
-                  maxDepth: {`{{${name}}}`}
+                  {t('request.warningMaxDepth', { token: `{{${name}}}` })}
                 </span>
               ))}
             </div>
@@ -390,7 +385,10 @@ export function RequestPane() {
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          Params{pathParams.length + queryParams.length > 0 ? ` (${pathParams.length + queryParams.length})` : ''}
+          {t('request.tabParams')}
+          {pathParams.length + queryParams.length > 0
+            ? ` (${pathParams.length + queryParams.length})`
+            : ''}
         </button>
 
         <button
@@ -402,7 +400,8 @@ export function RequestPane() {
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          Headers{headers.length > 0 ? ` (${headers.length})` : ''}
+          {t('request.tabHeaders')}
+          {headers.length > 0 ? ` (${headers.length})` : ''}
         </button>
 
         <button
@@ -414,7 +413,8 @@ export function RequestPane() {
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          Body{body.type && body.type !== 'none' ? ` (${body.type})` : ''}
+          {t('request.tabBody')}
+          {body.type && body.type !== 'none' ? ` (${body.type})` : ''}
         </button>
 
         <button
@@ -426,7 +426,8 @@ export function RequestPane() {
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          Auth{draft.auth?.type && draft.auth.type !== 'inherit' ? ' •' : ''}
+          {t('request.tabAuth')}
+          {draft.auth?.type && draft.auth.type !== 'inherit' ? ' •' : ''}
         </button>
         <button
           type="button"
@@ -437,7 +438,8 @@ export function RequestPane() {
               : 'border-transparent text-slate-400 hover:text-slate-200'
           }`}
         >
-          Vars{requestVariables.length > 0 ? ` (${requestVariables.length})` : ''}
+          {t('request.tabVars')}
+          {requestVariables.length > 0 ? ` (${requestVariables.length})` : ''}
         </button>
       </div>
 
@@ -448,17 +450,19 @@ export function RequestPane() {
               <section className="space-y-2">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-sky-400">
-                    Path Params (:param)
+                    {t('request.pathParamsTitle')}
                   </span>
                 </div>
                 <div className="overflow-hidden rounded-lg border border-slate-800">
                   <table className="w-full border-collapse text-left text-xs">
                     <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
                       <tr>
-                        <th className="w-9 px-2 py-2 text-center">On</th>
-                        <th className="px-2 py-2">Path Param</th>
-                        <th className="px-2 py-2">Value</th>
-                        <th className="hidden px-2 py-2 sm:table-cell">Description</th>
+                        <th className="w-9 px-2 py-2 text-center">{t('common.on')}</th>
+                        <th className="px-2 py-2">{t('request.pathParamCol')}</th>
+                        <th className="px-2 py-2">{t('common.value')}</th>
+                        <th className="hidden px-2 py-2 sm:table-cell">
+                          {t('common.description')}
+                        </th>
                         <th className="w-9 px-2 py-2" />
                       </tr>
                     </thead>
@@ -478,7 +482,7 @@ export function RequestPane() {
                                 }))
                               }
                               className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-blue-500"
-                              aria-label={`Enable path param ${param.key}`}
+                              aria-label={t('request.enablePathParamAria', { key: param.key })}
                             />
                           </td>
                           <td className="px-1.5 py-1.5">
@@ -499,8 +503,8 @@ export function RequestPane() {
                               }
                               variables={variableMap}
                               documentKey={`${draft.id}:path:${param.key}`}
-                              placeholder="Value"
-                              ariaLabel={`Path param ${param.key} value`}
+                              placeholder={t('common.value')}
+                              ariaLabel={t('request.pathParamValueAria', { key: param.key })}
                               variant="bare"
                             />
                           </td>
@@ -516,7 +520,7 @@ export function RequestPane() {
                                   ),
                                 }))
                               }
-                              placeholder="Optional note"
+                              placeholder={t('common.optionalNote')}
                               className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-slate-400 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
                             />
                           </td>
@@ -532,7 +536,7 @@ export function RequestPane() {
             <section className="space-y-2">
               {pathParams.length > 0 && (
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                  Query Params
+                  {t('request.queryParamsTitle')}
                 </span>
               )}
               <KeyValueTable
@@ -543,9 +547,9 @@ export function RequestPane() {
                 variables={variableMap}
                 enableTemplateValues
                 documentKeyPrefix={`${draft.id}:params`}
-                keyPlaceholder="Query Param"
-                valuePlaceholder="Value"
-                emptyLabel="No query parameters configured."
+                keyPlaceholder={t('request.queryParamCol')}
+                valuePlaceholder={t('common.value')}
+                emptyLabel={t('request.emptyQueryParams')}
               />
             </section>
           </div>
@@ -554,9 +558,7 @@ export function RequestPane() {
         {activeRequestTab === 'headers' && (
           <KeyValueTable
             entries={headers}
-            onChange={(nextHeaders) =>
-              updateDraft((curr) => ({ ...curr, headers: nextHeaders }))
-            }
+            onChange={(nextHeaders) => updateDraft((curr) => ({ ...curr, headers: nextHeaders }))}
             variables={variableMap}
             keySuggestions={headerSuggestions}
             getValueSuggestions={(headerName) =>
@@ -564,18 +566,16 @@ export function RequestPane() {
             }
             enableTemplateValues
             documentKeyPrefix={`${draft.id}:headers`}
-            keyPlaceholder="Header"
-            valuePlaceholder="Value"
-            emptyLabel="No request headers configured."
+            keyPlaceholder={t('request.headerCol')}
+            valuePlaceholder={t('common.value')}
+            emptyLabel={t('request.emptyHeaders')}
           />
         )}
 
         {activeRequestTab === 'body' && (
           <BodyEditor
             body={body}
-            onChange={(nextBody) =>
-              updateDraft((curr) => ({ ...curr, body: nextBody }))
-            }
+            onChange={(nextBody) => updateDraft((curr) => ({ ...curr, body: nextBody }))}
             documentKey={draft.id}
             variables={variableMap}
           />
@@ -601,11 +601,14 @@ export function RequestPane() {
         {activeRequestTab === 'vars' && (
           <div className="space-y-2.5">
             <p className="rounded-md border border-slate-800 bg-slate-900/60 px-3 py-2 text-[11px] text-slate-400">
-              Saved inside this <code className="text-slate-300">.request.json</code> file. Precedence:{' '}
+              {t('request.requestVarsHelpPrefix')}{' '}
+              <code className="text-slate-300">.request.json</code>.{' '}
+              {t('request.requestVarsHelpPrecedence')}{' '}
               <span className="font-mono text-slate-300">
-                Global &lt; Workspace &lt; Environment &lt; <strong className="text-sky-400">Request</strong> &lt; DataFile &lt; Runtime
+                Global &lt; Workspace &lt; Environment &lt;{' '}
+                <strong className="text-sky-400">Request</strong> &lt; DataFile &lt; Runtime
               </span>
-              . Store secrets in Environment or Workspace instead.
+              . {t('request.requestVarsHelpSuffix')}
             </p>
             <KeyValueTable
               entries={requestVariables.map((v) => ({
@@ -628,9 +631,9 @@ export function RequestPane() {
               variables={variableMap}
               enableTemplateValues
               documentKeyPrefix={`${draft.id}:reqvars`}
-              keyPlaceholder="Variable name"
-              valuePlaceholder="Value"
-              emptyLabel="No request-scoped variables configured."
+              keyPlaceholder={t('request.varNameCol')}
+              valuePlaceholder={t('common.value')}
+              emptyLabel={t('request.emptyRequestVars')}
             />
           </div>
         )}

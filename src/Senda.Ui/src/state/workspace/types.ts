@@ -59,7 +59,10 @@ export interface RequestCrudSlice {
   closeTabAndSync: (requestId: string, mode?: 'request' | 'discard' | 'save') => Promise<void>;
   closeBatchTabsAndSync: (mode: 'others' | 'saved' | 'all', keepRequestId?: string) => void;
   deleteRequest: (relativePath: string) => Promise<void>;
-  moveRequest: (currentRelativePath: string, targetFolderRelativePath: string | null) => Promise<void>;
+  moveRequest: (
+    currentRelativePath: string,
+    targetFolderRelativePath: string | null,
+  ) => Promise<void>;
   renameRequest: (
     currentRelativePath: string,
     newName: string,

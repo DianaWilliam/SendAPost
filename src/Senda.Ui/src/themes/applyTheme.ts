@@ -122,17 +122,29 @@ export function buildThemeCssVariables(
   vars['--color-slate-300'] = mixHexColors(c.textMuted, c.text, 0.45);
   vars['--color-slate-200'] = mixHexColors(c.textMuted, c.text, 0.75);
   vars['--color-slate-100'] = c.text;
-  vars['--color-slate-50'] = isLight ? mixHexColors(c.text, '#000000', 0.15) : mixHexColors(c.text, '#ffffff', 0.35);
+  vars['--color-slate-50'] = isLight
+    ? mixHexColors(c.text, '#000000', 0.15)
+    : mixHexColors(c.text, '#ffffff', 0.35);
 
   // Override the full Tailwind v4 blue accent scale (50..950) so @theme defaults never leak across themes.
-  vars['--color-blue-50'] = isLight ? mixHexColors(c.accent, '#ffffff', 0.9) : mixHexColors(c.accentHover, '#ffffff', 0.88);
-  vars['--color-blue-100'] = isLight ? mixHexColors(c.accent, '#ffffff', 0.78) : mixHexColors(c.accentHover, '#ffffff', 0.75);
-  vars['--color-blue-200'] = isLight ? mixHexColors(c.accent, '#ffffff', 0.55) : mixHexColors(c.accentHover, '#ffffff', 0.55);
-  vars['--color-blue-300'] = isLight ? mixHexColors(c.accent, '#000000', 0.2) : mixHexColors(c.accentHover, '#ffffff', 0.35);
+  vars['--color-blue-50'] = isLight
+    ? mixHexColors(c.accent, '#ffffff', 0.9)
+    : mixHexColors(c.accentHover, '#ffffff', 0.88);
+  vars['--color-blue-100'] = isLight
+    ? mixHexColors(c.accent, '#ffffff', 0.78)
+    : mixHexColors(c.accentHover, '#ffffff', 0.75);
+  vars['--color-blue-200'] = isLight
+    ? mixHexColors(c.accent, '#ffffff', 0.55)
+    : mixHexColors(c.accentHover, '#ffffff', 0.55);
+  vars['--color-blue-300'] = isLight
+    ? mixHexColors(c.accent, '#000000', 0.2)
+    : mixHexColors(c.accentHover, '#ffffff', 0.35);
   vars['--color-blue-400'] = isLight ? c.accent : mixHexColors(c.accentHover, '#ffffff', 0.2);
   vars['--color-blue-500'] = c.accentHover;
   vars['--color-blue-600'] = c.accent;
-  vars['--color-blue-700'] = isLight ? mixHexColors(c.accent, '#000000', 0.22) : mixHexColors(c.accent, '#000000', 0.18);
+  vars['--color-blue-700'] = isLight
+    ? mixHexColors(c.accent, '#000000', 0.22)
+    : mixHexColors(c.accent, '#000000', 0.18);
   vars['--color-blue-800'] = mixHexColors(c.accent, '#000000', 0.34);
   vars['--color-blue-900'] = mixHexColors(c.accent, '#000000', 0.48);
   vars['--color-blue-950'] = mixHexColors(c.accent, '#000000', 0.68);
@@ -186,7 +198,10 @@ export function parseThemeJson(
   try {
     parsed = JSON.parse(rawJson);
   } catch (error) {
-    return { ok: false, error: `Invalid JSON: ${error instanceof Error ? error.message : 'parse error'}` };
+    return {
+      ok: false,
+      error: `Invalid JSON: ${error instanceof Error ? error.message : 'parse error'}`,
+    };
   }
 
   if (!parsed || typeof parsed !== 'object') {
@@ -202,9 +217,15 @@ export function parseThemeJson(
   const rawId =
     typeof record.id === 'string' && record.id.trim().length > 0
       ? record.id.trim()
-      : `custom-${rawName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || crypto.randomUUID().slice(0, 8)}`;
+      : `custom-${
+          rawName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '') || crypto.randomUUID().slice(0, 8)
+        }`;
 
-  const rawBaseMode = typeof record.baseMode === 'string' ? record.baseMode.trim().toLowerCase() : 'dark';
+  const rawBaseMode =
+    typeof record.baseMode === 'string' ? record.baseMode.trim().toLowerCase() : 'dark';
   const baseMode: ThemeBaseMode = rawBaseMode === 'light' ? 'light' : 'dark';
 
   const rawColors = record.colors;

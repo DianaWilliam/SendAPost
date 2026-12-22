@@ -1,9 +1,11 @@
 import { Columns2, Rows2, Terminal } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { useTerminalStore } from '../../state/terminalStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 
 export function StatusBar() {
+  const { t } = useTranslation();
   const bridgeMode = useWorkspaceStore((s) => s.bridgeMode);
   const activeView = useUiStore((s) => s.activeView);
   const splitOrientation = useUiStore((s) => s.splitOrientation);
@@ -23,15 +25,15 @@ export function StatusBar() {
               ? 'bg-blue-500/15 text-blue-300'
               : 'text-slate-400 hover:bg-slate-800 hover:text-slate-100'
           }`}
-          title="Toggle Terminal (Ctrl+`)"
-          aria-label="Toggle Terminal"
+          title={t('nav.toggleTerminalTitle')}
+          aria-label={t('nav.toggleTerminalAria')}
         >
           <Terminal className="h-3 w-3" />
-          <span>Terminal</span>
+          <span>{t('nav.terminal')}</span>
           {isTerminalRunning && (
             <span
               className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"
-              aria-label="Command running"
+              aria-label={t('nav.commandRunningAria')}
             />
           )}
         </button>
@@ -41,9 +43,9 @@ export function StatusBar() {
         {bridgeMode !== 'photino' && (
           <span
             className="rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.2 text-[10px] font-medium uppercase tracking-wider text-amber-300"
-            title="Running with in-memory browser mock"
+            title={t('common.mockBadgeTitle')}
           >
-            Mock
+            {t('common.mockBadge')}
           </span>
         )}
 
@@ -54,17 +56,19 @@ export function StatusBar() {
             className="inline-flex h-5 items-center gap-1.5 rounded px-2 text-[11px] font-medium text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100"
             title={
               splitOrientation === 'horizontal'
-                ? 'Switch to Stacked Layout (Ctrl+\\)'
-                : 'Switch to Side-by-Side Layout (Ctrl+\\)'
+                ? t('nav.switchToStackedTitle')
+                : t('nav.switchToHorizontalTitle')
             }
-            aria-label="Toggle Split Layout"
+            aria-label={t('nav.toggleSplitAria')}
           >
             {splitOrientation === 'horizontal' ? (
               <Rows2 className="h-3 w-3" />
             ) : (
               <Columns2 className="h-3 w-3" />
             )}
-            <span>{splitOrientation === 'horizontal' ? 'Split: Horizontal' : 'Split: Stacked'}</span>
+            <span>
+              {splitOrientation === 'horizontal' ? t('nav.splitHorizontal') : t('nav.splitStacked')}
+            </span>
           </button>
         )}
       </div>

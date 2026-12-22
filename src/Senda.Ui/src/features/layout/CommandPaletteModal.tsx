@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Command, FolderOpen, Layers, Search, Send } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { useLoadTestStore } from '../../state/loadTestStore';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useUiStore } from '../../state/uiStore';
@@ -12,14 +13,8 @@ import {
 import { getMethodBadgeClasses } from '../../utils/formatters';
 import { normalizeWorkspaceKey } from '../../utils/storage';
 
-const CATEGORY_LABELS: Record<CommandPaletteCategory, string> = {
-  request: 'Requests',
-  environment: 'Environments',
-  workspace: 'Workspaces',
-  command: 'Commands',
-};
-
 export function CommandPaletteModal() {
+  const { t } = useTranslation();
   const isOpen = useUiStore((s) => s.showCommandPalette);
   const initialQuery = useUiStore((s) => s.commandPaletteInitialQuery);
   const closePalette = useUiStore((s) => s.closeCommandPalette);
@@ -33,7 +28,9 @@ export function CommandPaletteModal() {
   const setShowSettingsModal = useUiStore((s) => s.setShowSettingsModal);
   const setShowCreateWorkspaceModal = useUiStore((s) => s.setShowCreateWorkspaceModal);
   const setShowImportCurlModal = useUiStore((s) => s.setShowImportCurlModal);
+  const setShowImportCollectionModal = useUiStore((s) => s.setShowImportCollectionModal);
   const setShowExportCurlModal = useUiStore((s) => s.setShowExportCurlModal);
+  const setShowHistoryPanel = useUiStore((s) => s.setShowHistoryPanel);
   const setMoveRequestModalPath = useUiStore((s) => s.setMoveRequestModalPath);
   const setPendingWorkspaceAction = useUiStore((s) => s.setPendingWorkspaceAction);
 
@@ -98,8 +95,8 @@ export function CommandPaletteModal() {
         items.push({
           id: `req:${id}`,
           category: 'request',
-          title: entry.draft.name || 'Untitled',
-          subtitle: entry.draft.urlTemplate || 'Unsaved draft (in memory)',
+          title: entry.draft.name || t('common.untitled'),
+          subtitle: entry.draft.urlTemplate || t('request.unsavedDraftMemory'),
           badge: method,
           dirty: true,
           keywords: ['draft', 'unsaved', 'memory', method],
@@ -113,8 +110,8 @@ export function CommandPaletteModal() {
       items.push({
         id: 'env:none',
         category: 'environment',
-        title: 'No Environment',
-        subtitle: 'Disable active environment variables',
+        title: t('nav.noEnvironment'),
+        subtitle: t('modals.paletteNoEnvSubtitle'),
         active: !workspace.activeEnvironmentId,
         keywords: ['environment', 'clear', 'none'],
         run: () => void setActiveEnvironment(null),
@@ -125,7 +122,7 @@ export function CommandPaletteModal() {
           id: `env:${env.environment.id}`,
           category: 'environment',
           title: env.environment.name,
-          subtitle: `${env.environment.variables.length} variables`,
+          subtitle: t('modals.paletteEnvVars', { count: env.environment.variables.length }),
           active: workspace.activeEnvironmentId === env.environment.id,
           keywords: ['environment', env.relativePath],
           run: () => void setActiveEnvironment(env.environment.id),
@@ -166,8 +163,8 @@ export function CommandPaletteModal() {
         {
           id: 'cmd:new-request',
           category: 'command',
-          title: 'New Request',
-          subtitle: 'Create a new HTTP request in memory',
+          title: t('modals.paletteNewRequest'),
+          subtitle: t('modals.paletteNewRequestSub'),
           shortcut: 'Ctrl+N',
           keywords: ['create', 'add', 'draft'],
           run: () => {
@@ -178,10 +175,26 @@ export function CommandPaletteModal() {
         {
           id: 'cmd:import-curl',
           category: 'command',
-          title: 'Import cURL...',
-          subtitle: 'Parse a cURL command into a new draft request',
+          title: t('modals.paletteImportCurl'),
+          subtitle: t('modals.paletteImportCurlSub'),
           keywords: ['curl', 'paste', 'import'],
           run: () => setShowImportCurlModal(true),
+        },
+        {
+          id: 'cmd:import-collection',
+          category: 'command',
+          title: t('modals.paletteImportCollection'),
+          subtitle: t('modals.paletteImportCollectionSub'),
+          keywords: ['import', 'collection', 'postman', 'openapi', 'swagger'],
+          run: () => setShowImportCollectionModal(true),
+        },
+        {
+          id: 'cmd:open-history',
+          category: 'command',
+          title: t('modals.paletteOpenHistory'),
+          subtitle: t('modals.paletteOpenHistorySub'),
+          keywords: ['history', 'http', 'log', 'recent'],
+          run: () => setShowHistoryPanel(true),
         },
       );
 
@@ -190,7 +203,7 @@ export function CommandPaletteModal() {
           {
             id: 'cmd:move-request',
             category: 'command',
-            title: 'Move Active Request...',
+            title: t('modals.paletteMoveRequest'),
             subtitle: draft?.name,
             keywords: ['folder', 'relocate', 'organize'],
             run: () => setMoveRequestModalPath(sourceRelativePath),
@@ -198,7 +211,7 @@ export function CommandPaletteModal() {
           {
             id: 'cmd:duplicate-request',
             category: 'command',
-            title: 'Duplicate Active Request',
+            title: t('modals.paletteDuplicateRequest'),
             subtitle: draft?.name,
             keywords: ['clone', 'copy'],
             run: () => void duplicateRequest(sourceRelativePath),
@@ -211,7 +224,7 @@ export function CommandPaletteModal() {
           {
             id: 'cmd:send-request',
             category: 'command',
-            title: 'Send Active Request',
+            title: t('modals.paletteSendRequest'),
             subtitle: `${(draft.method ?? 'GET').toUpperCase()} ${draft.urlTemplate}`,
             shortcut: 'Ctrl+Enter',
             keywords: ['execute', 'run', 'http'],
@@ -223,7 +236,7 @@ export function CommandPaletteModal() {
           {
             id: 'cmd:save-request',
             category: 'command',
-            title: 'Save Active Request',
+            title: t('modals.paletteSaveRequest'),
             shortcut: 'Ctrl+S',
             keywords: ['persist', 'write'],
             run: () => void saveActiveRequest(),
@@ -231,7 +244,7 @@ export function CommandPaletteModal() {
           {
             id: 'cmd:export-curl',
             category: 'command',
-            title: 'View / Copy as cURL...',
+            title: t('modals.paletteExportCurl'),
             subtitle: draft.name,
             keywords: ['curl', 'export', 'copy', 'shell'],
             run: () => setShowExportCurlModal(true),
@@ -243,21 +256,21 @@ export function CommandPaletteModal() {
         {
           id: 'cmd:view-editor',
           category: 'command',
-          title: 'Switch to Request Editor',
+          title: t('modals.paletteViewEditor'),
           keywords: ['editor', 'view'],
           run: () => setActiveView('editor'),
         },
         {
           id: 'cmd:view-runner',
           category: 'command',
-          title: 'Open Collection Runner',
+          title: t('modals.paletteViewRunner'),
           keywords: ['runner', 'batch', 'data-driven'],
           run: () => setActiveView('runner'),
         },
         {
           id: 'cmd:view-load',
           category: 'command',
-          title: 'Open Load Test & Performance',
+          title: t('modals.paletteViewLoad'),
           keywords: ['load', 'stress', 'performance', 'benchmark', 'rps', 'vu'],
           run: () => setActiveView('load'),
         },
@@ -266,7 +279,7 @@ export function CommandPaletteModal() {
               {
                 id: 'cmd:load-active-request',
                 category: 'command' as const,
-                title: 'Load Test Active Request',
+                title: t('modals.paletteLoadActive'),
                 subtitle: draft.name,
                 keywords: ['load', 'stress', 'performance', 'benchmark'],
                 run: () => {
@@ -279,7 +292,7 @@ export function CommandPaletteModal() {
         {
           id: 'cmd:toggle-sidebar',
           category: 'command',
-          title: 'Toggle Sidebar',
+          title: t('modals.paletteToggleSidebar'),
           shortcut: 'Ctrl+B',
           keywords: ['collapse', 'expand', 'collections'],
           run: () => toggleSidebarCollapsed(),
@@ -287,7 +300,7 @@ export function CommandPaletteModal() {
         {
           id: 'cmd:toggle-split',
           category: 'command',
-          title: 'Toggle Split Layout (Side-by-Side / Stacked)',
+          title: t('modals.paletteToggleSplit'),
           shortcut: 'Ctrl+\\',
           keywords: ['horizontal', 'vertical', 'orientation'],
           run: () => toggleSplitOrientation(),
@@ -295,7 +308,7 @@ export function CommandPaletteModal() {
         {
           id: 'cmd:toggle-terminal',
           category: 'command',
-          title: 'Toggle Terminal',
+          title: t('modals.paletteToggleTerminal'),
           shortcut: 'Ctrl+`',
           keywords: ['shell', 'git', 'console', 'cli'],
           run: () => toggleTerminalOpen(),
@@ -303,14 +316,14 @@ export function CommandPaletteModal() {
         {
           id: 'cmd:inspect-vars',
           category: 'command',
-          title: 'Inspect Active & Runtime Variables',
+          title: t('modals.paletteInspectVars'),
           keywords: ['variables', 'drawer', 'runtime'],
           run: () => setShowVariablesDrawer(true),
         },
         {
           id: 'cmd:open-explorer',
           category: 'command',
-          title: 'Open Workspace Folder in File Explorer',
+          title: t('modals.paletteOpenExplorer'),
           subtitle: workspace.rootPath,
           keywords: ['explorer', 'finder', 'folder', 'directory', 'open', 'path'],
           run: () => void openWorkspaceInExplorer(workspace.rootPath),
@@ -318,7 +331,7 @@ export function CommandPaletteModal() {
         {
           id: 'cmd:close-workspace',
           category: 'command',
-          title: 'Close Workspace',
+          title: t('modals.paletteCloseWorkspace'),
           keywords: ['workspace', 'exit'],
           run: () => {
             if (dirtyCount > 0) {
@@ -335,10 +348,10 @@ export function CommandPaletteModal() {
       {
         id: 'cmd:open-workspace-folder',
         category: 'command',
-        title: 'Open Workspace Folder...',
+        title: t('modals.paletteOpenFolder'),
         keywords: ['workspace', 'open', 'switch'],
         run: async () => {
-          const picked = await pickDirectory('Open SendAPost Workspace', workspace?.rootPath);
+          const picked = await pickDirectory(t('workspace.pickOpenTitle'), workspace?.rootPath);
           if (!picked) {
             return;
           }
@@ -354,14 +367,14 @@ export function CommandPaletteModal() {
       {
         id: 'cmd:create-workspace',
         category: 'command',
-        title: 'Create New Workspace...',
+        title: t('modals.paletteCreateWorkspace'),
         keywords: ['workspace', 'init', 'new'],
         run: () => setShowCreateWorkspaceModal(true),
       },
       {
         id: 'cmd:open-settings',
         category: 'command',
-        title: 'Open Settings & Themes',
+        title: t('modals.paletteOpenSettings'),
         shortcut: 'Ctrl+,',
         keywords: ['settings', 'options', 'preferences', 'theme', 'appearance'],
         run: () => setShowSettingsModal(true),
@@ -369,14 +382,14 @@ export function CommandPaletteModal() {
       {
         id: 'cmd:manage-envs',
         category: 'command',
-        title: 'Manage Environments & Variables',
+        title: t('modals.paletteManageEnvs'),
         keywords: ['global', 'workspace', 'secrets'],
         run: () => openEnvironmentsModal(workspace ? 'environments' : 'global'),
       },
       {
         id: 'cmd:shortcuts',
         category: 'command',
-        title: 'Keyboard Shortcuts',
+        title: t('modals.paletteShortcuts'),
         shortcut: 'Ctrl+/',
         keywords: ['help', 'keys', 'cheatsheet'],
         run: () => setShowShortcutsModal(true),
@@ -385,6 +398,7 @@ export function CommandPaletteModal() {
 
     return items;
   }, [
+    t,
     globalConfig,
     workspace,
     dirtyDraftsById,
@@ -393,6 +407,7 @@ export function CommandPaletteModal() {
     pickDirectory,
     openWorkspace,
     closeWorkspace,
+    openWorkspaceInExplorer,
     selectRequestById,
     setActiveView,
     setActiveEnvironment,
@@ -406,9 +421,12 @@ export function CommandPaletteModal() {
     setShowVariablesDrawer,
     openEnvironmentsModal,
     setShowShortcutsModal,
+    setShowSettingsModal,
     setShowCreateWorkspaceModal,
     setShowImportCurlModal,
+    setShowImportCollectionModal,
     setShowExportCurlModal,
+    setShowHistoryPanel,
     setMoveRequestModalPath,
     setPendingWorkspaceAction,
   ]);
@@ -454,9 +472,7 @@ export function CommandPaletteModal() {
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       setSelectedIndex((prev) =>
-        filteredItems.length === 0
-          ? 0
-          : (prev - 1 + filteredItems.length) % filteredItems.length,
+        filteredItems.length === 0 ? 0 : (prev - 1 + filteredItems.length) % filteredItems.length,
       );
       return;
     }
@@ -464,6 +480,13 @@ export function CommandPaletteModal() {
       event.preventDefault();
       executeItem(filteredItems[selectedIndex]);
     }
+  };
+
+  const categoryLabels: Record<CommandPaletteCategory, string> = {
+    request: t('modals.paletteCatRequest'),
+    environment: t('modals.paletteCatEnvironment'),
+    workspace: t('modals.paletteCatWorkspace'),
+    command: t('modals.paletteCatCommand'),
   };
 
   return (
@@ -477,7 +500,7 @@ export function CommandPaletteModal() {
     >
       <div
         role="dialog"
-        aria-label="Command Palette"
+        aria-label={t('modals.paletteAria')}
         onKeyDown={handleKeyDown}
         className="flex max-h-[68vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
       >
@@ -488,7 +511,7 @@ export function CommandPaletteModal() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search requests, environments, or type > for commands..."
+            placeholder={t('modals.palettePlaceholder')}
             className="min-w-0 flex-1 bg-transparent text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none"
           />
           <kbd className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
@@ -499,19 +522,18 @@ export function CommandPaletteModal() {
         <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
           {filteredItems.length === 0 ? (
             <div className="px-4 py-8 text-center text-xs text-slate-500">
-              No matching requests, environments, or commands.
+              {t('modals.paletteEmpty')}
             </div>
           ) : (
             filteredItems.map((item, idx) => {
-              const showHeader =
-                idx === 0 || filteredItems[idx - 1].category !== item.category;
+              const showHeader = idx === 0 || filteredItems[idx - 1].category !== item.category;
               const isSelected = idx === selectedIndex;
 
               return (
                 <div key={item.id}>
                   {showHeader && (
                     <div className="px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                      {CATEGORY_LABELS[item.category]}
+                      {categoryLabels[item.category]}
                     </div>
                   )}
                   <button
@@ -547,12 +569,12 @@ export function CommandPaletteModal() {
                         {item.dirty && (
                           <span
                             className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400"
-                            title="Unsaved changes"
+                            title={t('sidebar.unsavedChanges')}
                           />
                         )}
                         {item.active && (
                           <span className="rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.2 text-[9px] font-medium text-emerald-300">
-                            Active
+                            {t('common.active')}
                           </span>
                         )}
                       </div>

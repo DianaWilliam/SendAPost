@@ -450,19 +450,19 @@ public sealed class JsonPathEvaluator : IJsonPathEvaluator
                 };
 
             case FilterPathOperand pathOperand:
-            {
-                JsonPathNodeMatch start = pathOperand.FromRoot
-                    ? new JsonPathNodeMatch("$", context.Root)
-                    : new JsonPathNodeMatch("@", current);
-
-                List<JsonPathNodeMatch> matches = EvaluateSegmentsInternal(context, start, pathOperand.Segments);
-                if (matches.Count != 1)
                 {
-                    return FilterValue.Nothing;
-                }
+                    JsonPathNodeMatch start = pathOperand.FromRoot
+                        ? new JsonPathNodeMatch("$", context.Root)
+                        : new JsonPathNodeMatch("@", current);
 
-                return FilterValue.FromElement(matches[0].Element);
-            }
+                    List<JsonPathNodeMatch> matches = EvaluateSegmentsInternal(context, start, pathOperand.Segments);
+                    if (matches.Count != 1)
+                    {
+                        return FilterValue.Nothing;
+                    }
+
+                    return FilterValue.FromElement(matches[0].Element);
+                }
 
             default:
                 return FilterValue.Nothing;

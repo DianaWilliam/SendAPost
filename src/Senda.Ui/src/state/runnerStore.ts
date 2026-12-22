@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { translate } from '../i18n/translator';
 import { sendaClient } from '../ipc/client';
 import type {
   PreviewDataFileResultDto,
@@ -17,17 +18,12 @@ import {
   type RunnerOutcomeStatusFilter,
   type RunnerStepDraft,
 } from '../utils/runnerHelpers';
+import { useSettingsStore } from './settingsStore';
 import { useUiStore } from './uiStore';
 
 const MAX_UI_OUTCOMES = 10_000;
 
-export type RunnerUiStatus =
-  | 'idle'
-  | 'starting'
-  | 'running'
-  | 'completed'
-  | 'canceled'
-  | 'failed';
+export type RunnerUiStatus = 'idle' | 'starting' | 'running' | 'completed' | 'canceled' | 'failed';
 
 let batchUnsubscribe: (() => void) | null = null;
 let completedUnsubscribe: (() => void) | null = null;
@@ -267,7 +263,7 @@ export const useRunnerStore = create<RunnerState>((set, get) => ({
   pickDataFile: async () => {
     try {
       const result = await sendaClient.runner.pickDataFile({
-        title: 'Select Runner Data File (.json)',
+        title: translate(useSettingsStore.getState().settings.language, 'runner.pickDataFileTitle'),
       });
       if (result.selectedPath) {
         set({ dataFilePath: result.selectedPath, previewError: null });
@@ -281,7 +277,13 @@ export const useRunnerStore = create<RunnerState>((set, get) => ({
   previewDataFile: async (pathOverride) => {
     const filePath = (pathOverride ?? get().dataFilePath).trim();
     if (!filePath) {
-      set({ dataFilePreview: null, previewError: 'Enter or pick a JSON data file path.' });
+      set({
+        dataFilePreview: null,
+        previewError: translate(
+          useSettingsStore.getState().settings.language,
+          'runner.enterDataFilePath',
+        ),
+      });
       return;
     }
 
@@ -447,9 +449,12 @@ export const useRunnerStore = create<RunnerState>((set, get) => ({
       });
       set({ isExporting: false });
       if (result.exported) {
-        useUiStore
-          .getState()
-          .addToast('success', `Exported ${result.format.toUpperCase()} report.`);
+        useUiStore.getState().addToast(
+          'success',
+          translate(useSettingsStore.getState().settings.language, 'runner.toastExportedReport', {
+            format: result.format.toUpperCase(),
+          }),
+        );
       }
     } catch (error) {
       set({ isExporting: false });
@@ -490,11 +495,7 @@ export const useRunnerStore = create<RunnerState>((set, get) => ({
     }
 
     const nextStatus: RunnerUiStatus =
-      event.status === 'canceled'
-        ? 'canceled'
-        : event.status === 'failed'
-          ? 'failed'
-          : 'completed';
+      event.status === 'canceled' ? 'canceled' : event.status === 'failed' ? 'failed' : 'completed';
 
     set({
       status: nextStatus,
@@ -513,20 +514,22 @@ export const useRunnerStore = create<RunnerState>((set, get) => ({
       },
     });
 
+    const language = useSettingsStore.getState().settings.language;
     if (nextStatus === 'completed') {
       const kind = event.summary.failedSteps > 0 ? 'info' : 'success';
-      useUiStore
-        .getState()
-        .addToast(
-          kind,
-          `Run finished: ${event.summary.passedSteps} passed, ${event.summary.failedSteps} failed.`,
-        );
+      useUiStore.getState().addToast(
+        kind,
+        translate(language, 'runner.toastRunFinished', {
+          passed: event.summary.passedSteps,
+          failed: event.summary.failedSteps,
+        }),
+      );
     } else if (nextStatus === 'canceled') {
-      useUiStore.getState().addToast('info', 'Collection run canceled.');
+      useUiStore.getState().addToast('info', translate(language, 'runner.toastRunCanceled'));
     } else {
       useUiStore
         .getState()
-        .addToast('error', event.error ?? 'Collection run failed.');
+        .addToast('error', event.error ?? translate(language, 'runner.toastRunFailed'));
     }
   },
 

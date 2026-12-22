@@ -59,9 +59,7 @@ export function filterAndRankPaletteItems(
     .trim()
     .toLowerCase();
 
-  const pool = commandOnly
-    ? items.filter((item) => item.category === 'command')
-    : [...items];
+  const pool = commandOnly ? items.filter((item) => item.category === 'command') : [...items];
 
   if (!normalizedQuery) {
     return pool.sort((a, b) => CATEGORY_ORDER[a.category] - CATEGORY_ORDER[b.category]);

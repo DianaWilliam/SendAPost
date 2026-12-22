@@ -1,9 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
-  extractPathParamNames,
-  findPathParamMatches,
-  syncPathParamsWithUrl,
-} from './pathParams';
+import { extractPathParamNames, findPathParamMatches, syncPathParamsWithUrl } from './pathParams';
 
 describe('pathParams utilities', () => {
   it('extracts path params while ignoring scheme, port, query, and fragment', () => {

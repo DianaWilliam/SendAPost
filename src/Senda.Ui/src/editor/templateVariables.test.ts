@@ -43,7 +43,9 @@ describe('templateVariables', () => {
           effectiveLayer: 'Environment',
           isSecret: false,
           previewValue: 'https://api.dev.senda.local',
-          layers: [{ layer: 'Environment', isSecret: false, previewValue: 'https://api.dev.senda.local' }],
+          layers: [
+            { layer: 'Environment', isSecret: false, previewValue: 'https://api.dev.senda.local' },
+          ],
         },
         {
           key: 'apiToken',

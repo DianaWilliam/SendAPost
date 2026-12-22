@@ -82,7 +82,11 @@ export const useVariableHoverStore = create<VariableHoverState>((set, get) => ({
     pendingTarget = target;
     switchTimer = setTimeout(() => {
       const latest = get();
-      if (!latest.isPinned && !latest.isPointerInsidePopover && isSameTarget(pendingTarget, target)) {
+      if (
+        !latest.isPinned &&
+        !latest.isPointerInsidePopover &&
+        isSameTarget(pendingTarget, target)
+      ) {
         set({ target });
       }
       switchTimer = null;

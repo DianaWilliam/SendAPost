@@ -67,7 +67,9 @@ describe('theme engine', () => {
       expect(parsed.theme.colors.accent).toBe(nord.colors.accent);
     }
 
-    const broken = parseThemeJson(JSON.stringify({ name: 'Bad', baseMode: 'dark', colors: { background: 'red' } }));
+    const broken = parseThemeJson(
+      JSON.stringify({ name: 'Bad', baseMode: 'dark', colors: { background: 'red' } }),
+    );
     expect(broken.ok).toBe(false);
   });
 });

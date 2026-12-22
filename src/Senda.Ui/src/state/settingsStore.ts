@@ -1,11 +1,8 @@
 import { create } from 'zustand';
+import { normalizeLanguage, translate } from '../i18n/translator';
 import { sendaClient } from '../ipc/client';
-import type { AppSettingsDto, CustomThemeDto } from '../ipc/types';
-import {
-  applyThemeToDocument,
-  parseThemeJson,
-  serializeThemeJson,
-} from '../themes/applyTheme';
+import type { AppLanguageDto, AppSettingsDto, CustomThemeDto } from '../ipc/types';
+import { applyThemeToDocument, parseThemeJson, serializeThemeJson } from '../themes/applyTheme';
 import {
   DEFAULT_EDITOR_FONT_FAMILY,
   DEFAULT_EDITOR_FONT_SIZE,
@@ -21,6 +18,7 @@ export const SETTINGS_CACHE_STORAGE_KEY = 'senda:settings-cache:v1';
 
 export function createDefaultAppSettings(): AppSettingsDto {
   return {
+    language: 'en',
     appearance: {
       activeThemeId: DEFAULT_THEME_ID,
       uiFontFamily: DEFAULT_UI_FONT_FAMILY,
@@ -61,37 +59,63 @@ function normalizeSettings(raw: Partial<AppSettingsDto> | null | undefined): App
   }
 
   return {
+    language: normalizeLanguage(raw.language),
     appearance: {
       activeThemeId: raw.appearance?.activeThemeId || defaults.appearance.activeThemeId,
-      uiFontFamily: normalizeUiFontFamily(raw.appearance?.uiFontFamily ?? defaults.appearance.uiFontFamily),
-      uiFontSize: Math.max(13, Math.min(18, raw.appearance?.uiFontSize ?? defaults.appearance.uiFontSize)),
+      uiFontFamily: normalizeUiFontFamily(
+        raw.appearance?.uiFontFamily ?? defaults.appearance.uiFontFamily,
+      ),
+      uiFontSize: Math.max(
+        13,
+        Math.min(18, raw.appearance?.uiFontSize ?? defaults.appearance.uiFontSize),
+      ),
       editorFontFamily: normalizeEditorFontFamily(
         raw.appearance?.editorFontFamily ?? defaults.appearance.editorFontFamily,
       ),
-      editorFontSize: Math.max(10, Math.min(22, raw.appearance?.editorFontSize ?? defaults.appearance.editorFontSize)),
+      editorFontSize: Math.max(
+        10,
+        Math.min(22, raw.appearance?.editorFontSize ?? defaults.appearance.editorFontSize),
+      ),
       customThemes: Array.isArray(raw.appearance?.customThemes) ? raw.appearance.customThemes : [],
     },
     general: {
       reopenLastWorkspace: raw.general?.reopenLastWorkspace ?? defaults.general.reopenLastWorkspace,
-      confirmUnsavedTabClose: raw.general?.confirmUnsavedTabClose ?? defaults.general.confirmUnsavedTabClose,
+      confirmUnsavedTabClose:
+        raw.general?.confirmUnsavedTabClose ?? defaults.general.confirmUnsavedTabClose,
     },
     httpDefaults: {
       verifySsl: raw.httpDefaults?.verifySsl ?? defaults.httpDefaults.verifySsl,
       followRedirects: raw.httpDefaults?.followRedirects ?? defaults.httpDefaults.followRedirects,
-      maxRedirects: Math.max(0, Math.min(50, raw.httpDefaults?.maxRedirects ?? defaults.httpDefaults.maxRedirects ?? 10)),
-      timeoutMs: Math.max(100, Math.min(600_000, raw.httpDefaults?.timeoutMs ?? defaults.httpDefaults.timeoutMs ?? 30_000)),
+      maxRedirects: Math.max(
+        0,
+        Math.min(50, raw.httpDefaults?.maxRedirects ?? defaults.httpDefaults.maxRedirects ?? 10),
+      ),
+      timeoutMs: Math.max(
+        100,
+        Math.min(600_000, raw.httpDefaults?.timeoutMs ?? defaults.httpDefaults.timeoutMs ?? 30_000),
+      ),
       proxyUri: raw.httpDefaults?.proxyUri ?? null,
       useCookies: raw.httpDefaults?.useCookies ?? defaults.httpDefaults.useCookies,
     },
     editor: {
       wordWrap: raw.editor?.wordWrap ?? defaults.editor.wordWrap,
       tabSize: Math.max(2, Math.min(8, raw.editor?.tabSize ?? defaults.editor.tabSize)),
-      autoFormatResponseJson: raw.editor?.autoFormatResponseJson ?? defaults.editor.autoFormatResponseJson,
+      autoFormatResponseJson:
+        raw.editor?.autoFormatResponseJson ?? defaults.editor.autoFormatResponseJson,
     },
     loadTest: {
-      vuWarningThreshold: Math.max(1, Math.min(500, raw.loadTest?.vuWarningThreshold ?? defaults.loadTest.vuWarningThreshold)),
-      rpsWarningThreshold: Math.max(1, Math.min(5000, raw.loadTest?.rpsWarningThreshold ?? defaults.loadTest.rpsWarningThreshold)),
-      maxHistoryEntries: Math.max(10, Math.min(200, raw.loadTest?.maxHistoryEntries ?? defaults.loadTest.maxHistoryEntries)),
+      vuWarningThreshold: Math.max(
+        1,
+        Math.min(500, raw.loadTest?.vuWarningThreshold ?? defaults.loadTest.vuWarningThreshold),
+      ),
+      rpsWarningThreshold: Math.max(
+        1,
+        Math.min(5000, raw.loadTest?.rpsWarningThreshold ?? defaults.loadTest.rpsWarningThreshold),
+      ),
+      maxHistoryEntries: Math.max(
+        10,
+        Math.min(200, raw.loadTest?.maxHistoryEntries ?? defaults.loadTest.maxHistoryEntries),
+      ),
     },
   };
 }
@@ -154,9 +178,16 @@ export function applySettingsTheme(settings: AppSettingsDto): void {
   });
 }
 
+export function applyDocumentLanguage(language: AppLanguageDto): void {
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = normalizeLanguage(language);
+  }
+}
+
 export function bootstrapThemeFromCache(): AppSettingsDto {
   const cached = loadCachedSettings();
   applySettingsTheme(cached);
+  applyDocumentLanguage(cached.language);
   return cached;
 }
 
@@ -174,7 +205,9 @@ interface SettingsState {
   saveCustomTheme: (theme: ThemeDefinition, activate?: boolean) => Promise<boolean>;
   deleteCustomTheme: (themeId: string) => Promise<boolean>;
   duplicateThemeAsCustom: (sourceThemeId: string, name?: string) => Promise<ThemeDefinition | null>;
-  importThemeJson: (rawJson: string) => Promise<{ ok: true; theme: ThemeDefinition } | { ok: false; error: string }>;
+  importThemeJson: (
+    rawJson: string,
+  ) => Promise<{ ok: true; theme: ThemeDefinition } | { ok: false; error: string }>;
   exportThemeJson: (themeId: string) => string;
   resetDefaults: () => Promise<boolean>;
 }
@@ -188,7 +221,9 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
 
   hydrateFromGlobalConfig: (serverSettings) => {
     if (!serverSettings) {
-      applySettingsTheme(get().settings);
+      const current = get().settings;
+      applySettingsTheme(current);
+      applyDocumentLanguage(current.language);
       return;
     }
 
@@ -196,6 +231,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ settings: normalized, lastError: null });
     cacheSettings(normalized);
     applySettingsTheme(normalized);
+    applyDocumentLanguage(normalized.language);
   },
 
   updateSettings: async (updater, persist = true) => {
@@ -203,6 +239,7 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     set({ settings: next, lastError: null });
     cacheSettings(next);
     applySettingsTheme(next);
+    applyDocumentLanguage(next.language);
 
     if (!persist) {
       return true;
@@ -214,7 +251,10 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       set({ isSaving: false });
       return true;
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Failed to save settings.';
+      const message =
+        error instanceof Error
+          ? error.message
+          : translate(next.language, 'settings.toastSaveFailed');
       set({ isSaving: false, lastError: message });
       return false;
     }

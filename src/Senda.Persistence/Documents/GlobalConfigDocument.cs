@@ -66,6 +66,7 @@ public sealed record LoadTestSettingsDocument
 
 public sealed record AppSettingsDocument
 {
+    public string? Language { get; init; }
     public AppearanceSettingsDocument? Appearance { get; init; }
     public GeneralSettingsDocument? General { get; init; }
     public TransportProfileDocument? HttpDefaults { get; init; }

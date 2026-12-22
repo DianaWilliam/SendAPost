@@ -1,7 +1,9 @@
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { useUiStore } from '../../state/uiStore';
 
 export function ToastContainer() {
+  const { t } = useTranslation();
   const toasts = useUiStore((s) => s.toasts);
   const dismissToast = useUiStore((s) => s.dismissToast);
 
@@ -36,7 +38,7 @@ export function ToastContainer() {
               type="button"
               onClick={() => dismissToast(toast.id)}
               className="rounded p-0.5 text-slate-400 hover:bg-white/10 hover:text-slate-100"
-              aria-label="Dismiss notification"
+              aria-label={t('common.dismissNotification')}
             >
               <X className="h-3.5 w-3.5" />
             </button>

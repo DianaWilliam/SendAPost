@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { TemplateInput } from '../../editor/TemplateInput';
 import type { ValueSuggestionItem } from '../../editor/variableExtension';
+import { useTranslation } from '../../i18n';
 import type { InspectedVariableDto, KeyValueEntryDto } from '../../ipc/types';
 import type { HeaderSuggestion } from '../../utils/headerCatalog';
 import { HeaderKeyInput } from './HeaderKeyInput';
@@ -27,10 +28,14 @@ export function KeyValueTable({
   getValueSuggestions,
   enableTemplateValues = false,
   documentKeyPrefix = 'kv',
-  keyPlaceholder = 'Key',
-  valuePlaceholder = 'Value',
-  emptyLabel = 'No entries configured.',
+  keyPlaceholder,
+  valuePlaceholder,
+  emptyLabel,
 }: KeyValueTableProps) {
+  const { t } = useTranslation();
+  const effectiveKeyPlaceholder = keyPlaceholder ?? t('common.key');
+  const effectiveValuePlaceholder = valuePlaceholder ?? t('common.value');
+  const effectiveEmptyLabel = emptyLabel ?? t('common.noEntriesConfigured');
   const rowIdsRef = useRef<WeakMap<KeyValueEntryDto, string>>(new WeakMap());
   const nextRowSeqRef = useRef(1);
 
@@ -68,17 +73,17 @@ export function KeyValueTable({
     <div className="flex flex-col gap-2">
       {entries.length === 0 ? (
         <div className="rounded-lg border border-dashed border-slate-800 px-3 py-5 text-center text-xs text-slate-500">
-          {emptyLabel}
+          {effectiveEmptyLabel}
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-slate-800">
           <table className="w-full border-collapse text-left text-xs">
             <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
-                <th className="w-9 px-2 py-2 text-center">On</th>
-                <th className="px-2 py-2">{keyPlaceholder}</th>
-                <th className="px-2 py-2">{valuePlaceholder}</th>
-                <th className="hidden px-2 py-2 sm:table-cell">Description</th>
+                <th className="w-9 px-2 py-2 text-center">{t('common.on')}</th>
+                <th className="px-2 py-2">{effectiveKeyPlaceholder}</th>
+                <th className="px-2 py-2">{effectiveValuePlaceholder}</th>
+                <th className="hidden px-2 py-2 sm:table-cell">{t('common.description')}</th>
                 <th className="w-9 px-2 py-2" />
               </tr>
             </thead>
@@ -93,7 +98,7 @@ export function KeyValueTable({
                         checked={entry.enabled !== false}
                         onChange={(e) => handleUpdate(index, { enabled: e.target.checked })}
                         className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-blue-500"
-                        aria-label={`Enable row ${index + 1}`}
+                        aria-label={t('common.enableRowAria', { index: index + 1 })}
                       />
                     </td>
                     <td className="px-1.5 py-1.5">
@@ -102,8 +107,11 @@ export function KeyValueTable({
                           value={entry.key}
                           onChange={(nextKey) => handleUpdate(index, { key: nextKey })}
                           suggestions={keySuggestions}
-                          placeholder={keyPlaceholder}
-                          ariaLabel={`${keyPlaceholder} row ${index + 1}`}
+                          placeholder={effectiveKeyPlaceholder}
+                          ariaLabel={t('common.rowAria', {
+                            label: effectiveKeyPlaceholder,
+                            index: index + 1,
+                          })}
                           className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
                         />
                       ) : (
@@ -111,7 +119,7 @@ export function KeyValueTable({
                           type="text"
                           value={entry.key}
                           onChange={(e) => handleUpdate(index, { key: e.target.value })}
-                          placeholder={keyPlaceholder}
+                          placeholder={effectiveKeyPlaceholder}
                           spellCheck={false}
                           className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
                         />
@@ -125,8 +133,11 @@ export function KeyValueTable({
                           variables={variables}
                           valueSuggestions={getValueSuggestions?.(entry.key)}
                           documentKey={`${documentKeyPrefix}:${rowId}`}
-                          placeholder={valuePlaceholder}
-                          ariaLabel={`${valuePlaceholder} row ${index + 1}`}
+                          placeholder={effectiveValuePlaceholder}
+                          ariaLabel={t('common.rowAria', {
+                            label: effectiveValuePlaceholder,
+                            index: index + 1,
+                          })}
                           variant="bare"
                         />
                       ) : (
@@ -134,7 +145,7 @@ export function KeyValueTable({
                           type="text"
                           value={entry.value}
                           onChange={(e) => handleUpdate(index, { value: e.target.value })}
-                          placeholder={valuePlaceholder}
+                          placeholder={effectiveValuePlaceholder}
                           spellCheck={false}
                           className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
                         />
@@ -147,7 +158,7 @@ export function KeyValueTable({
                         onChange={(e) =>
                           handleUpdate(index, { description: e.target.value || null })
                         }
-                        placeholder="Optional note"
+                        placeholder={t('common.optionalNote')}
                         className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-slate-400 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
                       />
                     </td>
@@ -156,7 +167,7 @@ export function KeyValueTable({
                         type="button"
                         onClick={() => handleRemove(index)}
                         className="rounded p-1 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300"
-                        aria-label={`Remove row ${index + 1}`}
+                        aria-label={t('common.removeRowAria', { index: index + 1 })}
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -176,7 +187,7 @@ export function KeyValueTable({
           className="inline-flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-300 hover:bg-slate-800 hover:text-slate-100"
         >
           <Plus className="h-3.5 w-3.5" />
-          Add Row
+          {t('common.addRow')}
         </button>
       </div>
     </div>

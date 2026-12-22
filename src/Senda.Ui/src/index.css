@@ -34,17 +34,17 @@
   --color-blue-950: #431407;
 
   /* Fonte padrão da UI (Inter embutida, com fallback do sistema) */
-  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
-    Arial, sans-serif;
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
 }
 
 :root {
   color-scheme: dark;
-  --senda-ui-font-family: "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue",
-    Arial, sans-serif;
+  --senda-ui-font-family:
+    "Inter", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   --senda-ui-font-size: 15px;
-  --senda-editor-font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas,
-    "Liberation Mono", "Courier New", monospace;
+  --senda-editor-font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New",
+    monospace;
   --senda-editor-font-size: 12px;
   --senda-bg: #1c1c1c;
   --senda-surface: #242424;

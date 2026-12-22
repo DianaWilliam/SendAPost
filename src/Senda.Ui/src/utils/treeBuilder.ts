@@ -1,9 +1,4 @@
-import type {
-  FolderDto,
-  PersistedFolderDto,
-  PersistedRequestDto,
-  RequestDto,
-} from '../ipc/types';
+import type { FolderDto, PersistedFolderDto, PersistedRequestDto, RequestDto } from '../ipc/types';
 
 export interface CollectionFolderNode {
   kind: 'folder';

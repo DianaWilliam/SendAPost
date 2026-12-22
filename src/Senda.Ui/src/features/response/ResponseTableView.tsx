@@ -45,6 +45,7 @@ import {
 } from '../../utils/responseInspection';
 import { CellJsonPopover, type InspectedCellData } from './CellJsonPopover';
 import type { ExtractRuntimeTarget } from './ExtractRuntimeModal';
+import { useTranslation } from '../../i18n';
 
 const TABLE_FEATURES = tableFeatures({
   rowSortingFeature,
@@ -77,8 +78,14 @@ export function ResponseTableView({
   inspection,
   onOpenExtract,
 }: ResponseTableViewProps) {
-  const initialSource =
-    inspection.defaultTablePath ?? inspection.tableCandidates[0]?.path ?? '$';
+  const { t } = useTranslation();
+  const formatCandidateKind = (kind: string): string => {
+    if (kind === 'objectArray') return t('response.sourceKindObjectArray');
+    if (kind === 'primitiveArray') return t('response.sourceKindPrimitiveArray');
+    if (kind === 'singleObject') return t('response.sourceKindSingleObject');
+    return formatSourceKindLabel(kind);
+  };
+  const initialSource = inspection.defaultTablePath ?? inspection.tableCandidates[0]?.path ?? '$';
 
   const [sourcePath, setSourcePath] = useState(initialSource);
   const [isCustomPathMode, setIsCustomPathMode] = useState(false);
@@ -197,7 +204,10 @@ export function ResponseTableView({
           enableSorting: true,
           header: () => (
             <div className="flex min-w-0 items-center justify-between gap-1.5">
-              <span className="truncate font-mono text-[11px] font-medium text-slate-200" title={col.label}>
+              <span
+                className="truncate font-mono text-[11px] font-medium text-slate-200"
+                title={col.label}
+              >
                 {col.label}
               </span>
               <span
@@ -262,7 +272,7 @@ export function ResponseTableView({
                         })
                       }
                       className="inline-flex max-w-full items-center gap-1 rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[11px] text-amber-200 hover:bg-amber-500/20"
-                      title="Inspect nested JSON"
+                      title={t('response.tableInspectNestedJson')}
                     >
                       <Braces className="h-3 w-3 shrink-0" />
                       <span className="truncate">{cell.displayValue}</span>
@@ -277,8 +287,14 @@ export function ResponseTableView({
                 <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
                   <button
                     type="button"
-                    title="Copy value"
-                    onClick={() => void handleCopyText(rawCopyValue, `val:${copyToken}`, 'Copied cell value.')}
+                    title={t('response.tableCopyValue')}
+                    onClick={() =>
+                      void handleCopyText(
+                        rawCopyValue,
+                        `val:${copyToken}`,
+                        t('response.tableCopiedCell'),
+                      )
+                    }
                     className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
                   >
                     {copiedIndicator === `val:${copyToken}` ? (
@@ -289,9 +305,13 @@ export function ResponseTableView({
                   </button>
                   <button
                     type="button"
-                    title={`Copy JSONPath (${cellPath})`}
+                    title={t('response.tableCopyJsonPath', { path: cellPath })}
                     onClick={() =>
-                      void handleCopyText(cellPath, `path:${copyToken}`, `Copied JSONPath: ${cellPath}`)
+                      void handleCopyText(
+                        cellPath,
+                        `path:${copyToken}`,
+                        t('response.tableCopiedJsonPath', { path: cellPath }),
+                      )
                     }
                     className="rounded px-1 py-0.5 font-mono text-[10px] text-slate-400 hover:bg-slate-800 hover:text-blue-300"
                   >
@@ -299,7 +319,7 @@ export function ResponseTableView({
                   </button>
                   <button
                     type="button"
-                    title="Extract to Runtime variable"
+                    title={t('response.tableExtractRuntime')}
                     onClick={() =>
                       onOpenExtract({
                         jsonPath: cellPath,
@@ -321,7 +341,7 @@ export function ResponseTableView({
     });
 
     return defs;
-  }, [projection?.columns, copiedIndicator, handleCopyText, onOpenExtract]);
+  }, [projection?.columns, copiedIndicator, handleCopyText, onOpenExtract, t]);
 
   const rowsData = projection?.rows ?? [];
 
@@ -389,7 +409,7 @@ export function ResponseTableView({
       <div className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/70 p-2">
         <div className="flex items-center gap-1.5">
           <label htmlFor="table-source-select" className="text-[11px] font-medium text-slate-400">
-            Source:
+            {t('response.tableSource')}
           </label>
           <select
             id="table-source-select"
@@ -403,10 +423,10 @@ export function ResponseTableView({
           >
             {inspection.tableCandidates.map((candidate) => (
               <option key={candidate.path} value={candidate.path}>
-                {candidate.path} ({formatSourceKindLabel(candidate.kind)} · {candidate.rowCount})
+                {candidate.path} ({formatCandidateKind(candidate.kind)} · {candidate.rowCount})
               </option>
             ))}
-            <option value={CUSTOM_PATH_OPTION}>Custom JSONPath...</option>
+            <option value={CUSTOM_PATH_OPTION}>{t('response.tableCustomJsonPath')}</option>
           </select>
         </div>
 
@@ -423,21 +443,21 @@ export function ResponseTableView({
               value={customPathDraft}
               onChange={(e) => setCustomPathDraft(e.target.value)}
               placeholder="$.data.items[*]"
-              aria-label="Custom source JSONPath"
+              aria-label={t('response.tableCustomSourceAria')}
               className="w-48 rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
             />
             <button
               type="submit"
               className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
             >
-              Apply
+              {t('common.apply')}
             </button>
           </form>
         )}
 
         <div className="flex items-center gap-1.5">
           <label htmlFor="table-flatten-select" className="text-[11px] font-medium text-slate-400">
-            Flatten:
+            {t('response.tableFlatten')}
           </label>
           <select
             id="table-flatten-select"
@@ -448,10 +468,10 @@ export function ResponseTableView({
             }}
             className="rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:border-blue-500 focus:outline-none"
           >
-            <option value={0}>Depth 0</option>
-            <option value={1}>Depth 1</option>
-            <option value={2}>Depth 2</option>
-            <option value={3}>Depth 3</option>
+            <option value={0}>{t('response.tableDepth', { depth: 0 })}</option>
+            <option value={1}>{t('response.tableDepth', { depth: 1 })}</option>
+            <option value={2}>{t('response.tableDepth', { depth: 2 })}</option>
+            <option value={3}>{t('response.tableDepth', { depth: 3 })}</option>
           </select>
         </div>
 
@@ -461,8 +481,8 @@ export function ResponseTableView({
             type="text"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Filter rows..."
-            aria-label="Search table rows"
+            placeholder={t('response.tableFilterRowsPlaceholder')}
+            aria-label={t('response.tableSearchAria')}
             className="w-full rounded border border-slate-700 bg-slate-950 py-1 pr-2.5 pl-8 text-xs text-slate-200 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
           />
         </div>
@@ -474,21 +494,15 @@ export function ResponseTableView({
       {(inspection.bodyTruncated || projection?.truncatedRows || projection?.truncatedColumns) && (
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-[11px] text-amber-200">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-          {inspection.bodyTruncated && (
-            <span>Response body was truncated at transport capture limit.</span>
-          )}
-          {projection?.truncatedRows && (
-            <span>Backend row cap reached; showing partial rows.</span>
-          )}
-          {projection?.truncatedColumns && (
-            <span>Backend column cap reached; some nested fields omitted.</span>
-          )}
+          {inspection.bodyTruncated && <span>{t('response.bodyTruncated')}</span>}
+          {projection?.truncatedRows && <span>{t('response.tableTruncatedRows')}</span>}
+          {projection?.truncatedColumns && <span>{t('response.tableTruncatedColumns')}</span>}
         </div>
       )}
 
       {isExpired ? (
         <div className="rounded-lg border border-amber-500/40 bg-amber-950/30 p-4 text-xs text-amber-200">
-          Response expired from memory cache. Re-run the request to inspect it.
+          {t('response.expiredCache')}
         </div>
       ) : errorMessage ? (
         <div className="rounded-lg border border-rose-500/40 bg-rose-950/30 p-3 text-xs text-rose-200">
@@ -504,11 +518,11 @@ export function ResponseTableView({
         {!projection && isLoading ? (
           <div className="flex h-40 items-center justify-center gap-2 text-xs text-slate-400">
             <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
-            Projecting table...
+            {t('response.tableProjecting')}
           </div>
         ) : projection && projection.columns.length === 0 ? (
           <div className="flex h-40 items-center justify-center p-6 text-center text-xs text-slate-500">
-            No tabular columns found for <code className="mx-1 text-slate-300">{sourcePath}</code>.
+            {t('response.tableNoColumns', { path: sourcePath })}
           </div>
         ) : (
           <table
@@ -524,7 +538,10 @@ export function ResponseTableView({
                     return (
                       <th
                         key={header.id}
-                        style={{ width: `${header.getSize()}px`, minWidth: `${header.getSize()}px` }}
+                        style={{
+                          width: `${header.getSize()}px`,
+                          minWidth: `${header.getSize()}px`,
+                        }}
                         onClick={canSort ? header.column.getToggleSortingHandler() : undefined}
                         className={`flex items-center justify-between gap-1.5 border-r border-slate-800/80 px-2.5 py-2 text-xs select-none last:border-r-0 ${
                           canSort ? 'cursor-pointer hover:bg-slate-800/70' : ''
@@ -556,8 +573,8 @@ export function ResponseTableView({
                 <tr className="flex w-full">
                   <td className="w-full p-6 text-center text-xs text-slate-500">
                     {debouncedSearch
-                      ? `No rows match "${debouncedSearch}".`
-                      : 'No rows available for this source path.'}
+                      ? t('response.tableNoMatchingRows', { query: debouncedSearch })
+                      : t('response.tableNoRows')}
                   </td>
                 </tr>
               </tbody>
@@ -602,24 +619,26 @@ export function ResponseTableView({
       {/* Pagination Footer */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-900/60 px-3 py-1.5 text-[11px] text-slate-400">
         <div>
-          Showing <strong className="font-medium text-slate-200">{startRow}</strong>–
-          <strong className="font-medium text-slate-200">{endRow}</strong> of{' '}
+          {t('response.tableShowingPrefix')}{' '}
+          <strong className="font-medium text-slate-200">{startRow}</strong>–
+          <strong className="font-medium text-slate-200">{endRow}</strong>{' '}
+          {t('response.tableShowingOf')}{' '}
           <strong className="font-medium text-slate-200">{filteredRows.toLocaleString()}</strong>{' '}
           {filteredRows !== totalRows && (
-            <span>(filtered from {totalRows.toLocaleString()} total)</span>
+            <span>{t('response.tableFilteredFrom', { total: totalRows.toLocaleString() })}</span>
           )}
         </div>
 
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5">
-            <span>Rows:</span>
+            <span>{t('response.tableRowsPerPage')}</span>
             <select
               value={pageSize}
               onChange={(e) => {
                 setPageSize(Number(e.target.value));
                 setOffset(0);
               }}
-              aria-label="Rows per page"
+              aria-label={t('response.tableRowsPerPageAria')}
               className="rounded border border-slate-700 bg-slate-950 px-1.5 py-0.5 text-[11px] text-slate-200 focus:border-blue-500 focus:outline-none"
             >
               <option value={100}>100</option>
@@ -636,7 +655,7 @@ export function ResponseTableView({
               className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
             >
               <ChevronLeft className="h-3.5 w-3.5" />
-              Prev
+              {t('common.prev')}
             </button>
             <button
               type="button"
@@ -644,7 +663,7 @@ export function ResponseTableView({
               onClick={() => setOffset(offset + pageSize)}
               className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-300 hover:bg-slate-800 disabled:opacity-40"
             >
-              Next
+              {t('common.next')}
               <ChevronRight className="h-3.5 w-3.5" />
             </button>
           </div>
