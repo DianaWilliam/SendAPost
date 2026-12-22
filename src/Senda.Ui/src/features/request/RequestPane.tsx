@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Code2, Eye, Play, Save, Square, X } from 'lucide-react';
+import { AlertTriangle, Code2, Eye, EyeOff, Play, Save, Square, X } from 'lucide-react';
 import { TemplateInput } from '../../editor/TemplateInput';
 import { mergeRequestVariablesIntoMap } from '../../editor/templateVariables';
 import { sendaClient } from '../../ipc/client';
@@ -43,6 +43,7 @@ export function RequestPane() {
 
   const [previewResult, setPreviewResult] = useState<PreviewResolveResultDto | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
+  const [revealPreviewSecrets, setRevealPreviewSecrets] = useState(false);
 
   const variableMap = useMemo(
     () => mergeRequestVariablesIntoMap(inspectedVariables, draft?.variables),
@@ -70,6 +71,7 @@ export function RequestPane() {
 
   useEffect(() => {
     setPreviewResult(null);
+    setRevealPreviewSecrets(false);
   }, [draft?.id]);
 
   if (!draft) {
@@ -101,16 +103,18 @@ export function RequestPane() {
     void executeActiveRequest(workspace?.activeEnvironmentId ?? null);
   };
 
-  const handlePreviewResolve = async () => {
+  const handlePreviewResolve = async (revealSecrets = false) => {
     const requestId = draft.id;
     setIsPreviewing(true);
     try {
       const result = await sendaClient.request.previewResolve({
         request: draft,
         environmentId: workspace?.activeEnvironmentId ?? null,
+        revealSecrets,
       });
       if (useRequestEditorStore.getState().draft?.id === requestId) {
         setPreviewResult(result);
+        setRevealPreviewSecrets(revealSecrets);
       }
     } catch (error) {
       if (useRequestEditorStore.getState().draft?.id === requestId) {
@@ -119,6 +123,11 @@ export function RequestPane() {
     } finally {
       setIsPreviewing(false);
     }
+  };
+
+  const handleClosePreview = () => {
+    setPreviewResult(null);
+    setRevealPreviewSecrets(false);
   };
 
   return (
@@ -193,7 +202,7 @@ export function RequestPane() {
           <button
             type="button"
             disabled={isPreviewing}
-            onClick={() => void handlePreviewResolve()}
+            onClick={() => void handlePreviewResolve(false)}
             className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-40"
             title="Preview resolved URL and headers"
           >
@@ -286,14 +295,36 @@ export function RequestPane() {
             <span className="font-semibold">
               {previewResult.isSuccess ? 'Resolved Request Preview' : 'Resolution Preview Failed'}
             </span>
-            <button
-              type="button"
-              onClick={() => setPreviewResult(null)}
-              className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-              aria-label="Close preview"
-            >
-              <X className="h-3.5 w-3.5" />
-            </button>
+            <div className="flex items-center gap-1.5">
+              {(previewResult.hasMaskedSecrets || revealPreviewSecrets) && (
+                <button
+                  type="button"
+                  disabled={isPreviewing}
+                  onClick={() => void handlePreviewResolve(!revealPreviewSecrets)}
+                  className="inline-flex items-center gap-1 rounded border border-slate-700/80 bg-slate-900/80 px-1.5 py-0.5 text-[11px] font-medium text-slate-300 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-60"
+                >
+                  {revealPreviewSecrets ? (
+                    <>
+                      <EyeOff className="h-3 w-3" />
+                      Hide secrets
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="h-3 w-3" />
+                      Reveal secrets
+                    </>
+                  )}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={handleClosePreview}
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                aria-label="Close preview"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
           </div>
 
           {previewResult.resolvedUrl && (

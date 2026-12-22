@@ -1,6 +1,7 @@
 using Photino.NET;
 using Senda.Desktop.Bridge;
 using Senda.Desktop.Host;
+using Senda.Persistence.FileSystem;
 
 namespace Senda.Desktop;
 
@@ -10,6 +11,35 @@ internal static class Program
     private static void Main(string[] args)
     {
         DesktopHostOptions options = DesktopHostOptions.FromEnvironmentAndArgs(args);
+        string logBaseDir = options.GlobalConfigDirectory ?? AppPaths.GetDefaultAppConfigDirectory();
+        var logger = new FileDiagnosticLogger(logBaseDir);
+
+        Action<string> errorLog = message =>
+        {
+            logger.LogError(message);
+#if DEBUG
+            Console.Error.WriteLine($"[Senda.Desktop] {message}");
+#endif
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, eventArgs) =>
+        {
+            Exception? ex = eventArgs.ExceptionObject as Exception;
+            string detail = eventArgs.IsTerminating ? "terminating" : "non-terminating";
+            logger.LogError($"Unhandled AppDomain exception ({detail}): {eventArgs.ExceptionObject}", ex);
+#if DEBUG
+            Console.Error.WriteLine($"[Senda.Desktop] Unhandled AppDomain exception ({detail}): {eventArgs.ExceptionObject}");
+#endif
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, eventArgs) =>
+        {
+            logger.LogError("Unobserved Task exception", eventArgs.Exception);
+#if DEBUG
+            Console.Error.WriteLine($"[Senda.Desktop] Unobserved Task exception: {eventArgs.Exception}");
+#endif
+            eventArgs.SetObserved();
+        };
 
         using LoopbackStaticFileServer? staticServer = string.IsNullOrWhiteSpace(options.DevServerUrl)
             ? new LoopbackStaticFileServer(options.WwwRootPath, disableDevToolsShortcuts: !options.EnableDevTools)
@@ -39,7 +69,7 @@ internal static class Program
         using var runtime = new DesktopCompositionRoot(
             options,
             transport,
-            message => Console.Error.WriteLine($"[Senda.Desktop] {message}"));
+            errorLog);
 
         window.Load(startUri);
         window.WaitForClose();

@@ -386,6 +386,7 @@ export interface CancelExecutionResultDto {
 export interface PreviewResolveParams {
   request: RequestDto;
   environmentId?: string | null;
+  revealSecrets?: boolean;
 }
 
 export interface ResolvedVariableInfoDto {
@@ -410,6 +411,7 @@ export interface PreviewResolveResultDto {
   resolvedHeaders: KeyValueEntryDto[];
   errorMessage: string | null;
   resolutionReport: VariableResolutionReportDto;
+  hasMaskedSecrets?: boolean;
 }
 
 export interface ResponseMetricsDto {

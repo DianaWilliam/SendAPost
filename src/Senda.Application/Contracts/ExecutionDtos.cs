@@ -12,7 +12,8 @@ public sealed record CancelExecutionResultDto(bool Canceled);
 
 public sealed record PreviewResolveParams(
     RequestDto Request,
-    string? EnvironmentId = null);
+    string? EnvironmentId = null,
+    bool RevealSecrets = false);
 
 public sealed record ResolvedVariableInfoDto(
     string Key,
@@ -33,7 +34,8 @@ public sealed record PreviewResolveResultDto(
     string? ResolvedUrl,
     IReadOnlyList<KeyValueEntryDto> ResolvedHeaders,
     string? ErrorMessage,
-    VariableResolutionReportDto ResolutionReport);
+    VariableResolutionReportDto ResolutionReport,
+    bool HasMaskedSecrets = false);
 
 public sealed record ResponseMetricsDto(
     DateTimeOffset StartedAtUtc,

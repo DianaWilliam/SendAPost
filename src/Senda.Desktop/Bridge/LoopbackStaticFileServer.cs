@@ -8,13 +8,17 @@ namespace Senda.Desktop.Bridge;
 public sealed class LoopbackStaticFileServer : IDisposable
 {
     public const int DefaultPreferredPort = 47831;
+    public const int DefaultMaxConcurrentConnections = 32;
+    public static readonly TimeSpan DefaultRequestReadTimeout = TimeSpan.FromSeconds(5);
     private const int MaxRequestHeaderBytes = 16 * 1024;
 
-    private const string DevToolsBlockerScript =
-        """<script>(function(){var b=function(e){e.preventDefault();e.stopPropagation();return false;};window.addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if(e.key==='F12'||e.keyCode===123)return b(e);if(e.ctrlKey&&e.shiftKey&&(k==='i'||k==='j'||k==='c'))return b(e);if(e.ctrlKey&&k==='u')return b(e);},true);window.addEventListener('contextmenu',b,true);})();</script>""";
+    public const string DevToolsBlockerScript =
+        """<script>(function(){var b=function(e){e.preventDefault();e.stopPropagation();return false;};var isEditable=function(el){if(!el||!el.closest)return false;return Boolean(el.closest('input, textarea, [contenteditable="true"], .cm-content'));};window.addEventListener('keydown',function(e){var k=(e.key||'').toLowerCase();if(e.key==='F12'||e.keyCode===123)return b(e);if(e.ctrlKey&&e.shiftKey&&(k==='i'||k==='j'||k==='c'))return b(e);if(e.ctrlKey&&k==='u')return b(e);},true);window.addEventListener('contextmenu',function(e){if(isEditable(e.target))return;return b(e);},true);})();</script>""";
 
     private readonly string _wwwRootPath;
     private readonly bool _disableDevToolsShortcuts;
+    private readonly TimeSpan _requestReadTimeout;
+    private readonly SemaphoreSlim _connectionLimiter;
     private readonly TcpListener _listener;
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _acceptLoop;
@@ -23,12 +27,23 @@ public sealed class LoopbackStaticFileServer : IDisposable
     public LoopbackStaticFileServer(
         string wwwRootPath,
         bool disableDevToolsShortcuts = false,
-        int preferredPort = DefaultPreferredPort)
+        int preferredPort = DefaultPreferredPort,
+        TimeSpan? requestReadTimeout = null,
+        int maxConcurrentConnections = DefaultMaxConcurrentConnections)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(wwwRootPath);
+        ArgumentOutOfRangeException.ThrowIfLessThan(maxConcurrentConnections, 1);
+
+        TimeSpan effectiveTimeout = requestReadTimeout ?? DefaultRequestReadTimeout;
+        if (effectiveTimeout <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(requestReadTimeout), "Request read timeout must be positive.");
+        }
 
         _wwwRootPath = Path.GetFullPath(wwwRootPath);
         _disableDevToolsShortcuts = disableDevToolsShortcuts;
+        _requestReadTimeout = effectiveTimeout;
+        _connectionLimiter = new SemaphoreSlim(maxConcurrentConnections, maxConcurrentConnections);
 
         _listener = StartListenerWithFallback(preferredPort);
 
@@ -88,7 +103,38 @@ public sealed class LoopbackStaticFileServer : IDisposable
                 continue;
             }
 
-            _ = Task.Run(() => HandleClientAsync(client, cancellationToken), CancellationToken.None);
+            try
+            {
+                await _connectionLimiter.WaitAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                client.Dispose();
+                break;
+            }
+            catch (ObjectDisposedException)
+            {
+                client.Dispose();
+                break;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await HandleClientAsync(client, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    try
+                    {
+                        _connectionLimiter.Release();
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                    }
+                }
+            }, CancellationToken.None);
         }
     }
 
@@ -101,7 +147,12 @@ public sealed class LoopbackStaticFileServer : IDisposable
                 client.NoDelay = true;
                 using NetworkStream stream = client.GetStream();
 
-                string? requestLine = await ReadRequestLineAsync(stream, cancellationToken).ConfigureAwait(false);
+                string? requestLine;
+                using (var readTimeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+                {
+                    readTimeoutCts.CancelAfter(_requestReadTimeout);
+                    requestLine = await ReadRequestLineAsync(stream, readTimeoutCts.Token).ConfigureAwait(false);
+                }
                 if (string.IsNullOrEmpty(requestLine))
                 {
                     await WriteResponseAsync(stream, 400, "Bad Request", "text/plain; charset=utf-8", ReadOnlyMemory<byte>.Empty, headOnly: false, cancellationToken).ConfigureAwait(false);
@@ -289,6 +340,7 @@ public sealed class LoopbackStaticFileServer : IDisposable
         {
         }
 
+        _connectionLimiter.Dispose();
         _cts.Dispose();
     }
 }

@@ -20,6 +20,7 @@ namespace Senda.Desktop.Host;
 public sealed class DesktopCompositionRoot : IDisposable
 {
     private readonly HttpTransportPool _httpTransportPool;
+    private readonly SecretStore _secretStore;
     private readonly WorkspaceRepository _workspaceRepository;
     private readonly GlobalConfigStore _globalConfigStore;
     private readonly ExecutionTracker _executionTracker;
@@ -47,9 +48,13 @@ public sealed class DesktopCompositionRoot : IDisposable
         var watcherFactory = new WorkspaceWatcherFactory(selfWriteTracker);
         var responseStore = new InMemoryResponseStore();
 
+        var secretProtector = new PlatformSecretProtector();
+        _secretStore = new SecretStore(serializer, atomicFileWriter, secretProtector);
+
         _workspaceRepository = new WorkspaceRepository(
             serializer,
             atomicFileWriter,
+            secretStore: _secretStore,
             selfWriteTracker: selfWriteTracker);
 
         _globalConfigStore = new GlobalConfigStore(
@@ -132,7 +137,7 @@ public sealed class DesktopCompositionRoot : IDisposable
             executionGate,
             nativeDialogService);
 
-        _terminalService = new TerminalService(_session, _executionTracker);
+        _terminalService = new TerminalService(_session, _executionTracker, errorLogger: errorLogger);
 
         Dispatcher = new IpcDispatcher(
             workspaceService,
@@ -175,6 +180,7 @@ public sealed class DesktopCompositionRoot : IDisposable
         _executionTracker.Dispose();
         _globalConfigStore.Dispose();
         _workspaceRepository.Dispose();
+        _secretStore.Dispose();
         _httpTransportPool.Dispose();
     }
 }

@@ -9,6 +9,7 @@ import { CollectionTree } from '../sidebar/CollectionTree';
 import { CommandPaletteModal } from './CommandPaletteModal';
 import { ConfirmWorkspaceActionModal } from './ConfirmWorkspaceActionModal';
 import { EmptyWorkspaceView } from './EmptyWorkspaceView';
+import { ErrorBoundary } from './ErrorBoundary';
 import { RequestTabBar } from './RequestTabBar';
 import { SplitResizer } from './SplitResizer';
 import { StatusBar } from './StatusBar';
@@ -154,13 +155,17 @@ export function AppShell() {
           <div ref={mainColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
               {activeView === 'runner' ? (
-                <Suspense fallback={<ViewFallback />}>
-                  <RunnerView />
-                </Suspense>
+                <ErrorBoundary scope="Runner">
+                  <Suspense fallback={<ViewFallback />}>
+                    <RunnerView />
+                  </Suspense>
+                </ErrorBoundary>
               ) : activeView === 'load' ? (
-                <Suspense fallback={<ViewFallback />}>
-                  <LoadTestView />
-                </Suspense>
+                <ErrorBoundary scope="Load Test">
+                  <Suspense fallback={<ViewFallback />}>
+                    <LoadTestView />
+                  </Suspense>
+                </ErrorBoundary>
               ) : (
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
                   <RequestTabBar />
@@ -174,7 +179,9 @@ export function AppShell() {
                       style={{ flexBasis: `${splitRatio * 100}%` }}
                       className="min-h-0 min-w-0 shrink-0 overflow-hidden"
                     >
-                      <RequestPane />
+                      <ErrorBoundary scope="Request Editor">
+                        <RequestPane />
+                      </ErrorBoundary>
                     </div>
                     <SplitResizer
                       orientation={splitOrientation === 'vertical' ? 'horizontal-bar' : 'vertical-bar'}
@@ -194,7 +201,9 @@ export function AppShell() {
                       onStep={(delta) => setSplitRatio(splitRatio + delta * 0.05)}
                     />
                     <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-                      <ResponsePane />
+                      <ErrorBoundary scope="Response Viewer">
+                        <ResponsePane />
+                      </ErrorBoundary>
                     </div>
                   </div>
                 </div>
@@ -219,9 +228,11 @@ export function AppShell() {
                   style={{ height: `${terminalHeight}px` }}
                   className="shrink-0 overflow-hidden"
                 >
-                  <Suspense fallback={<ViewFallback />}>
-                    <TerminalPanel />
-                  </Suspense>
+                  <ErrorBoundary scope="Terminal">
+                    <Suspense fallback={<ViewFallback />}>
+                      <TerminalPanel />
+                    </Suspense>
+                  </ErrorBoundary>
                 </div>
               </>
             )}

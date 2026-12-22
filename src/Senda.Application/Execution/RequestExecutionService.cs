@@ -78,7 +78,10 @@ public sealed class RequestExecutionService : IRequestExecutionService
 
         RequestDefinition definition = ContractMapper.ToDomain(request.Request);
         VariableScopeChain scopes = _session.BuildScopeChain(request.EnvironmentId);
-        RequestResolutionResult resolution = _requestResolver.Resolve(definition, scopes);
+        VariableScopeChain effectiveScopes = request.RevealSecrets ? scopes : scopes.WithMaskedSecrets();
+        RequestResolutionResult resolution = _requestResolver.Resolve(definition, effectiveScopes);
+        bool hasMaskedSecrets = !request.RevealSecrets &&
+            resolution.Report.ResolvedVariables.Any(v => v.IsSecret);
 
         return resolution switch
         {
@@ -90,7 +93,8 @@ public sealed class RequestExecutionService : IRequestExecutionService
                     .Select(h => new KeyValueEntryDto(h.Key, h.Value))
                     .ToArray(),
                 null,
-                ContractMapper.ToDto(success.Report)),
+                ContractMapper.ToDto(success.Report),
+                hasMaskedSecrets),
 
             RequestResolutionFailure failure => new PreviewResolveResultDto(
                 false,
@@ -98,7 +102,8 @@ public sealed class RequestExecutionService : IRequestExecutionService
                 failure.ResolvedUrlAttempt,
                 [],
                 failure.ErrorMessage,
-                ContractMapper.ToDto(failure.Report)),
+                ContractMapper.ToDto(failure.Report),
+                hasMaskedSecrets),
 
             _ => throw new InvalidOperationException($"Unexpected resolution result: '{resolution.GetType().Name}'.")
         };

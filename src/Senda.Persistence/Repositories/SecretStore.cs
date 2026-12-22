@@ -46,14 +46,17 @@ public sealed class SecretStore : ISecretStore, IDisposable
 {
     private readonly IDeterministicJsonSerializer _serializer;
     private readonly IAtomicFileWriter _fileWriter;
+    private readonly ISecretProtector _secretProtector;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public SecretStore(
         IDeterministicJsonSerializer? serializer = null,
-        IAtomicFileWriter? fileWriter = null)
+        IAtomicFileWriter? fileWriter = null,
+        ISecretProtector? secretProtector = null)
     {
         _serializer = serializer ?? new DeterministicJsonSerializer();
         _fileWriter = fileWriter ?? new AtomicFileWriter();
+        _secretProtector = secretProtector ?? new PlatformSecretProtector();
     }
 
     public async Task<WorkspaceSecrets> LoadWorkspaceSecretsAsync(
@@ -218,7 +221,7 @@ public sealed class SecretStore : ISecretStore, IDisposable
 
         IReadOnlyDictionary<string, string> workspaceVars = doc.Workspace is null
             ? ReadOnlyDictionary<string, string>.Empty
-            : SortDictionary(doc.Workspace);
+            : UnprotectDictionary(doc.Workspace);
 
         var envVars = new SortedDictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
         if (doc.Environments is not null)
@@ -227,7 +230,7 @@ public sealed class SecretStore : ISecretStore, IDisposable
             {
                 if (entry.Value is not null)
                 {
-                    envVars[entry.Key] = SortDictionary(entry.Value);
+                    envVars[entry.Key] = UnprotectDictionary(entry.Value);
                 }
             }
         }
@@ -245,14 +248,14 @@ public sealed class SecretStore : ISecretStore, IDisposable
         {
             if (entry.Value.Count > 0)
             {
-                sortedEnvironments[entry.Key] = SortDictionary(entry.Value);
+                sortedEnvironments[entry.Key] = ProtectDictionary(entry.Value);
             }
         }
 
         var doc = new WorkspaceSecretsDocument
         {
             SchemaVersion = SchemaConstants.CurrentSchemaVersion,
-            Workspace = SortDictionary(secrets.WorkspaceVariables),
+            Workspace = ProtectDictionary(secrets.WorkspaceVariables),
             Environments = sortedEnvironments
         };
 
@@ -287,6 +290,28 @@ public sealed class SecretStore : ISecretStore, IDisposable
         foreach (KeyValuePair<string, string> entry in source)
         {
             sorted[entry.Key] = entry.Value;
+        }
+
+        return sorted;
+    }
+
+    private SortedDictionary<string, string> ProtectDictionary(IReadOnlyDictionary<string, string> source)
+    {
+        var sorted = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string> entry in source)
+        {
+            sorted[entry.Key] = _secretProtector.Protect(entry.Value);
+        }
+
+        return sorted;
+    }
+
+    private SortedDictionary<string, string> UnprotectDictionary(IReadOnlyDictionary<string, string> source)
+    {
+        var sorted = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string> entry in source)
+        {
+            sorted[entry.Key] = _secretProtector.Unprotect(entry.Value);
         }
 
         return sorted;

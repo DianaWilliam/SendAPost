@@ -308,6 +308,97 @@ public sealed class RequestExecutionServiceTests
         Assert.Equal(multibyteText, chunk1.TextContent + chunk2.TextContent);
     }
 
+    [Fact]
+    public async Task PreviewResolve_ShouldMaskSecretsByDefault_AndRevealWhenRequested()
+    {
+        using var appDir = new TempDirectory();
+        using var wsDir = new TempDirectory();
+
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+
+        using TestContext ctx = await CreateContextAsync(appDir.FullPath, wsDir.FullPath, handler);
+
+        await ctx.Session.InitializeWorkspaceAsync(wsDir.FullPath, "Preview WS");
+        await ctx.Repository.SaveEnvironmentAsync(wsDir.FullPath, new EnvironmentDefinition
+        {
+            Id = "env-sec",
+            Name = "Secure",
+            Variables =
+            [
+                new VariableDefinition("host", "https://api.example.test"),
+                new VariableDefinition("apiKey", "super-secret-token", IsSecret: true)
+            ]
+        });
+        await ctx.Session.ReloadCurrentWorkspaceAsync();
+        ctx.Session.SetActiveEnvironment("env-sec");
+
+        var requestDto = new RequestDto
+        {
+            Id = "req-preview",
+            Name = "Preview Auth",
+            Method = "GET",
+            UrlTemplate = "{{host}}/v1/profile?key={{apiKey}}",
+            Headers = [new KeyValueEntryDto("Authorization", "Bearer {{apiKey}}")]
+        };
+
+        PreviewResolveResultDto masked = ctx.ExecutionService.PreviewResolve(
+            new PreviewResolveParams(requestDto, EnvironmentId: "env-sec"));
+
+        Assert.True(masked.IsSuccess);
+        Assert.True(masked.HasMaskedSecrets);
+        Assert.NotNull(masked.ResolvedUrl);
+        Assert.DoesNotContain("super-secret-token", masked.ResolvedUrl, StringComparison.Ordinal);
+        Assert.Contains("***", masked.ResolvedUrl, StringComparison.Ordinal);
+        Assert.Contains(masked.ResolvedHeaders, h => h.Key == "Authorization" && h.Value == "Bearer ***");
+
+        PreviewResolveResultDto revealed = ctx.ExecutionService.PreviewResolve(
+            new PreviewResolveParams(requestDto, EnvironmentId: "env-sec", RevealSecrets: true));
+
+        Assert.True(revealed.IsSuccess);
+        Assert.False(revealed.HasMaskedSecrets);
+        Assert.NotNull(revealed.ResolvedUrl);
+        Assert.Contains("super-secret-token", revealed.ResolvedUrl, StringComparison.Ordinal);
+        Assert.Contains(revealed.ResolvedHeaders, h => h.Key == "Authorization" && h.Value == "Bearer super-secret-token");
+    }
+
+    [Fact]
+    public async Task PreviewResolve_WithoutSecrets_ShouldReportHasMaskedSecretsFalse()
+    {
+        using var appDir = new TempDirectory();
+        using var wsDir = new TempDirectory();
+
+        var handler = new StubHttpMessageHandler((_, _) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)));
+
+        using TestContext ctx = await CreateContextAsync(appDir.FullPath, wsDir.FullPath, handler);
+
+        await ctx.Session.InitializeWorkspaceAsync(wsDir.FullPath, "Preview Public WS");
+        await ctx.Repository.SaveEnvironmentAsync(wsDir.FullPath, new EnvironmentDefinition
+        {
+            Id = "env-pub",
+            Name = "Public",
+            Variables = [new VariableDefinition("host", "https://api.example.test", IsSecret: false)]
+        });
+        await ctx.Session.ReloadCurrentWorkspaceAsync();
+        ctx.Session.SetActiveEnvironment("env-pub");
+
+        PreviewResolveResultDto result = ctx.ExecutionService.PreviewResolve(
+            new PreviewResolveParams(
+                new RequestDto
+                {
+                    Id = "req-pub",
+                    Name = "Public",
+                    Method = "GET",
+                    UrlTemplate = "{{host}}/health"
+                },
+                EnvironmentId: "env-pub"));
+
+        Assert.True(result.IsSuccess);
+        Assert.False(result.HasMaskedSecrets);
+        Assert.Equal("https://api.example.test/health", result.ResolvedUrl);
+    }
+
     private static async Task<TestContext> CreateContextAsync(
         string appDir,
         string wsDir,
