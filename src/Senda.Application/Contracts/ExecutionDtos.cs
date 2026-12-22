@@ -19,7 +19,8 @@ public sealed record ResolvedVariableInfoDto(
     string Key,
     string SourceLayer,
     bool IsSecret,
-    string? Preview);
+    string? Preview,
+    bool IsDynamic = false);
 
 public sealed record VariableResolutionReportDto(
     IReadOnlyList<ResolvedVariableInfoDto> ResolvedVariables,
@@ -35,7 +36,8 @@ public sealed record PreviewResolveResultDto(
     IReadOnlyList<KeyValueEntryDto> ResolvedHeaders,
     string? ErrorMessage,
     VariableResolutionReportDto ResolutionReport,
-    bool HasMaskedSecrets = false);
+    bool HasMaskedSecrets = false,
+    string? EffectiveAuthSource = null);
 
 public sealed record ResponseMetricsDto(
     DateTimeOffset StartedAtUtc,

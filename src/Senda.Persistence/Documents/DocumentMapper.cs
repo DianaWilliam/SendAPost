@@ -42,7 +42,8 @@ public static class DocumentMapper
             Id = config.Id,
             Name = config.Name,
             DefaultTransport = config.DefaultTransport is null ? null : ToDocument(config.DefaultTransport),
-            Variables = config.Variables.Select(ToSanitizedDocument).ToArray()
+            Variables = config.Variables.Select(ToSanitizedDocument).ToArray(),
+            Auth = ToAuthDocument(config.Auth, omitWhenNone: true)
         };
     }
 
@@ -67,7 +68,8 @@ public static class DocumentMapper
             Id = document.Id,
             Name = document.Name,
             DefaultTransport = document.DefaultTransport is null ? null : ToDomain(document.DefaultTransport),
-            Variables = ToDomainVariables(document.Variables, secrets)
+            Variables = ToDomainVariables(document.Variables, secrets),
+            Auth = document.Auth is null ? null : ToDomain(document.Auth)
         };
     }
 
@@ -117,7 +119,8 @@ public static class DocumentMapper
             SchemaVersion = SchemaConstants.CurrentSchemaVersion,
             Id = folder.Id,
             Name = folder.Name,
-            ItemOrder = [.. folder.ItemOrder]
+            ItemOrder = [.. folder.ItemOrder],
+            Auth = ToAuthDocument(folder.Auth, omitWhenNone: false)
         };
     }
 
@@ -141,7 +144,8 @@ public static class DocumentMapper
             Id = document.Id,
             Name = document.Name,
             RelativePath = relativePath,
-            ItemOrder = document.ItemOrder is null ? [] : [.. document.ItemOrder]
+            ItemOrder = document.ItemOrder is null ? [] : [.. document.ItemOrder],
+            Auth = document.Auth is null ? null : ToDomain(document.Auth)
         };
     }
 
@@ -163,7 +167,8 @@ public static class DocumentMapper
                 ? null
                 : request.Variables.Select(ToRequestVariableDocument).ToArray(),
             Body = ToDocument(request.Body),
-            Transport = request.Transport is null ? null : ToDocument(request.Transport)
+            Transport = request.Transport is null ? null : ToDocument(request.Transport),
+            Auth = ToAuthDocument(request.Auth, omitWhenNone: false)
         };
     }
 
@@ -199,7 +204,8 @@ public static class DocumentMapper
             Headers = document.Headers?.Select(ToDomain).ToArray() ?? [],
             Variables = ToDomainRequestVariables(document.Variables),
             Body = document.Body is null ? HttpRequestBody.None : ToDomain(document.Body),
-            Transport = document.Transport is null ? null : ToDomain(document.Transport)
+            Transport = document.Transport is null ? null : ToDomain(document.Transport),
+            Auth = document.Auth is null ? null : ToDomain(document.Auth)
         };
     }
 
@@ -835,6 +841,104 @@ public static class DocumentMapper
                     t.StepIndex,
                     t.Label))
                 .ToArray() ?? []
+        };
+    }
+
+    private static AuthDocument? ToAuthDocument(AuthDefinition? auth, bool omitWhenNone)
+    {
+        if (auth is null || auth.Type == AuthType.Inherit)
+        {
+            return null;
+        }
+
+        if (omitWhenNone && auth.Type == AuthType.None)
+        {
+            return null;
+        }
+
+        return auth.Type switch
+        {
+            AuthType.None => new AuthDocument { Type = "none" },
+            AuthType.Bearer => new AuthDocument
+            {
+                Type = "bearer",
+                Token = auth.Token,
+                Prefix = string.IsNullOrWhiteSpace(auth.Prefix) || string.Equals(auth.Prefix, "Bearer", StringComparison.Ordinal)
+                    ? null
+                    : auth.Prefix
+            },
+            AuthType.Basic => new AuthDocument(
+                "basic",
+                null,
+                null,
+                auth.Username,
+                auth.Password,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null),
+            AuthType.ApiKey => new AuthDocument
+            {
+                Type = "apiKey",
+                Key = auth.Key,
+                Value = auth.Value,
+                Placement = ToCamelEnum(auth.Placement)
+            },
+            AuthType.OAuth2ClientCredentials => new AuthDocument
+            {
+                Type = "oauth2ClientCredentials",
+                TokenUrl = auth.TokenUrl,
+                ClientId = auth.ClientId,
+                ClientSecret = auth.ClientSecret,
+                Scope = auth.Scope,
+                Audience = auth.Audience,
+                ClientAuthMode = ToCamelEnum(auth.ClientAuthMode)
+            },
+            _ => null
+        };
+    }
+
+    private static AuthDefinition ToDomain(AuthDocument document)
+    {
+        AuthType type = ParseEnumOrThrow<AuthType>(document.Type, "auth.type");
+        return type switch
+        {
+            AuthType.Inherit => AuthDefinition.Inherit,
+            AuthType.None => AuthDefinition.None,
+            AuthType.Bearer => new AuthDefinition
+            {
+                Type = AuthType.Bearer,
+                Token = document.Token,
+                Prefix = string.IsNullOrWhiteSpace(document.Prefix) ? "Bearer" : document.Prefix
+            },
+            AuthType.Basic => AuthDefinition.CreateBasic(document.Username, document.Password),
+            AuthType.ApiKey => new AuthDefinition
+            {
+                Type = AuthType.ApiKey,
+                Key = document.Key,
+                Value = document.Value,
+                Placement = string.IsNullOrWhiteSpace(document.Placement)
+                    ? ApiKeyPlacement.Header
+                    : ParseEnumOrThrow<ApiKeyPlacement>(document.Placement, "auth.placement")
+            },
+            AuthType.OAuth2ClientCredentials => new AuthDefinition
+            {
+                Type = AuthType.OAuth2ClientCredentials,
+                TokenUrl = document.TokenUrl,
+                ClientId = document.ClientId,
+                ClientSecret = document.ClientSecret,
+                Scope = document.Scope,
+                Audience = document.Audience,
+                ClientAuthMode = string.IsNullOrWhiteSpace(document.ClientAuthMode)
+                    ? OAuth2ClientAuthMode.Body
+                    : ParseEnumOrThrow<OAuth2ClientAuthMode>(document.ClientAuthMode, "auth.clientAuthMode")
+            },
+            _ => AuthDefinition.Inherit
         };
     }
 

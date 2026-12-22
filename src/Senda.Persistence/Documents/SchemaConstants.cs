@@ -12,6 +12,7 @@ public static class SchemaConstants
     public const string LocalDirectoryName = ".senda.local";
     public const string SecretsFileName = "secrets.json";
     public const string LoadHistoryFileName = "load-history.json";
+    public const string HttpHistoryFileName = "http-history.json";
     public const string RequestFileExtension = ".request.json";
     public const string EnvironmentFileExtension = ".env.json";
     public const string LoadScenarioFileExtension = ".load.json";

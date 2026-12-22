@@ -136,4 +136,5 @@ npm run test
 | [Formato do Workspace](docs/workspace-format.md) | Estrutura de pastas, schemas JSON (`schemaVersion: 1`), segredos locais e segurança Git |
 | [Protocolo IPC](docs/ipc-protocol.md) | Envelope JSON, códigos de erro, 48 métodos RPC e 7 eventos push |
 | [Guia de Funcionalidades](docs/features-guide.md) | Uso detalhado do Editor, cURL, Runner, Load Test, Terminal e atalhos de teclado |
+| [Guia da CLI Headless](docs/cli.md) | Uso do executável `senda` (`run`/`load`), flags, formatos de saída, exit codes e CI/CD |
 | [Guia de Desenvolvimento](docs/development.md) | Setup, flags/variáveis de ambiente, build, testes, publicação e convenções de código |

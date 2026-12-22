@@ -10,6 +10,7 @@ import { useWorkspaceStore } from '../../state/workspaceStore';
 import { extractErrorMessage } from '../../utils/formatters';
 import { buildHeaderSuggestions, getHeaderValueSuggestions } from '../../utils/headerCatalog';
 import { buildPathParamMap, syncPathParamsWithUrl } from '../../utils/pathParams';
+import { AuthEditor } from './AuthEditor';
 import { BodyEditor } from './BodyEditor';
 import { KeyValueTable } from './KeyValueTable';
 import { MethodCombobox } from './MethodCombobox';
@@ -418,6 +419,17 @@ export function RequestPane() {
 
         <button
           type="button"
+          onClick={() => setActiveRequestTab('auth')}
+          className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+            activeRequestTab === 'auth'
+              ? 'border-blue-500 text-slate-100'
+              : 'border-transparent text-slate-400 hover:text-slate-200'
+          }`}
+        >
+          Auth{draft.auth?.type && draft.auth.type !== 'inherit' ? ' •' : ''}
+        </button>
+        <button
+          type="button"
           onClick={() => setActiveRequestTab('vars')}
           className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
             activeRequestTab === 'vars'
@@ -566,6 +578,23 @@ export function RequestPane() {
             }
             documentKey={draft.id}
             variables={variableMap}
+          />
+        )}
+
+        {activeRequestTab === 'auth' && (
+          <AuthEditor
+            value={draft.auth}
+            onChange={(nextAuth) =>
+              updateDraft((curr) => ({
+                ...curr,
+                auth: nextAuth,
+              }))
+            }
+            variables={variableMap}
+            documentKeyPrefix={draft.id}
+            allowInherit
+            inheritedSource={previewResult?.effectiveAuthSource ?? null}
+            inheritedType={workspace?.config.auth?.type ?? null}
           />
         )}
 

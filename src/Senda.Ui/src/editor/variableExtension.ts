@@ -14,9 +14,11 @@ import {
 } from '@codemirror/view';
 import type { InspectedVariableDto, KeyValueEntryDto } from '../ipc/types';
 import {
+  DYNAMIC_VARIABLES,
   findPathParamMatches,
   findTemplateVariableMatches,
   findVariableAutocompleteContext,
+  isDynamicVariableToken,
 } from './templateVariables';
 import { useVariableHoverStore } from './variableHoverStore';
 
@@ -86,6 +88,7 @@ export const valueSuggestionsField = StateField.define<ReadonlyArray<ValueSugges
 });
 
 const resolvedVarMark = Decoration.mark({ class: 'cm-senda-var-resolved' });
+const dynamicVarMark = Decoration.mark({ class: 'cm-senda-var-dynamic' });
 const requestVarMark = Decoration.mark({ class: 'cm-senda-var-request' });
 const secretVarMark = Decoration.mark({ class: 'cm-senda-var-secret' });
 const unresolvedVarMark = Decoration.mark({ class: 'cm-senda-var-unresolved' });
@@ -118,6 +121,11 @@ function buildVariableDecorations(view: EditorView): DecorationSet {
 
       const matches = findTemplateVariableMatches(line.text);
       for (const match of matches) {
+        if (isDynamicVariableToken(match.key)) {
+          ranges.push({ from: line.from + match.from, to: line.from + match.to, deco: dynamicVarMark });
+          continue;
+        }
+
         const entry = variables.get(match.key);
         const deco = !entry
           ? unresolvedVarMark
@@ -284,15 +292,11 @@ function variableCompletionSource(context: CompletionContext): CompletionResult 
   }
 
   const variables = context.state.field(inspectedVariablesField);
-  if (variables.size === 0) {
-    return null;
-  }
-
   const from = line.from + autocompleteCtx.fromOffset;
   const textAfter = line.text.slice(context.pos - line.from);
   const to = textAfter.startsWith('}}') ? context.pos + 2 : context.pos;
 
-  const options: Completion[] = Array.from(variables.values()).map((item) => ({
+  const variableOptions: Completion[] = Array.from(variables.values()).map((item) => ({
     label: `{{${item.key}}}`,
     detail: item.effectiveLayer,
     info: item.isSecret ? '•••••• (secret)' : item.previewValue || '(empty)',
@@ -300,6 +304,20 @@ function variableCompletionSource(context: CompletionContext): CompletionResult 
     apply: `{{${item.key}}}`,
     boost: getLayerBoost(item.effectiveLayer),
   }));
+
+  const dynamicOptions: Completion[] = DYNAMIC_VARIABLES.map((item) => ({
+    label: item.label,
+    detail: 'Dynamic',
+    info: `${item.description} (e.g. ${item.example})`,
+    type: 'function',
+    apply: item.label,
+    boost: 0,
+  }));
+
+  const options = [...variableOptions, ...dynamicOptions];
+  if (options.length === 0) {
+    return null;
+  }
 
   return {
     from,

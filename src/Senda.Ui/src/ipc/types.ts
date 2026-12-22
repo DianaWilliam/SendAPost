@@ -109,6 +109,31 @@ export interface RequestBodyDto {
   parts?: MultipartFieldDto[] | null;
 }
 
+export type AuthTypeDto =
+  | 'inherit'
+  | 'none'
+  | 'bearer'
+  | 'basic'
+  | 'apiKey'
+  | 'oauth2ClientCredentials';
+
+export interface AuthDefinitionDto {
+  type: AuthTypeDto;
+  token?: string | null;
+  prefix?: string | null;
+  username?: string | null;
+  password?: string | null;
+  key?: string | null;
+  value?: string | null;
+  placement?: 'header' | 'query' | null;
+  tokenUrl?: string | null;
+  clientId?: string | null;
+  clientSecret?: string | null;
+  scope?: string | null;
+  audience?: string | null;
+  clientAuthMode?: 'body' | 'basicHeader' | null;
+}
+
 export interface RequestDto {
   id: string;
   name: string;
@@ -120,6 +145,7 @@ export interface RequestDto {
   variables?: VariableItemDto[];
   body?: RequestBodyDto;
   transport?: TransportProfileDto | null;
+  auth?: AuthDefinitionDto | null;
 }
 
 export interface PersistedRequestDto {
@@ -143,6 +169,7 @@ export interface FolderDto {
   name: string;
   relativePath: string;
   itemOrder: string[];
+  auth?: AuthDefinitionDto | null;
 }
 
 export interface PersistedFolderDto {
@@ -155,6 +182,7 @@ export interface WorkspaceConfigDto {
   name: string;
   defaultTransport?: TransportProfileDto | null;
   variables: VariableItemDto[];
+  auth?: AuthDefinitionDto | null;
 }
 
 export interface DiagnosticDto {
@@ -394,6 +422,7 @@ export interface ResolvedVariableInfoDto {
   sourceLayer: string;
   isSecret: boolean;
   preview: string | null;
+  isDynamic?: boolean;
 }
 
 export interface VariableResolutionReportDto {
@@ -412,6 +441,7 @@ export interface PreviewResolveResultDto {
   errorMessage: string | null;
   resolutionReport: VariableResolutionReportDto;
   hasMaskedSecrets?: boolean;
+  effectiveAuthSource?: string | null;
 }
 
 export interface ResponseMetricsDto {
@@ -1144,6 +1174,136 @@ export interface RpcMethodMap {
     params: undefined | Record<string, never>;
     result: ClearLoadHistoryResultDto;
   };
+  'workspace.previewImport': {
+    params: PreviewImportParams;
+    result: PreviewImportResultDto;
+  };
+  'workspace.applyImport': {
+    params: ApplyImportParams;
+    result: ApplyImportResultDto;
+  };
+  'history.list': {
+    params: ListHttpHistoryParams | undefined;
+    result: ListHttpHistoryResultDto;
+  };
+  'history.get': {
+    params: GetHttpHistoryParams;
+    result: HttpHistoryEntryDto | null;
+  };
+  'history.delete': {
+    params: DeleteHttpHistoryParams;
+    result: DeleteHttpHistoryResultDto;
+  };
+  'history.clear': {
+    params: undefined | Record<string, never>;
+    result: ClearHttpHistoryResultDto;
+  };
+}
+
+export interface PreviewImportParams {
+  content?: string | null;
+  filePath?: string | null;
+  format?: 'auto' | 'postmanV21' | 'openApi3Json' | string;
+  targetFolderRelativePath?: string | null;
+}
+
+export interface ImportWarningDto {
+  code: string;
+  message: string;
+  path?: string | null;
+  severity: string;
+}
+
+export interface ImportedFolderSummaryDto {
+  name: string;
+  relativePath: string;
+  authType?: string | null;
+}
+
+export interface ImportedRequestSummaryDto {
+  name: string;
+  method: string;
+  urlTemplate: string;
+  folderRelativePath: string;
+}
+
+export interface PreviewImportResultDto {
+  isSuccess: boolean;
+  detectedFormat: string;
+  sourceName: string;
+  folderCount: number;
+  requestCount: number;
+  variableCount: number;
+  folders: ImportedFolderSummaryDto[];
+  requests: ImportedRequestSummaryDto[];
+  warnings: ImportWarningDto[];
+  slugCollisions: string[];
+  errorMessage?: string | null;
+}
+
+export interface ApplyImportParams {
+  content?: string | null;
+  filePath?: string | null;
+  format?: 'auto' | 'postmanV21' | 'openApi3Json' | string;
+  targetFolderRelativePath?: string | null;
+  importVariablesAsEnvironment?: boolean;
+  environmentName?: string | null;
+}
+
+export interface ApplyImportResultDto {
+  isSuccess: boolean;
+  createdFolders: number;
+  createdRequests: number;
+  createdEnvironmentName?: string | null;
+  warnings: ImportWarningDto[];
+  snapshot?: WorkspaceSnapshotDto | null;
+  errorMessage?: string | null;
+}
+
+export interface ListHttpHistoryParams {
+  search?: string | null;
+  method?: string | null;
+  statusGroup?: number | null;
+  limit?: number;
+}
+
+export interface GetHttpHistoryParams {
+  id: string;
+}
+
+export interface DeleteHttpHistoryParams {
+  id: string;
+}
+
+export interface HttpHistoryEntryDto {
+  id: string;
+  timestampUtc: string;
+  requestId?: string | null;
+  requestName: string;
+  environmentName?: string | null;
+  method: string;
+  resolvedUrl: string;
+  statusCode?: number | null;
+  statusReason?: string | null;
+  durationMs: number;
+  responseBytes: number;
+  errorMessage?: string | null;
+  maskedRequestHeaders: KeyValueEntryDto[];
+  requestBodyPreview?: string | null;
+  responseHeaders: KeyValueEntryDto[];
+  responseBodyPreview?: string | null;
+}
+
+export interface ListHttpHistoryResultDto {
+  entries: HttpHistoryEntryDto[];
+}
+
+export interface DeleteHttpHistoryResultDto {
+  deleted: boolean;
+}
+
+export interface ClearHttpHistoryResultDto {
+  cleared: boolean;
 }
 
 export type LoadProfileKind = 'fixedVus' | 'rampUp' | 'stages' | 'targetRps';

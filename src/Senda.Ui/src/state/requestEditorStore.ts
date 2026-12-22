@@ -16,7 +16,7 @@ import {
 import { useResponseInspectionStore } from './responseInspectionStore';
 import { useUiStore } from './uiStore';
 
-export type RequestTab = 'params' | 'headers' | 'body' | 'vars';
+export type RequestTab = 'params' | 'headers' | 'body' | 'auth' | 'vars';
 export type ResponseTab = 'body' | 'table' | 'jsonpath' | 'headers' | 'resolution';
 
 export interface DirtyDraftEntry {

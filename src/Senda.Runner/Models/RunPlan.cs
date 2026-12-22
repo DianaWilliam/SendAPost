@@ -34,6 +34,7 @@ public sealed record RunnerStepDefinition
     public required int StepIndex { get; init; }
     public required RequestDefinition Request { get; init; }
     public TransportProfile? TransportOverride { get; init; }
+    public AuthDefinition? EffectiveAuth { get; init; }
     public IReadOnlyList<AssertionRule> Assertions { get; init; } = [];
     public IReadOnlyList<ExtractionRule> Extractions { get; init; } = [];
 }

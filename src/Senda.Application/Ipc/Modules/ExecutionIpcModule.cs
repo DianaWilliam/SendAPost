@@ -104,5 +104,17 @@ public sealed class ExecutionIpcModule : IIpcHandlerModule
 
         registry.RegisterSync<RevealSecretParams>("secrets.reveal", p =>
             _workspaceService.RevealSecret(p));
+
+        registry.RegisterOptional("history.list", () => new ListHttpHistoryParams(), async (p, ct) =>
+            await _executionService.ListHistoryAsync(p, ct).ConfigureAwait(false));
+
+        registry.Register<GetHttpHistoryParams>("history.get", async (p, ct) =>
+            await _executionService.GetHistoryEntryAsync(p, ct).ConfigureAwait(false));
+
+        registry.Register<DeleteHttpHistoryParams>("history.delete", async (p, ct) =>
+            await _executionService.DeleteHistoryEntryAsync(p, ct).ConfigureAwait(false));
+
+        registry.Register("history.clear", async ct =>
+            await _executionService.ClearHistoryAsync(ct).ConfigureAwait(false));
     }
 }

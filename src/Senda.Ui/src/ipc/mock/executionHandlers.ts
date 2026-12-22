@@ -683,5 +683,13 @@ export function createExecutionHandlers(ctx: MockContext): Record<string, MockHa
         base64Content: null,
       };
     },
+
+    'history.list': () => ({ entries: [] }),
+
+    'history.get': () => null,
+
+    'history.delete': () => ({ deleted: false }),
+
+    'history.clear': () => ({ cleared: true }),
   };
 }

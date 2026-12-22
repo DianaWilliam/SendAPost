@@ -334,5 +334,27 @@ export function createWorkspaceHandlers(ctx: MockContext): Record<string, MockHa
           : `${input.scope}:${input.key}`;
       return { value: ctx.secretStore.get(scopeKey) ?? null };
     },
+
+    'workspace.previewImport': () => ({
+      isSuccess: true,
+      detectedFormat: 'PostmanV21',
+      sourceName: 'Mock Import',
+      folderCount: 0,
+      requestCount: 0,
+      variableCount: 0,
+      folders: [],
+      requests: [],
+      warnings: [],
+      slugCollisions: [],
+    }),
+
+    'workspace.applyImport': () => ({
+      isSuccess: true,
+      createdFolders: 0,
+      createdRequests: 0,
+      createdEnvironmentName: null,
+      warnings: [],
+      snapshot: ctx.workspace,
+    }),
   };
 }

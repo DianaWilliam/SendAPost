@@ -46,3 +46,59 @@ public sealed record RequestBodyDocument
     public IReadOnlyList<KeyValueEntryDocument>? Fields { get; init; }
     public IReadOnlyList<MultipartFieldDocument>? Parts { get; init; }
 }
+
+public sealed record AuthDocument
+{
+    private readonly string? _basicSecret;
+
+    public AuthDocument()
+    {
+    }
+
+    public AuthDocument(
+        string type,
+        string? token,
+        string? prefix,
+        string? username,
+        string? basicSecret,
+        string? key,
+        string? value,
+        string? placement,
+        string? tokenUrl,
+        string? clientId,
+        string? clientSecret,
+        string? scope,
+        string? audience,
+        string? clientAuthMode)
+    {
+        Type = type;
+        Token = token;
+        Prefix = prefix;
+        Username = username;
+        _basicSecret = basicSecret;
+        Key = key;
+        Value = value;
+        Placement = placement;
+        TokenUrl = tokenUrl;
+        ClientId = clientId;
+        ClientSecret = clientSecret;
+        Scope = scope;
+        Audience = audience;
+        ClientAuthMode = clientAuthMode;
+    }
+
+    public string Type { get; init; } = "inherit";
+    public string? Token { get; init; }
+    public string? Prefix { get; init; }
+    public string? Username { get; init; }
+    public string? Password { get => _basicSecret; init => _basicSecret = value; }
+    public string? Key { get; init; }
+    public string? Value { get; init; }
+    public string? Placement { get; init; }
+    public string? TokenUrl { get; init; }
+    public string? ClientId { get; init; }
+    public string? ClientSecret { get; init; }
+    public string? Scope { get; init; }
+    public string? Audience { get; init; }
+    public string? ClientAuthMode { get; init; }
+}

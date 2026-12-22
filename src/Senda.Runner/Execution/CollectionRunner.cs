@@ -31,12 +31,16 @@ public sealed class CollectionRunner : ICollectionRunner
     private readonly IHttpExecutor _httpExecutor;
     private readonly IAssertionEvaluator _assertionEvaluator;
     private readonly IRuntimeExtractor _runtimeExtractor;
+    private readonly IVariableResolver _variableResolver;
+    private readonly IOAuth2TokenService? _oauth2TokenService;
 
     public CollectionRunner(
         IRequestResolver requestResolver,
         IHttpExecutor httpExecutor,
         IAssertionEvaluator assertionEvaluator,
-        IRuntimeExtractor runtimeExtractor)
+        IRuntimeExtractor runtimeExtractor,
+        IVariableResolver? variableResolver = null,
+        IOAuth2TokenService? oauth2TokenService = null)
     {
         ArgumentNullException.ThrowIfNull(requestResolver);
         ArgumentNullException.ThrowIfNull(httpExecutor);
@@ -47,6 +51,8 @@ public sealed class CollectionRunner : ICollectionRunner
         _httpExecutor = httpExecutor;
         _assertionEvaluator = assertionEvaluator;
         _runtimeExtractor = runtimeExtractor;
+        _variableResolver = variableResolver ?? new VariableResolver();
+        _oauth2TokenService = oauth2TokenService;
     }
 
     public async IAsyncEnumerable<RunnerEvent> RunAsync(
@@ -383,6 +389,57 @@ public sealed class CollectionRunner : ICollectionRunner
         }
 
         ResolvedHttpRequest resolvedRequest = ((RequestResolutionSuccess)resolution).Request;
+        TransportProfile profile = step.TransportOverride ?? step.Request.Transport ?? plan.DefaultTransport;
+
+        AuthDefinition? effectiveAuth = step.EffectiveAuth ?? step.Request.Auth;
+        if (effectiveAuth is not null && effectiveAuth.Type is not (AuthType.None or AuthType.Inherit))
+        {
+            VariableScopeChain authScope = step.Request.Variables.Count > 0
+                ? currentScope.WithLayer(VariableLayer.Request, step.Request.Variables)
+                : currentScope;
+            try
+            {
+                AuthApplicationResult authResult = await AuthApplier
+                    .ApplyForExecutionAsync(
+                        effectiveAuth,
+                        resolvedRequest.Headers,
+                        [],
+                        authScope,
+                        _variableResolver,
+                        _oauth2TokenService,
+                        profile,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (authResult.HeadersToAdd.Count > 0 || authResult.QueryParamsToAdd.Count > 0)
+                {
+                    var nextHeaders = resolvedRequest.Headers.Count > 0
+                        ? new List<KeyValuePair<string, string>>(resolvedRequest.Headers)
+                        : [];
+                    nextHeaders.AddRange(authResult.HeadersToAdd);
+                    Uri nextUrl = AuthApplier.AppendQueryParams(resolvedRequest.Url, authResult.QueryParamsToAdd);
+                    resolvedRequest = resolvedRequest with { Headers = nextHeaders, Url = nextUrl };
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return new StepExecutionOutcome
+                {
+                    IterationIndex = iterationIndex,
+                    StepIndex = step.StepIndex,
+                    RequestId = step.Request.Id,
+                    RequestName = step.Request.Name,
+                    Method = resolvedRequest.Method,
+                    ResolvedUrl = resolvedRequest.Url.AbsoluteUri,
+                    Status = StepStatus.Failed,
+                    StartedAtUtc = stepStartedAtUtc,
+                    FailureKind = "AuthFailure",
+                    ErrorMessage = ex.Message,
+                    UnresolvedVariables = unresolvedVariables
+                };
+            }
+        }
+
         if (plan.RequestTransform is not null)
         {
             try
@@ -408,7 +465,6 @@ public sealed class CollectionRunner : ICollectionRunner
             }
         }
 
-        TransportProfile profile = step.TransportOverride ?? step.Request.Transport ?? plan.DefaultTransport;
         HttpExecutionResult executionResult = await _httpExecutor
             .ExecuteAsync(resolvedRequest, profile, cancellationToken)
             .ConfigureAwait(false);

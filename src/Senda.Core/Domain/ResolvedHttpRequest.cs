@@ -4,7 +4,8 @@ public sealed record ResolvedVariableInfo(
     string Key,
     VariableLayer SourceLayer,
     bool IsSecret,
-    string? ResolvedValuePreview);
+    string? ResolvedValuePreview,
+    bool IsDynamic = false);
 
 public sealed record VariableResolutionReport
 {

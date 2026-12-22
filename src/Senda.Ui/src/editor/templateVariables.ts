@@ -15,6 +15,58 @@ export interface VariableAutocompleteContext {
   query: string;
 }
 
+export interface DynamicVariableDescriptor {
+  token: string;
+  label: string;
+  description: string;
+  example: string;
+}
+
+export const DYNAMIC_VARIABLES: readonly DynamicVariableDescriptor[] = [
+  { token: '$guid', label: '{{$guid}}', description: 'Random lowercase GUID (v4)', example: '550e8400-e29b-41d4-a716-446655440000' },
+  { token: '$uuid', label: '{{$uuid}}', description: 'Random lowercase UUID (v4)', example: '550e8400-e29b-41d4-a716-446655440000' },
+  { token: '$timestamp', label: '{{$timestamp}}', description: 'Current Unix epoch in seconds', example: '1734876983' },
+  { token: '$timestampMs', label: '{{$timestampMs}}', description: 'Current Unix epoch in milliseconds', example: '1734876983123' },
+  { token: '$isoTimestamp', label: '{{$isoTimestamp}}', description: 'Current UTC timestamp in ISO-8601 (O) format', example: '2026-12-22T14:16:23.0000000+00:00' },
+  { token: '$randomInt', label: '{{$randomInt}}', description: 'Random integer in [0, 1000] or $randomInt(min,max)', example: '427' },
+  { token: '$randomHex', label: '{{$randomHex}}', description: 'Random lowercase hex string (16 chars) or $randomHex(length)', example: 'a3f90c12d84b7e01' },
+  { token: '$randomEmail', label: '{{$randomEmail}}', description: 'Random synthetic email address', example: 'user-a3f90c12@example.test' },
+  { token: '$randomBool', label: '{{$randomBool}}', description: 'Random boolean literal (true or false)', example: 'true' },
+];
+
+const EXACT_DYNAMIC_MAP = new Map<string, DynamicVariableDescriptor>(
+  DYNAMIC_VARIABLES.map((d) => [d.token, d]),
+);
+
+const RANDOM_INT_ARGS_REGEX = /^\$randomInt\(\s*-?\d+\s*,\s*-?\d+\s*\)$/;
+const RANDOM_HEX_ARGS_REGEX = /^\$randomHex\(\s*-?\d+\s*\)$/;
+
+export function findDynamicVariableDescriptor(key: string): DynamicVariableDescriptor | null {
+  const trimmed = key.trim();
+  if (!trimmed.startsWith('$')) {
+    return null;
+  }
+
+  const exact = EXACT_DYNAMIC_MAP.get(trimmed);
+  if (exact) {
+    return exact;
+  }
+
+  if (RANDOM_INT_ARGS_REGEX.test(trimmed)) {
+    return EXACT_DYNAMIC_MAP.get('$randomInt') ?? null;
+  }
+
+  if (RANDOM_HEX_ARGS_REGEX.test(trimmed)) {
+    return EXACT_DYNAMIC_MAP.get('$randomHex') ?? null;
+  }
+
+  return null;
+}
+
+export function isDynamicVariableToken(key: string): boolean {
+  return findDynamicVariableDescriptor(key) !== null;
+}
+
 export function findTemplateVariableMatches(text: string): TemplateVariableMatch[] {
   if (!text || !text.includes('{{')) {
     return [];

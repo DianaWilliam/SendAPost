@@ -28,6 +28,21 @@ public interface IRequestExecutionService
     ImportCurlResultDto ImportCurl(ImportCurlParams request);
 
     ExportCurlResultDto ExportCurl(ExportCurlParams request);
+
+    Task<ListHttpHistoryResultDto> ListHistoryAsync(
+        ListHttpHistoryParams query,
+        CancellationToken cancellationToken = default);
+
+    Task<HttpHistoryEntryDto?> GetHistoryEntryAsync(
+        GetHttpHistoryParams query,
+        CancellationToken cancellationToken = default);
+
+    Task<DeleteHttpHistoryResultDto> DeleteHistoryEntryAsync(
+        DeleteHttpHistoryParams request,
+        CancellationToken cancellationToken = default);
+
+    Task<ClearHttpHistoryResultDto> ClearHistoryAsync(
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class RequestExecutionService : IRequestExecutionService
@@ -43,6 +58,9 @@ public sealed class RequestExecutionService : IRequestExecutionService
     private readonly IExecutionTracker _executionTracker;
     private readonly ICurlImporter _curlImporter;
     private readonly ICurlExporter _curlExporter;
+    private readonly IVariableResolver _variableResolver;
+    private readonly IOAuth2TokenService? _oauth2TokenService;
+    private readonly IHttpHistoryStore? _httpHistoryStore;
     private readonly int _maxInlineBodyBytes;
 
     public RequestExecutionService(
@@ -53,7 +71,10 @@ public sealed class RequestExecutionService : IRequestExecutionService
         IExecutionTracker executionTracker,
         int maxInlineBodyBytes = DefaultMaxInlineBodyBytes,
         ICurlImporter? curlImporter = null,
-        ICurlExporter? curlExporter = null)
+        ICurlExporter? curlExporter = null,
+        IVariableResolver? variableResolver = null,
+        IOAuth2TokenService? oauth2TokenService = null,
+        IHttpHistoryStore? httpHistoryStore = null)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(requestResolver);
@@ -70,6 +91,9 @@ public sealed class RequestExecutionService : IRequestExecutionService
         _maxInlineBodyBytes = maxInlineBodyBytes;
         _curlImporter = curlImporter ?? new CurlImporter();
         _curlExporter = curlExporter ?? new CurlExporter();
+        _variableResolver = variableResolver ?? new VariableResolver();
+        _oauth2TokenService = oauth2TokenService;
+        _httpHistoryStore = httpHistoryStore;
     }
 
     public PreviewResolveResultDto PreviewResolve(PreviewResolveParams request)
@@ -79,35 +103,75 @@ public sealed class RequestExecutionService : IRequestExecutionService
 
         RequestDefinition definition = ContractMapper.ToDomain(request.Request);
         VariableScopeChain scopes = _session.BuildScopeChain(request.EnvironmentId);
+        VariableScopeChain requestScoped = definition.Variables.Count > 0
+            ? scopes.WithLayer(VariableLayer.Request, definition.Variables)
+            : scopes;
         VariableScopeChain effectiveScopes = request.RevealSecrets ? scopes : scopes.WithMaskedSecrets();
         RequestResolutionResult resolution = _requestResolver.Resolve(definition, effectiveScopes);
+        EffectiveAuthResult effectiveAuth = ResolveEffectiveAuth(definition);
+
+        var combinedReports = new List<VariableResolutionReport> { resolution.Report };
         bool hasMaskedSecrets = !request.RevealSecrets &&
             resolution.Report.ResolvedVariables.Any(v => v.IsSecret);
 
-        return resolution switch
+        if (resolution is RequestResolutionSuccess success)
         {
-            RequestResolutionSuccess success => new PreviewResolveResultDto(
+            var headers = new List<KeyValuePair<string, string>>(success.Request.Headers);
+            Uri url = success.Request.Url;
+
+            AuthApplicationResult authResult = AuthApplier.ApplyForPreview(
+                effectiveAuth.Auth,
+                headers,
+                [],
+                requestScoped,
+                _variableResolver,
+                maskSecrets: !request.RevealSecrets);
+
+            if (authResult.Report.ResolvedVariables.Count > 0 || authResult.Report.HasWarnings)
+            {
+                combinedReports.Add(authResult.Report);
+            }
+
+            if (authResult.HasMaskedSecrets)
+            {
+                hasMaskedSecrets = true;
+            }
+
+            if (authResult.HeadersToAdd.Count > 0)
+            {
+                headers.AddRange(authResult.HeadersToAdd);
+            }
+
+            if (authResult.QueryParamsToAdd.Count > 0)
+            {
+                url = AuthApplier.AppendQueryParams(url, authResult.QueryParamsToAdd);
+            }
+
+            VariableResolutionReport merged = combinedReports.Count == 1
+                ? combinedReports[0]
+                : VariableResolutionReport.Merge(combinedReports);
+
+            return new PreviewResolveResultDto(
                 true,
                 success.Request.Method,
-                success.Request.Url.AbsoluteUri,
-                success.Request.Headers
-                    .Select(h => new KeyValueEntryDto(h.Key, h.Value))
-                    .ToArray(),
+                url.AbsoluteUri,
+                headers.Select(h => new KeyValueEntryDto(h.Key, h.Value)).ToArray(),
                 null,
-                ContractMapper.ToDto(success.Report),
-                hasMaskedSecrets),
+                ContractMapper.ToDto(merged),
+                hasMaskedSecrets,
+                effectiveAuth.Source);
+        }
 
-            RequestResolutionFailure failure => new PreviewResolveResultDto(
-                false,
-                null,
-                failure.ResolvedUrlAttempt,
-                [],
-                failure.ErrorMessage,
-                ContractMapper.ToDto(failure.Report),
-                hasMaskedSecrets),
-
-            _ => throw new InvalidOperationException($"Unexpected resolution result: '{resolution.GetType().Name}'.")
-        };
+        var failure = (RequestResolutionFailure)resolution;
+        return new PreviewResolveResultDto(
+            false,
+            null,
+            failure.ResolvedUrlAttempt,
+            [],
+            failure.ErrorMessage,
+            ContractMapper.ToDto(failure.Report),
+            hasMaskedSecrets,
+            effectiveAuth.Source);
     }
 
     public async Task<ExecuteRequestResultDto> ExecuteAsync(
@@ -141,32 +205,86 @@ public sealed class RequestExecutionService : IRequestExecutionService
         }
 
         var resolvedSuccess = (RequestResolutionSuccess)resolution;
-        ResolvedHttpRequest resolvedRequest;
-
-        try
-        {
-            resolvedRequest = ResolveWorkspaceMultipartPaths(resolvedSuccess.Request);
-        }
-        catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException)
-        {
-            return new ExecuteRequestResultDto
-            {
-                ExecutionId = executionId,
-                Outcome = "transportFailure",
-                Failure = new TransportFailureDto(
-                    TransportFailureKind.InvalidRequest.ToString(),
-                    ex.Message,
-                    null),
-                ResolutionReport = reportDto
-            };
-        }
+        ResolvedHttpRequest resolvedRequest = resolvedSuccess.Request;
 
         using CancellationTokenSource linkedCts = _executionTracker.Register(executionId, cancellationToken);
         try
         {
+            EffectiveAuthResult effectiveAuth = ResolveEffectiveAuth(definition);
+            if (effectiveAuth.Auth.Type is not (AuthType.None or AuthType.Inherit))
+            {
+                VariableScopeChain authScope = definition.Variables.Count > 0
+                    ? scopes.WithLayer(VariableLayer.Request, definition.Variables)
+                    : scopes;
+
+                try
+                {
+                    AuthApplicationResult authResult = await AuthApplier
+                        .ApplyForExecutionAsync(
+                            effectiveAuth.Auth,
+                            resolvedRequest.Headers,
+                            [],
+                            authScope,
+                            _variableResolver,
+                            _oauth2TokenService,
+                            profile,
+                            linkedCts.Token)
+                        .ConfigureAwait(false);
+
+                    if (authResult.HeadersToAdd.Count > 0 || authResult.QueryParamsToAdd.Count > 0)
+                    {
+                        var nextHeaders = resolvedRequest.Headers.Count > 0
+                            ? new List<KeyValuePair<string, string>>(resolvedRequest.Headers)
+                            : [];
+                        nextHeaders.AddRange(authResult.HeadersToAdd);
+                        Uri nextUrl = AuthApplier.AppendQueryParams(resolvedRequest.Url, authResult.QueryParamsToAdd);
+                        resolvedRequest = resolvedRequest with { Headers = nextHeaders, Url = nextUrl };
+                    }
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    return new ExecuteRequestResultDto
+                    {
+                        ExecutionId = executionId,
+                        Outcome = "transportFailure",
+                        Failure = new TransportFailureDto(
+                            TransportFailureKind.InvalidRequest.ToString(),
+                            ex.Message,
+                            null),
+                        ResolutionReport = reportDto
+                    };
+                }
+            }
+
+            try
+            {
+                resolvedRequest = ResolveWorkspaceMultipartPaths(resolvedRequest);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or ArgumentException)
+            {
+                return new ExecuteRequestResultDto
+                {
+                    ExecutionId = executionId,
+                    Outcome = "transportFailure",
+                    Failure = new TransportFailureDto(
+                        TransportFailureKind.InvalidRequest.ToString(),
+                        ex.Message,
+                        null),
+                    ResolutionReport = reportDto
+                };
+            }
+
             HttpExecutionResult executionResult = await _httpExecutor
                 .ExecuteAsync(resolvedRequest, profile, linkedCts.Token)
                 .ConfigureAwait(false);
+
+            await TryRecordHistoryAsync(
+                definition,
+                request.EnvironmentId,
+                scopes,
+                effectiveAuth.Auth,
+                executionResult,
+                CancellationToken.None).ConfigureAwait(false);
 
             return executionResult switch
             {
@@ -333,10 +451,11 @@ public sealed class RequestExecutionService : IRequestExecutionService
             ? CurlShellFormat.PowerShell
             : CurlShellFormat.Bash;
 
+        EffectiveAuthResult effectiveAuth = ResolveEffectiveAuth(definition);
         CurlExportResult exported = _curlExporter.Export(
             definition,
             scopes,
-            new CurlExportOptions(mode, format, request.RevealSecrets));
+            new CurlExportOptions(mode, format, request.RevealSecrets, effectiveAuth.Auth));
 
         return new ExportCurlResultDto(
             exported.Command,
@@ -383,6 +502,248 @@ public sealed class RequestExecutionService : IRequestExecutionService
             Response = summary,
             ResolutionReport = reportDto
         };
+    }
+
+    public async Task<ListHttpHistoryResultDto> ListHistoryAsync(
+        ListHttpHistoryParams query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        WorkspaceSnapshot? workspace = _session.CurrentWorkspace;
+        if (workspace is null || _httpHistoryStore is null)
+        {
+            return new ListHttpHistoryResultDto([]);
+        }
+
+        IReadOnlyList<HttpHistoryEntry> entries = await _httpHistoryStore
+            .LoadAsync(workspace.RootPath, cancellationToken)
+            .ConfigureAwait(false);
+
+        IEnumerable<HttpHistoryEntry> filtered = entries;
+        if (!string.IsNullOrWhiteSpace(query.Method))
+        {
+            string method = query.Method.Trim().ToUpperInvariant();
+            filtered = filtered.Where(e => string.Equals(e.Method, method, StringComparison.OrdinalIgnoreCase));
+        }
+
+        if (query.StatusGroup is >= 1 and <= 5)
+        {
+            int min = query.StatusGroup.Value * 100;
+            int max = min + 99;
+            filtered = filtered.Where(e => e.StatusCode is int code && code >= min && code <= max);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            string term = query.Search.Trim();
+            filtered = filtered.Where(e =>
+                e.RequestName.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                e.ResolvedUrl.Contains(term, StringComparison.OrdinalIgnoreCase) ||
+                e.Method.Contains(term, StringComparison.OrdinalIgnoreCase));
+        }
+
+        int limit = Math.Clamp(query.Limit, 1, 1000);
+        return new ListHttpHistoryResultDto(
+            filtered.Take(limit).Select(ToHistoryDto).ToArray());
+    }
+
+    public async Task<HttpHistoryEntryDto?> GetHistoryEntryAsync(
+        GetHttpHistoryParams query,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        WorkspaceSnapshot? workspace = _session.CurrentWorkspace;
+        if (workspace is null || _httpHistoryStore is null || string.IsNullOrWhiteSpace(query.Id))
+        {
+            return null;
+        }
+
+        HttpHistoryEntry? entry = await _httpHistoryStore
+            .GetAsync(workspace.RootPath, query.Id.Trim(), cancellationToken)
+            .ConfigureAwait(false);
+
+        return entry is null ? null : ToHistoryDto(entry);
+    }
+
+    public async Task<DeleteHttpHistoryResultDto> DeleteHistoryEntryAsync(
+        DeleteHttpHistoryParams request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        WorkspaceSnapshot? workspace = _session.CurrentWorkspace;
+        if (workspace is null || _httpHistoryStore is null || string.IsNullOrWhiteSpace(request.Id))
+        {
+            return new DeleteHttpHistoryResultDto(false);
+        }
+
+        bool deleted = await _httpHistoryStore
+            .DeleteAsync(workspace.RootPath, request.Id.Trim(), cancellationToken)
+            .ConfigureAwait(false);
+
+        return new DeleteHttpHistoryResultDto(deleted);
+    }
+
+    public async Task<ClearHttpHistoryResultDto> ClearHistoryAsync(CancellationToken cancellationToken = default)
+    {
+        WorkspaceSnapshot? workspace = _session.CurrentWorkspace;
+        if (workspace is null || _httpHistoryStore is null)
+        {
+            return new ClearHttpHistoryResultDto(false);
+        }
+
+        await _httpHistoryStore.ClearAsync(workspace.RootPath, cancellationToken).ConfigureAwait(false);
+        return new ClearHttpHistoryResultDto(true);
+    }
+
+    [SuppressMessage("Design", "CA1031:Do not catch general exception types", Justification = "History persistence failure must never break request execution.")]
+    private async Task TryRecordHistoryAsync(
+        RequestDefinition definition,
+        string? environmentId,
+        VariableScopeChain rawScopes,
+        AuthDefinition effectiveAuth,
+        HttpExecutionResult executionResult,
+        CancellationToken cancellationToken)
+    {
+        WorkspaceSnapshot? workspace = _session.CurrentWorkspace;
+        if (workspace is null || _httpHistoryStore is null)
+        {
+            return;
+        }
+
+        try
+        {
+            VariableScopeChain maskedScopes = rawScopes.WithMaskedSecrets(HttpHistoryRedactor.MaskValue);
+            RequestResolutionResult maskedResolution = _requestResolver.Resolve(definition, maskedScopes);
+
+            string resolvedUrl = definition.UrlTemplate;
+            var maskedHeaders = new List<KeyValuePair<string, string>>();
+            string? requestBodyPreview = null;
+
+            if (maskedResolution is RequestResolutionSuccess maskedSuccess)
+            {
+                resolvedUrl = maskedSuccess.Request.Url.AbsoluteUri;
+                maskedHeaders.AddRange(maskedSuccess.Request.Headers);
+                requestBodyPreview = HttpHistoryRedactor.FormatRequestBodyPreview(maskedSuccess.Request.Body);
+
+                AuthApplicationResult maskedAuth = AuthApplier.ApplyForPreview(
+                    effectiveAuth,
+                    maskedHeaders,
+                    [],
+                    rawScopes,
+                    _variableResolver,
+                    maskSecrets: true);
+
+                if (maskedAuth.HeadersToAdd.Count > 0)
+                {
+                    maskedHeaders.AddRange(maskedAuth.HeadersToAdd);
+                }
+
+                if (maskedAuth.QueryParamsToAdd.Count > 0)
+                {
+                    Uri nextUri = AuthApplier.AppendQueryParams(maskedSuccess.Request.Url, maskedAuth.QueryParamsToAdd);
+                    resolvedUrl = nextUri.AbsoluteUri;
+                }
+            }
+            else if (maskedResolution is RequestResolutionFailure maskedFailure && maskedFailure.ResolvedUrlAttempt is not null)
+            {
+                resolvedUrl = maskedFailure.ResolvedUrlAttempt;
+            }
+
+            string? envName = null;
+            if (!string.IsNullOrWhiteSpace(environmentId))
+            {
+                envName = workspace.Environments
+                    .FirstOrDefault(e => string.Equals(e.Value.Id, environmentId, StringComparison.Ordinal))
+                    ?.Value.Name;
+            }
+
+            HttpHistoryEntry entry = executionResult switch
+            {
+                HttpExecutionSuccess success => new HttpHistoryEntry
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    TimestampUtc = success.Response.Metrics.StartedAtUtc,
+                    RequestId = definition.Id,
+                    RequestName = definition.Name,
+                    EnvironmentName = envName,
+                    Method = definition.Method.Trim().ToUpperInvariant(),
+                    ResolvedUrl = resolvedUrl,
+                    StatusCode = success.Response.StatusCode,
+                    StatusReason = success.Response.ReasonPhrase,
+                    DurationMs = success.Response.Metrics.TotalDuration.TotalMilliseconds,
+                    ResponseBytes = success.Response.Metrics.BodySizeBytes,
+                    MaskedRequestHeaders = HttpHistoryRedactor.RedactHeaders(maskedHeaders),
+                    RequestBodyPreview = requestBodyPreview,
+                    ResponseHeaders = HttpHistoryRedactor.RedactHeaders(success.Response.Headers),
+                    ResponseBodyPreview = IsBinaryResponse(success.Response)
+                        ? null
+                        : HttpHistoryRedactor.TruncatePreview(
+                            success.Response.DecodeBodyAsText(),
+                            HttpHistoryRedactor.MaxResponseBodyPreviewChars)
+                },
+                HttpExecutionFailure failure => new HttpHistoryEntry
+                {
+                    Id = Guid.NewGuid().ToString("N"),
+                    TimestampUtc = failure.StartedAtUtc,
+                    RequestId = definition.Id,
+                    RequestName = definition.Name,
+                    EnvironmentName = envName,
+                    Method = definition.Method.Trim().ToUpperInvariant(),
+                    ResolvedUrl = resolvedUrl,
+                    DurationMs = failure.Elapsed.TotalMilliseconds,
+                    ResponseBytes = 0,
+                    ErrorMessage = failure.Failure.Message,
+                    MaskedRequestHeaders = HttpHistoryRedactor.RedactHeaders(maskedHeaders),
+                    RequestBodyPreview = requestBodyPreview
+                },
+                _ => throw new InvalidOperationException("Unexpected execution result.")
+            };
+
+            await _httpHistoryStore
+                .AppendAsync(workspace.RootPath, entry, HttpHistoryStore.DefaultMaxEntries, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            // Never fail the HTTP execution if writing local history fails.
+        }
+    }
+
+    private static HttpHistoryEntryDto ToHistoryDto(HttpHistoryEntry e) => new()
+    {
+        Id = e.Id,
+        TimestampUtc = e.TimestampUtc,
+        RequestId = e.RequestId,
+        RequestName = e.RequestName,
+        EnvironmentName = e.EnvironmentName,
+        Method = e.Method,
+        ResolvedUrl = e.ResolvedUrl,
+        StatusCode = e.StatusCode,
+        StatusReason = e.StatusReason,
+        DurationMs = e.DurationMs,
+        ResponseBytes = e.ResponseBytes,
+        ErrorMessage = e.ErrorMessage,
+        MaskedRequestHeaders = e.MaskedRequestHeaders.Select(h => new KeyValueEntryDto(h.Key, h.Value)).ToArray(),
+        RequestBodyPreview = e.RequestBodyPreview,
+        ResponseHeaders = e.ResponseHeaders.Select(h => new KeyValueEntryDto(h.Key, h.Value)).ToArray(),
+        ResponseBodyPreview = e.ResponseBodyPreview
+    };
+
+    private EffectiveAuthResult ResolveEffectiveAuth(RequestDefinition definition)
+    {
+        WorkspaceSnapshot? workspace = _session.CurrentWorkspace;
+        if (workspace is null)
+        {
+            return AuthInheritanceResolver.Resolve(null, null, definition);
+        }
+
+        PersistedItem<RequestDefinition>? persisted = workspace.Requests.FirstOrDefault(
+            r => string.Equals(r.Value.Id, definition.Id, StringComparison.Ordinal));
+        IReadOnlyList<FolderDefinition> ancestors = persisted is null
+            ? []
+            : AuthInheritanceResolver.GetAncestorFolders(workspace, persisted.RelativePath);
+
+        return AuthInheritanceResolver.Resolve(workspace.Config, ancestors, definition);
     }
 
     private TransportProfile ResolveTransportProfile(

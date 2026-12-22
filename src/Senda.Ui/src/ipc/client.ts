@@ -1,11 +1,13 @@
 import { createBackendBridge, type IBackendBridge, type InvokeOptions } from './bridge';
 import {
   IpcEventNames,
+  type ApplyImportParams,
   type CancelExecutionParams,
   type CancelLoadTestParams,
   type CancelRunParams,
   type CancelTerminalCommandParams,
   type DeleteEnvironmentParams,
+  type DeleteHttpHistoryParams,
   type DeleteLoadHistoryEntryParams,
   type DeleteLoadScenarioParams,
   type DeleteRequestParams,
@@ -15,6 +17,7 @@ import {
   type ExportLoadReportParams,
   type ExportRunReportParams,
   type ExtractToRuntimeParams,
+  type GetHttpHistoryParams,
   type GetLoadTestSnapshotParams,
   type GetResponseBodyParams,
   type GetRunSnapshotParams,
@@ -22,6 +25,7 @@ import {
   type InitializeWorkspaceParams,
   type InspectResponseParams,
   type InspectVariablesParams,
+  type ListHttpHistoryParams,
   type LoadTestCompletedEventDto,
   type LoadTestTickEventDto,
   type MoveOrRenameRequestParams,
@@ -30,6 +34,7 @@ import {
   type PickDataFileParams,
   type PickDirectoryParams,
   type PreviewDataFileParams,
+  type PreviewImportParams,
   type PreviewResolveParams,
   type ProjectTableParams,
   type QueryJsonPathParams,
@@ -87,6 +92,17 @@ export class SendaClient {
     clearRecent: () => this.bridge.invoke('workspace.clearRecent'),
     openInExplorer: (params?: OpenInExplorerParams) =>
       this.bridge.invoke('workspace.openInExplorer', params),
+    previewImport: (params: PreviewImportParams) =>
+      this.bridge.invoke('workspace.previewImport', params),
+    applyImport: (params: ApplyImportParams) =>
+      this.bridge.invoke('workspace.applyImport', params),
+  };
+
+  readonly history = {
+    list: (params?: ListHttpHistoryParams) => this.bridge.invoke('history.list', params),
+    get: (params: GetHttpHistoryParams) => this.bridge.invoke('history.get', params),
+    delete: (params: DeleteHttpHistoryParams) => this.bridge.invoke('history.delete', params),
+    clear: () => this.bridge.invoke('history.clear'),
   };
 
   readonly settings = {

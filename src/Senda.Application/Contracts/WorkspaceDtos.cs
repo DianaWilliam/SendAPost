@@ -38,6 +38,62 @@ public sealed record RequestBodyDto(
     IReadOnlyList<KeyValueEntryDto>? Fields = null,
     IReadOnlyList<MultipartFieldDto>? Parts = null);
 
+public sealed record AuthDefinitionDto
+{
+    private readonly string? _basicSecret;
+
+    public AuthDefinitionDto()
+    {
+    }
+
+    public AuthDefinitionDto(
+        string type,
+        string? token = null,
+        string? prefix = null,
+        string? username = null,
+        string? basicSecret = null,
+        string? key = null,
+        string? value = null,
+        string? placement = null,
+        string? tokenUrl = null,
+        string? clientId = null,
+        string? clientSecret = null,
+        string? scope = null,
+        string? audience = null,
+        string? clientAuthMode = null)
+    {
+        Type = type;
+        Token = token;
+        Prefix = prefix;
+        Username = username;
+        _basicSecret = basicSecret;
+        Key = key;
+        Value = value;
+        Placement = placement;
+        TokenUrl = tokenUrl;
+        ClientId = clientId;
+        ClientSecret = clientSecret;
+        Scope = scope;
+        Audience = audience;
+        ClientAuthMode = clientAuthMode;
+    }
+
+    public string Type { get; init; } = "inherit";
+    public string? Token { get; init; }
+    public string? Prefix { get; init; }
+    public string? Username { get; init; }
+    public string? Password { get => _basicSecret; init => _basicSecret = value; }
+    public string? Key { get; init; }
+    public string? Value { get; init; }
+    public string? Placement { get; init; }
+    public string? TokenUrl { get; init; }
+    public string? ClientId { get; init; }
+    public string? ClientSecret { get; init; }
+    public string? Scope { get; init; }
+    public string? Audience { get; init; }
+    public string? ClientAuthMode { get; init; }
+}
+
 public sealed record RequestDto
 {
     public required string Id { get; init; }
@@ -50,6 +106,7 @@ public sealed record RequestDto
     public IReadOnlyList<VariableItemDto> Variables { get; init; } = [];
     public RequestBodyDto Body { get; init; } = new();
     public TransportProfileDto? Transport { get; init; }
+    public AuthDefinitionDto? Auth { get; init; }
 }
 
 public sealed record PersistedRequestDto(
@@ -69,7 +126,8 @@ public sealed record FolderDto(
     string Id,
     string Name,
     string RelativePath,
-    IReadOnlyList<string> ItemOrder);
+    IReadOnlyList<string> ItemOrder,
+    AuthDefinitionDto? Auth = null);
 
 public sealed record PersistedFolderDto(
     string RelativePath,
@@ -79,7 +137,8 @@ public sealed record WorkspaceConfigDto(
     string Id,
     string Name,
     TransportProfileDto? DefaultTransport,
-    IReadOnlyList<VariableItemDto> Variables);
+    IReadOnlyList<VariableItemDto> Variables,
+    AuthDefinitionDto? Auth = null);
 
 public sealed record DiagnosticDto(
     string RelativePath,

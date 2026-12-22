@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, Copy, Eye, EyeOff, Pencil, Plus, X } from 'lucide-react';
-import { mergeRequestVariablesIntoMap } from './templateVariables';
+import { findDynamicVariableDescriptor, mergeRequestVariablesIntoMap } from './templateVariables';
 import { useVariableHoverStore } from './variableHoverStore';
 import { useRequestEditorStore } from '../state/requestEditorStore';
 import { useUiStore } from '../state/uiStore';
@@ -14,6 +14,7 @@ const LAYER_BADGE_STYLES: Record<string, string> = {
   PathParam: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
   Request: 'border-sky-500/40 bg-sky-500/15 text-sky-300',
   Runtime: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+  Dynamic: 'border-teal-500/40 bg-teal-500/15 text-teal-300',
   DataFile: 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300',
   Environment: 'border-blue-500/40 bg-blue-500/15 text-blue-300',
   Workspace: 'border-indigo-500/40 bg-indigo-500/15 text-indigo-300',
@@ -121,16 +122,22 @@ export function VariableHoverPopover() {
   }
 
   const isPathParam = target.kind === 'pathParam';
-  const isSecret = !isPathParam && Boolean(inspected?.isSecret);
+  const dynamicDescriptor = !isPathParam ? findDynamicVariableDescriptor(target.key) : null;
+  const isDynamic = dynamicDescriptor !== null;
+  const isSecret = !isPathParam && !isDynamic && Boolean(inspected?.isSecret);
   const effectiveLayer = isPathParam
     ? 'PathParam'
-    : inspected?.effectiveLayer ?? 'Unresolved';
+    : isDynamic
+      ? 'Dynamic'
+      : inspected?.effectiveLayer ?? 'Unresolved';
 
   const currentDisplayValue = isPathParam
     ? (pathParamEntry?.value ?? '')
-    : isSecret
-      ? (revealedValue ?? '••••••')
-      : (inspected?.previewValue ?? '');
+    : isDynamic
+      ? `${dynamicDescriptor.description}\ne.g. ${dynamicDescriptor.example}`
+      : isSecret
+        ? (revealedValue ?? '••••••')
+        : (inspected?.previewValue ?? '');
 
   const popoverWidth = 320;
   const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;

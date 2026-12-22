@@ -114,6 +114,39 @@ public sealed class CurlExporter : ICurlExporter
             headers.Add(new KeyValuePair<string, string>(key, value));
         }
 
+        AuthDefinition? effectiveAuth = effectiveOptions.EffectiveAuth ?? definition.Auth;
+        if (resolveVars && effectiveAuth is not null && effectiveAuth.Type is not (AuthType.None or AuthType.Inherit))
+        {
+            AuthApplicationResult authResult = AuthApplier.ApplyForPreview(
+                effectiveAuth,
+                headers,
+                queryParams,
+                requestScoped,
+                _variableResolver,
+                maskSecrets: !effectiveOptions.RevealSecrets);
+
+            if (authResult.Report.ResolvedVariables.Count > 0 || authResult.Report.HasWarnings)
+            {
+                reports.Add(authResult.Report);
+            }
+
+            if (authResult.HeadersToAdd.Count > 0)
+            {
+                headers.AddRange(authResult.HeadersToAdd);
+            }
+
+            if (authResult.QueryParamsToAdd.Count > 0)
+            {
+                queryParams.AddRange(authResult.QueryParamsToAdd);
+                fullUrl = AppendQueryParams(baseUrl, queryParams, escapeValues: resolveVars);
+            }
+
+            if (authResult.Warnings.Count > 0)
+            {
+                warnings.AddRange(authResult.Warnings);
+            }
+        }
+
         string continuation = effectiveOptions.Format == CurlShellFormat.PowerShell ? " `" : " \\";
         string executable = effectiveOptions.Format == CurlShellFormat.PowerShell ? "curl.exe" : "curl";
 
