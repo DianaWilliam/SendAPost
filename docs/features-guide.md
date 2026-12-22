@@ -13,12 +13,19 @@ Este guia descreve o uso prático dos principais recursos disponíveis no SendAP
   - Campo **Header Key** (`HeaderKeyInput`): sugere headers HTTP padrão combinados com headers já usados no workspace (com descrições curtas).
   - Campo **Header Value** (`TemplateInput`): sugere valores contextuais para o header atual, mantendo prioridade máxima para autocompletar variáveis `{{...}}`. Valores literais de headers sensíveis (`Authorization`, `Cookie`, `X-API-Key`) nunca são coletados do workspace.
 - **Bodies suportados:** `none`, `raw`, `json` (com editor CodeMirror 6), `formUrlEncoded` e `multipart` (texto e arquivo).
+- **Autenticação herdável (`Auth`):**
+  - Configurável no nível de **Workspace**, **Pasta** ou **Requisição**, seguindo a herança `Workspace → Pastas ancestrais → Requisição`.
+  - Tipos suportados: `Inherit` (herda do pai), `None`, `Bearer`, `Basic`, `ApiKey` (Header ou Query) e `OAuth2 Client Credentials` (obtenção e cache automático do token em memória).
+  - Headers manuais (como `Authorization`) definidos na requisição têm precedência sobre a autenticação herdada.
 
 ---
 
-## 2. Importar e Exportar cURL
+## 2. Importar e Exportar cURL e Coleções
 
-- **Importar:**
+- **Importar coleções (Postman / OpenAPI):**
+  - Via botão **Import** na barra lateral de coleções ou pela Command Palette (`ImportCollectionModal`).
+  - Suporta **Postman v2.0/v2.1 JSON** e **OpenAPI 3.0/3.1 JSON**, com etapa de **Preview** (mostrando pastas, requisições e variáveis detectadas) antes de aplicar no workspace.
+- **Importar cURL:**
   - Via botão na barra de coleções, menu da aba (`Import cURL...`) ou Command Palette.
   - **Detecção automática ao colar:** colar um comando começando com `curl` / `curl.exe` diretamente no campo de URL importa o comando automaticamente (substitui a aba ativa se estiver vazia ou abre uma nova aba em memória).
   - Suporta sintaxes Bash (`\`), PowerShell (`` ` ``) e CMD (`^`), preservando variáveis `{{...}}`.
@@ -43,12 +50,16 @@ Este guia descreve o uso prático dos principais recursos disponíveis no SendAP
 Precedência da menor para a maior prioridade:
 
 ```text
-Global < Workspace < Environment < DataFile (Runner/Load Test) < Runtime
+Global < Workspace < Environment < Request < DataFile (Runner/Load Test) < Runtime
 ```
 
-- Use `{{nomeDaVariavel}}` na URL, query params, headers ou body.
+- Use `{{nomeDaVariavel}}` na URL, query params, headers, auth ou body.
+- **Variáveis dinâmicas (`{{$...}}`):** geradas a cada execução:
+  - `{{$guid}}` / `{{$uuid}}` (GUID v4), `{{$timestamp}}`, `{{$timestampMs}}`, `{{$isoTimestamp}}`
+  - `{{$randomInt}}` ou `{{$randomInt(min,max)}}`, `{{$randomHex}}` ou `{{$randomHex(length)}}`
+  - `{{$randomEmail}}`, `{{$randomBool}}`
 - O painel **Variables Drawer** mostra o valor efetivo e todas as camadas onde cada chave está definida.
-- Variáveis marcadas como **Secret** ficam fora do Git (em `.senda.local/secrets.json` ou `global.secrets.json`) e mascaradas na UI.
+- Variáveis marcadas como **Secret** ficam fora do Git (em `.senda.local/secrets.json` ou `global.secrets.json`) e mascaradas na UI. No Windows são criptografadas localmente via **DPAPI** (`enc:dpapi:v1:`); no Linux/macOS são gravadas com permissões restritas (`0600`).
 
 ---
 
@@ -99,8 +110,10 @@ Acesse pela aba **Load Test** no topo, pelo ícone de pulso (`Activity`) em uma 
 
 ---
 
-## 7. Gerenciamento de Workspaces e Terminal Git
+## 7. Histórico HTTP, Workspaces, Idioma e Terminal Git
 
+- **Histórico HTTP (`HistoryPanel`):** acessível pelo botão de histórico no `TopBar` ou pela Command Palette. Registra execuções localmente com mascaramento automático de headers sensíveis (`Authorization`, `X-Api-Key`, `Cookie`) e segredos, oferece busca e filtro por método/status (`2xx`–`5xx`) e permite reabrir qualquer entrada em uma aba efêmera sem sobrescrever requisições salvas.
+- **Idioma (`en` / `pt-BR`):** em **Configurações → Geral**, alterne entre **English** e **Português (Brasil)** com tradução imediata da interface (sem reiniciar), persistida em `global.senda.json`.
 - **Mover requisições entre pastas:** drag & drop na árvore lateral ou modal `MoveRequestModal`.
 - **Trocar de workspace:** dropdown `WorkspaceSwitcher` no topo (com guarda para alterações não salvas) ou Command Palette.
 - **Reabertura automática:** ao abrir o SendAPost, o último workspace ativo é recarregado automaticamente (limpo apenas ao fechar o workspace explicitamente).

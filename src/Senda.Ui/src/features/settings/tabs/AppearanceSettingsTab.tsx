@@ -11,31 +11,35 @@ import {
   type ThemeColors,
   type ThemeDefinition,
 } from '../../../themes/themeTypes';
+import { type TranslationKey, useTranslation } from '../../../i18n';
 
-const COLOR_GROUPS: Array<{ title: string; keys: Array<{ key: keyof ThemeColors; label: string }> }> = [
+const COLOR_GROUPS: Array<{
+  titleKey: TranslationKey;
+  keys: Array<{ key: keyof ThemeColors; labelKey: TranslationKey }>;
+}> = [
   {
-    title: 'UI Palette',
+    titleKey: 'settings.colorGroupUi',
     keys: [
-      { key: 'background', label: 'Background' },
-      { key: 'surface', label: 'Surface' },
-      { key: 'surfaceElevated', label: 'Elevated' },
-      { key: 'border', label: 'Border' },
-      { key: 'text', label: 'Text' },
-      { key: 'textMuted', label: 'Muted Text' },
-      { key: 'accent', label: 'Accent' },
-      { key: 'accentHover', label: 'Accent Hover' },
+      { key: 'background', labelKey: 'settings.colorBackground' },
+      { key: 'surface', labelKey: 'settings.colorSurface' },
+      { key: 'surfaceElevated', labelKey: 'settings.colorElevated' },
+      { key: 'border', labelKey: 'settings.colorBorder' },
+      { key: 'text', labelKey: 'settings.colorText' },
+      { key: 'textMuted', labelKey: 'settings.colorMutedText' },
+      { key: 'accent', labelKey: 'settings.colorAccent' },
+      { key: 'accentHover', labelKey: 'settings.colorAccentHover' },
     ],
   },
   {
-    title: 'Editor & Syntax',
+    titleKey: 'settings.colorGroupEditor',
     keys: [
-      { key: 'editorBackground', label: 'Editor BG' },
-      { key: 'editorGutter', label: 'Gutter BG' },
-      { key: 'syntaxKey', label: 'JSON Key' },
-      { key: 'syntaxString', label: 'String' },
-      { key: 'syntaxNumber', label: 'Number' },
-      { key: 'syntaxBoolean', label: 'Boolean / Null' },
-      { key: 'syntaxKeyword', label: 'Keyword' },
+      { key: 'editorBackground', labelKey: 'settings.colorEditorBg' },
+      { key: 'editorGutter', labelKey: 'settings.colorGutterBg' },
+      { key: 'syntaxKey', labelKey: 'settings.colorJsonKey' },
+      { key: 'syntaxString', labelKey: 'settings.colorString' },
+      { key: 'syntaxNumber', labelKey: 'settings.colorNumber' },
+      { key: 'syntaxBoolean', labelKey: 'settings.colorBoolean' },
+      { key: 'syntaxKeyword', labelKey: 'settings.colorKeyword' },
     ],
   },
 ];
@@ -51,6 +55,7 @@ function toThemeDef(dto: CustomThemeDto): ThemeDefinition {
 }
 
 export function AppearanceSettingsTab() {
+  const { t } = useTranslation();
   const addToast = useUiStore((s) => s.addToast);
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
@@ -79,7 +84,7 @@ export function AppearanceSettingsTab() {
     const created = await duplicateThemeAsCustom(activeTheme.id, `${activeTheme.name} Custom`);
     if (created) {
       setEditingTheme(created);
-      addToast('success', `Created custom theme "${created.name}".`);
+      addToast('success', t('settings.toastCreatedCustomTheme', { name: created.name }));
     }
   };
 
@@ -88,14 +93,14 @@ export function AppearanceSettingsTab() {
       return;
     }
     if (!editingTheme.name.trim()) {
-      addToast('error', 'Theme name cannot be empty.');
+      addToast('error', t('settings.toastThemeNameEmpty'));
       return;
     }
     const ok = await saveCustomTheme(editingTheme, true);
     if (ok) {
-      addToast('success', `Saved theme "${editingTheme.name}".`);
+      addToast('success', t('settings.toastSavedTheme', { name: editingTheme.name }));
     } else {
-      addToast('error', 'Failed to save custom theme.');
+      addToast('error', t('settings.toastSaveThemeFailed'));
     }
   };
 
@@ -105,7 +110,7 @@ export function AppearanceSettingsTab() {
       setEditingTheme(null);
     }
     if (ok) {
-      addToast('info', `Deleted custom theme "${name}".`);
+      addToast('info', t('settings.toastDeletedTheme', { name }));
     }
   };
 
@@ -113,7 +118,7 @@ export function AppearanceSettingsTab() {
     const json = exportThemeJson(themeId);
     try {
       await navigator.clipboard.writeText(json);
-      addToast('success', `Copied "${name}" theme JSON to clipboard.`);
+      addToast('success', t('settings.toastCopiedThemeJson', { name }));
     } catch {
       const blob = new Blob([json], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -122,7 +127,7 @@ export function AppearanceSettingsTab() {
       a.download = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.theme.json`;
       a.click();
       URL.revokeObjectURL(url);
-      addToast('success', `Downloaded "${name}" theme JSON.`);
+      addToast('success', t('settings.toastDownloadedThemeJson', { name }));
     }
   };
 
@@ -135,7 +140,7 @@ export function AppearanceSettingsTab() {
     setImportJsonText('');
     setShowImportPanel(false);
     setEditingTheme(result.theme);
-    addToast('success', `Imported theme "${result.theme.name}".`);
+    addToast('success', t('settings.toastImportedTheme', { name: result.theme.name }));
   };
 
   const updateThemeColor = (key: keyof ThemeColors, value: string) => {
@@ -181,14 +186,19 @@ export function AppearanceSettingsTab() {
           <div className="flex overflow-hidden rounded border border-slate-700/60">
             <span className="h-4 flex-1" style={{ backgroundColor: theme.colors.background }} />
             <span className="h-4 flex-1" style={{ backgroundColor: theme.colors.surface }} />
-            <span className="h-4 flex-1" style={{ backgroundColor: theme.colors.surfaceElevated }} />
+            <span
+              className="h-4 flex-1"
+              style={{ backgroundColor: theme.colors.surfaceElevated }}
+            />
             <span className="h-4 flex-1" style={{ backgroundColor: theme.colors.accent }} />
             <span className="h-4 flex-1" style={{ backgroundColor: theme.colors.syntaxString }} />
           </div>
         </button>
 
         <div className="flex items-center justify-between gap-1 text-[10px]">
-          <span className="uppercase tracking-wider text-slate-500">{theme.baseMode}</span>
+          <span className="uppercase tracking-wider text-slate-500">
+            {theme.baseMode === 'light' ? t('settings.modeLight') : t('settings.modeDark')}
+          </span>
           <div className="flex items-center gap-1">
             {isCustom && (
               <>
@@ -197,13 +207,13 @@ export function AppearanceSettingsTab() {
                   onClick={() => setEditingTheme({ ...theme, colors: { ...theme.colors } })}
                   className="rounded px-1.5 py-0.5 text-slate-300 hover:bg-slate-800"
                 >
-                  Edit
+                  {t('common.edit')}
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleDeleteCustomTheme(theme.id, theme.name)}
                   className="rounded p-0.5 text-rose-400 hover:bg-rose-500/15"
-                  aria-label={`Delete ${theme.name}`}
+                  aria-label={t('settings.deleteThemeAria', { name: theme.name })}
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -213,8 +223,8 @@ export function AppearanceSettingsTab() {
               type="button"
               onClick={() => void handleExportTheme(theme.id, theme.name)}
               className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-              title="Export theme JSON"
-              aria-label={`Export ${theme.name}`}
+              title={t('settings.exportThemeTitle')}
+              aria-label={t('settings.exportThemeAria', { name: theme.name })}
             >
               <Download className="h-3 w-3" />
             </button>
@@ -229,10 +239,8 @@ export function AppearanceSettingsTab() {
       <section className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-semibold text-slate-100">Themes</h3>
-            <p className="text-[11px] text-slate-400">
-              Choose a built-in preset or create and import your own custom JSON theme.
-            </p>
+            <h3 className="text-sm font-semibold text-slate-100">{t('settings.themesTitle')}</h3>
+            <p className="text-[11px] text-slate-400">{t('settings.themesDesc')}</p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -241,7 +249,7 @@ export function AppearanceSettingsTab() {
               className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-200 hover:bg-slate-700"
             >
               <Upload className="h-3 w-3" />
-              Import JSON
+              {t('settings.importJson')}
             </button>
             <button
               type="button"
@@ -249,7 +257,7 @@ export function AppearanceSettingsTab() {
               className="inline-flex items-center gap-1 rounded-md bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-500"
             >
               <Plus className="h-3 w-3" />
-              New Custom Theme
+              {t('settings.newCustomTheme')}
             </button>
           </div>
         </div>
@@ -257,7 +265,7 @@ export function AppearanceSettingsTab() {
         {showImportPanel && (
           <div className="space-y-2 rounded-lg border border-slate-700 bg-slate-950/70 p-3">
             <div className="text-[11px] font-medium text-slate-300">
-              Paste Theme JSON ({THEME_COLOR_KEYS.length} required #RRGGBB colors)
+              {t('settings.pasteThemeJson', { count: THEME_COLOR_KEYS.length })}
             </div>
             <textarea
               rows={6}
@@ -272,14 +280,14 @@ export function AppearanceSettingsTab() {
                 onClick={() => setShowImportPanel(false)}
                 className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-700"
               >
-                Cancel
+                {t('common.cancel')}
               </button>
               <button
                 type="button"
                 onClick={() => void handleImportTheme()}
                 className="rounded bg-blue-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-blue-500"
               >
-                Import & Apply
+                {t('settings.importAndApply')}
               </button>
             </div>
           </div>
@@ -293,7 +301,7 @@ export function AppearanceSettingsTab() {
       {customThemeDefs.length > 0 && (
         <section className="space-y-2">
           <h4 className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Custom Themes ({customThemeDefs.length})
+            {t('settings.customThemesHeading', { count: customThemeDefs.length })}
           </h4>
           <div className="grid grid-cols-2 gap-2.5 md:grid-cols-3">
             {customThemeDefs.map((theme) => renderThemeCard(theme, true))}
@@ -305,7 +313,7 @@ export function AppearanceSettingsTab() {
         <section className="space-y-3 rounded-lg border border-blue-500/40 bg-slate-950/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-xs font-semibold text-slate-100">
-              Editing Theme: {editingTheme.name}
+              {t('settings.editingTheme', { name: editingTheme.name })}
             </h4>
             <div className="flex items-center gap-2">
               <button
@@ -314,21 +322,21 @@ export function AppearanceSettingsTab() {
                 className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] text-slate-300 hover:bg-slate-700"
               >
                 <Copy className="h-3 w-3" />
-                Copy JSON
+                {t('settings.copyJson')}
               </button>
               <button
                 type="button"
                 onClick={() => void handleSaveEditedTheme()}
                 className="rounded bg-blue-600 px-3 py-1 text-[11px] font-medium text-white hover:bg-blue-500"
               >
-                Save & Apply
+                {t('settings.saveAndApply')}
               </button>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <label className="space-y-1 text-[11px] text-slate-400">
-              <span>Theme Name</span>
+              <span>{t('settings.themeName')}</span>
               <input
                 type="text"
                 value={editingTheme.name}
@@ -337,31 +345,31 @@ export function AppearanceSettingsTab() {
               />
             </label>
             <label className="space-y-1 text-[11px] text-slate-400">
-              <span>Base Mode</span>
+              <span>{t('settings.baseMode')}</span>
               <select
                 value={editingTheme.baseMode}
                 onChange={(e) => updateThemeBaseMode(e.target.value === 'light' ? 'light' : 'dark')}
                 className="w-full rounded border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
               >
-                <option value="dark">Dark</option>
-                <option value="light">Light</option>
+                <option value="dark">{t('settings.modeDark')}</option>
+                <option value="light">{t('settings.modeLight')}</option>
               </select>
             </label>
           </div>
 
           {COLOR_GROUPS.map((group) => (
-            <div key={group.title} className="space-y-2">
+            <div key={group.titleKey} className="space-y-2">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                {group.title}
+                {t(group.titleKey)}
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {group.keys.map(({ key, label }) => (
+                {group.keys.map(({ key, labelKey }) => (
                   <label
                     key={key}
                     className="flex items-center justify-between gap-2 rounded border border-slate-800 bg-slate-900/70 px-2 py-1.5"
                   >
                     <div className="min-w-0">
-                      <div className="truncate text-[10px] text-slate-300">{label}</div>
+                      <div className="truncate text-[10px] text-slate-300">{t(labelKey)}</div>
                       <div className="font-mono text-[9px] text-slate-500">
                         {editingTheme.colors[key]}
                       </div>
@@ -382,15 +390,13 @@ export function AppearanceSettingsTab() {
 
       <section className="space-y-4 border-t border-slate-800 pt-4">
         <div>
-          <h4 className="text-xs font-semibold text-slate-200">Typography &amp; Density</h4>
-          <p className="text-[11px] text-slate-400">
-            Customize interface and editor fonts. Monospace presets use OS-installed fonts with automatic fallbacks.
-          </p>
+          <h4 className="text-xs font-semibold text-slate-200">{t('settings.typographyTitle')}</h4>
+          <p className="text-[11px] text-slate-400">{t('settings.typographyDesc')}</p>
         </div>
 
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <label className="space-y-1 text-[11px] text-slate-400">
-            <span>UI Font Family</span>
+            <span>{t('settings.uiFontFamily')}</span>
             <select
               value={settings.appearance.uiFontFamily}
               onChange={(e) =>
@@ -410,7 +416,7 @@ export function AppearanceSettingsTab() {
           </label>
 
           <label className="space-y-1 text-[11px] text-slate-400">
-            <span>Editor Font Family</span>
+            <span>{t('settings.editorFontFamily')}</span>
             <select
               value={settings.appearance.editorFontFamily}
               onChange={(e) =>
@@ -432,10 +438,8 @@ export function AppearanceSettingsTab() {
 
         <div className="flex items-center justify-between gap-4">
           <div>
-            <div className="font-medium text-slate-200">UI Base Font Size</div>
-            <div className="text-[11px] text-slate-400">
-              Controls global UI density (default 15px matches compact Postman-like layout).
-            </div>
+            <div className="font-medium text-slate-200">{t('settings.uiFontSize')}</div>
+            <div className="text-[11px] text-slate-400">{t('settings.uiFontSizeDesc')}</div>
           </div>
           <div className="flex items-center gap-2">
             <input
@@ -458,10 +462,8 @@ export function AppearanceSettingsTab() {
 
         <div className="flex items-center justify-between gap-4">
           <div>
-            <div className="font-medium text-slate-200">Editor Font Size</div>
-            <div className="text-[11px] text-slate-400">
-              Applies to URL input, JSON/XML body editor, and response viewer.
-            </div>
+            <div className="font-medium text-slate-200">{t('settings.editorFontSize')}</div>
+            <div className="text-[11px] text-slate-400">{t('settings.editorFontSizeDesc')}</div>
           </div>
           <div className="flex items-center gap-2">
             <input

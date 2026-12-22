@@ -124,12 +124,9 @@ export function loadLayoutPrefs(): LayoutPrefs {
         typeof parsed.splitRatio === 'number'
           ? clampSplitRatio(parsed.splitRatio)
           : defaults.splitRatio,
-      splitOrientation:
-        parsed.splitOrientation === 'vertical' ? 'vertical' : 'horizontal',
+      splitOrientation: parsed.splitOrientation === 'vertical' ? 'vertical' : 'horizontal',
       terminalOpen:
-        typeof parsed.terminalOpen === 'boolean'
-          ? parsed.terminalOpen
-          : defaults.terminalOpen,
+        typeof parsed.terminalOpen === 'boolean' ? parsed.terminalOpen : defaults.terminalOpen,
       terminalHeight:
         typeof parsed.terminalHeight === 'number'
           ? clampTerminalHeight(parsed.terminalHeight)
@@ -194,10 +191,13 @@ export function loadWorkspaceTabs(rootPath: string): PersistedWorkspaceTabs | nu
     return null;
   }
 
-  const openTabIds = entry.openTabIds.filter((id): id is string => typeof id === 'string' && id.length > 0);
-  const activeTabId = typeof entry.activeTabId === 'string' && entry.activeTabId.length > 0
-    ? entry.activeTabId
-    : null;
+  const openTabIds = entry.openTabIds.filter(
+    (id): id is string => typeof id === 'string' && id.length > 0,
+  );
+  const activeTabId =
+    typeof entry.activeTabId === 'string' && entry.activeTabId.length > 0
+      ? entry.activeTabId
+      : null;
 
   return { openTabIds, activeTabId };
 }
@@ -272,9 +272,8 @@ export function loadWorkspaceEphemeralDrafts(rootPath: string): PersistedEphemer
     return [];
   }
 
-  return entry.drafts.filter(
-    (item): item is PersistedEphemeralDraft =>
-      Boolean(item && item.draft && typeof item.draft.id === 'string' && item.draft.id.length > 0),
+  return entry.drafts.filter((item): item is PersistedEphemeralDraft =>
+    Boolean(item && item.draft && typeof item.draft.id === 'string' && item.draft.id.length > 0),
   );
 }
 

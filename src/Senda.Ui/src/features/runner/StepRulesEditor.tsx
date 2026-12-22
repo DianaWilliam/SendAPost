@@ -11,6 +11,19 @@ import {
   createDefaultExtraction,
   getAssertionKindOption,
 } from '../../utils/runnerHelpers';
+import { type TranslationKey, useTranslation } from '../../i18n';
+
+const ASSERTION_KIND_LABEL_KEYS: Record<RunnerAssertionKind, TranslationKey> = {
+  statusCodeEquals: 'runner.assertionStatusEquals',
+  statusCodeRange: 'runner.assertionStatusRange',
+  maxDurationMs: 'runner.assertionMaxDuration',
+  headerExists: 'runner.assertionHeaderExists',
+  headerEquals: 'runner.assertionHeaderEquals',
+  bodyContains: 'runner.assertionBodyContains',
+  jsonPathExists: 'runner.assertionJsonPathExists',
+  jsonPathEquals: 'runner.assertionJsonPathEquals',
+  jsonPathContains: 'runner.assertionJsonPathContains',
+};
 
 interface StepRulesEditorProps {
   assertions: RunnerAssertionRuleDto[];
@@ -27,12 +40,11 @@ export function StepRulesEditor({
   onChangeAssertions,
   onChangeExtractions,
 }: StepRulesEditorProps) {
+  const { t } = useTranslation();
   const [tab, setTab] = useState<'assertions' | 'extractions'>('assertions');
 
   const updateAssertion = (index: number, patch: Partial<RunnerAssertionRuleDto>) => {
-    onChangeAssertions(
-      assertions.map((item, i) => (i === index ? { ...item, ...patch } : item)),
-    );
+    onChangeAssertions(assertions.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   };
 
   const replaceAssertionKind = (index: number, kind: RunnerAssertionKind) => {
@@ -41,9 +53,7 @@ export function StepRulesEditor({
   };
 
   const updateExtraction = (index: number, patch: Partial<RunnerExtractionRuleDto>) => {
-    onChangeExtractions(
-      extractions.map((item, i) => (i === index ? { ...item, ...patch } : item)),
-    );
+    onChangeExtractions(extractions.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   };
 
   return (
@@ -59,7 +69,7 @@ export function StepRulesEditor({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Assertions ({assertions.length})
+            {t('runner.assertionsTab', { count: assertions.length })}
           </button>
           <button
             type="button"
@@ -70,7 +80,7 @@ export function StepRulesEditor({
                 : 'text-slate-400 hover:text-slate-200'
             }`}
           >
-            Extractions ({extractions.length})
+            {t('runner.extractionsTab', { count: extractions.length })}
           </button>
         </div>
 
@@ -87,13 +97,13 @@ export function StepRulesEditor({
           className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
         >
           <Plus className="h-3 w-3" />
-          Add
+          {t('common.add')}
         </button>
       </div>
 
       {tab === 'assertions' ? (
         assertions.length === 0 ? (
-          <p className="text-[11px] text-slate-500">No assertions configured.</p>
+          <p className="text-[11px] text-slate-500">{t('runner.noAssertions')}</p>
         ) : (
           <div className="space-y-1.5">
             {assertions.map((rule, index) => {
@@ -105,7 +115,7 @@ export function StepRulesEditor({
                 >
                   <div className="flex items-center gap-1.5">
                     <select
-                      aria-label={`Assertion ${index + 1} kind`}
+                      aria-label={t('runner.assertionKindAria', { index: index + 1 })}
                       disabled={disabled}
                       value={rule.kind}
                       onChange={(e) =>
@@ -115,7 +125,7 @@ export function StepRulesEditor({
                     >
                       {ASSERTION_KIND_OPTIONS.map((option) => (
                         <option key={option.value} value={option.value}>
-                          {option.label}
+                          {t(ASSERTION_KIND_LABEL_KEYS[option.value])}
                         </option>
                       ))}
                     </select>
@@ -123,7 +133,7 @@ export function StepRulesEditor({
                     {opt.needsExpectedInt && (
                       <input
                         type="number"
-                        aria-label={`Assertion ${index + 1} status code`}
+                        aria-label={t('runner.assertionStatusCodeAria', { index: index + 1 })}
                         disabled={disabled}
                         value={rule.expectedInt ?? ''}
                         onChange={(e) =>
@@ -140,7 +150,7 @@ export function StepRulesEditor({
                       <div className="flex items-center gap-1">
                         <input
                           type="number"
-                          aria-label={`Assertion ${index + 1} min status`}
+                          aria-label={t('runner.assertionMinStatusAria', { index: index + 1 })}
                           disabled={disabled}
                           value={rule.minInt ?? 200}
                           onChange={(e) =>
@@ -151,7 +161,7 @@ export function StepRulesEditor({
                         <span className="text-slate-500">..</span>
                         <input
                           type="number"
-                          aria-label={`Assertion ${index + 1} max status`}
+                          aria-label={t('runner.assertionMaxStatusAria', { index: index + 1 })}
                           disabled={disabled}
                           value={rule.maxInt ?? 299}
                           onChange={(e) =>
@@ -165,7 +175,7 @@ export function StepRulesEditor({
                     {opt.needsDuration && (
                       <input
                         type="number"
-                        aria-label={`Assertion ${index + 1} max duration`}
+                        aria-label={t('runner.assertionMaxDurationAria', { index: index + 1 })}
                         disabled={disabled}
                         value={rule.maxDurationMs ?? ''}
                         onChange={(e) =>
@@ -183,7 +193,7 @@ export function StepRulesEditor({
                       disabled={disabled}
                       onClick={() => onChangeAssertions(assertions.filter((_, i) => i !== index))}
                       className="ml-auto rounded p-0.5 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-50"
-                      aria-label="Remove assertion"
+                      aria-label={t('runner.removeAssertionAria')}
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>
@@ -197,7 +207,7 @@ export function StepRulesEditor({
                           disabled={disabled}
                           value={rule.target ?? ''}
                           onChange={(e) => updateAssertion(index, { target: e.target.value })}
-                          placeholder={opt.targetPlaceholder ?? 'target'}
+                          placeholder={opt.targetPlaceholder ?? t('runner.targetPlaceholder')}
                           className="min-w-[120px] flex-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-slate-100 focus:border-blue-500 focus:outline-none disabled:opacity-50"
                         />
                       )}
@@ -209,7 +219,7 @@ export function StepRulesEditor({
                           onChange={(e) =>
                             updateAssertion(index, { expectedValue: e.target.value })
                           }
-                          placeholder={opt.expectedPlaceholder ?? 'expected value'}
+                          placeholder={opt.expectedPlaceholder ?? t('runner.expectedPlaceholder')}
                           className="min-w-[100px] flex-1 rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 font-mono text-[11px] text-slate-100 focus:border-blue-500 focus:outline-none disabled:opacity-50"
                         />
                       )}
@@ -224,7 +234,7 @@ export function StepRulesEditor({
                             }
                             className="rounded border-slate-700 bg-slate-900"
                           />
-                          Ignore case
+                          {t('runner.ignoreCase')}
                         </label>
                       )}
                     </div>
@@ -235,9 +245,7 @@ export function StepRulesEditor({
           </div>
         )
       ) : extractions.length === 0 ? (
-        <p className="text-[11px] text-slate-500">
-          Extract JSONPath values into isolated per-iteration runtime variables.
-        </p>
+        <p className="text-[11px] text-slate-500">{t('runner.extractionsEmptyHint')}</p>
       ) : (
         <div className="space-y-1.5">
           {extractions.map((rule, index) => (
@@ -268,7 +276,7 @@ export function StepRulesEditor({
                   disabled={disabled}
                   onClick={() => onChangeExtractions(extractions.filter((_, i) => i !== index))}
                   className="rounded p-0.5 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-50"
-                  aria-label="Remove extraction"
+                  aria-label={t('runner.removeExtractionAria')}
                 >
                   <Trash2 className="h-3 w-3" />
                 </button>
@@ -283,7 +291,7 @@ export function StepRulesEditor({
                     className="rounded border-slate-700 bg-slate-900"
                   />
                   <Lock className="h-2.5 w-2.5 text-amber-400" />
-                  Secret
+                  {t('variables.secret')}
                 </label>
                 <label className="inline-flex items-center gap-1">
                   <input
@@ -293,7 +301,7 @@ export function StepRulesEditor({
                     onChange={(e) => updateExtraction(index, { failIfMissing: e.target.checked })}
                     className="rounded border-slate-700 bg-slate-900"
                   />
-                  Fail if missing
+                  {t('runner.failIfMissing')}
                 </label>
               </div>
             </div>

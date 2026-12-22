@@ -4,12 +4,14 @@ import type { EnvironmentDto, VariableItemDto } from '../../ipc/types';
 import { useUiStore, type EnvironmentsModalTab } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { VariableTable } from './VariableTable';
+import { useTranslation } from '../../i18n';
 
 function cloneVariables(variables: readonly VariableItemDto[] | undefined): VariableItemDto[] {
   return variables ? structuredClone([...variables]) : [];
 }
 
 export function EnvironmentsModal() {
+  const { t } = useTranslation();
   const modalTab = useUiStore((s) => s.environmentsModalTab);
   const closeModal = useUiStore((s) => s.closeEnvironmentsModal);
 
@@ -99,7 +101,7 @@ export function EnvironmentsModal() {
     setSelectedEnvPath(null);
     setEnvDraft({
       id: crypto.randomUUID(),
-      name: 'New Environment',
+      name: t('variables.newEnvironmentDefaultName'),
       variables: [],
     });
   };
@@ -115,10 +117,7 @@ export function EnvironmentsModal() {
       variables: envDraft.variables.filter((v) => v.key.trim().length > 0),
     };
 
-    const saved = await saveEnvironment(
-      cleanDraft,
-      isCreatingEnv ? null : selectedEnvPath,
-    );
+    const saved = await saveEnvironment(cleanDraft, isCreatingEnv ? null : selectedEnvPath);
 
     if (saved) {
       setIsCreatingEnv(false);
@@ -188,12 +187,12 @@ export function EnvironmentsModal() {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Manage Variables and Environments"
+        aria-label={t('variables.modalAria')}
         className="flex h-[82vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-slate-700/80 bg-slate-900 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3.5">
           <div className="flex items-center gap-4">
-            <h2 className="text-sm font-semibold text-slate-100">Variables & Environments</h2>
+            <h2 className="text-sm font-semibold text-slate-100">{t('variables.modalTitle')}</h2>
             <div className="flex items-center gap-1 rounded-lg border border-slate-800 bg-slate-950 p-0.5 text-xs">
               {workspace && (
                 <>
@@ -207,7 +206,7 @@ export function EnvironmentsModal() {
                     }`}
                   >
                     <Layers className="h-3.5 w-3.5" />
-                    Environments ({workspace.environments.length})
+                    {t('variables.tabEnvironments', { count: workspace.environments.length })}
                   </button>
                   <button
                     type="button"
@@ -219,7 +218,7 @@ export function EnvironmentsModal() {
                     }`}
                   >
                     <Settings2 className="h-3.5 w-3.5" />
-                    Workspace
+                    {t('variables.tabWorkspace')}
                   </button>
                 </>
               )}
@@ -233,7 +232,7 @@ export function EnvironmentsModal() {
                 }`}
               >
                 <Globe className="h-3.5 w-3.5" />
-                Global
+                {t('variables.tabGlobal')}
               </button>
             </div>
           </div>
@@ -242,7 +241,7 @@ export function EnvironmentsModal() {
             type="button"
             onClick={closeModal}
             className="rounded-md p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-            aria-label="Close modal"
+            aria-label={t('response.extractCloseAria')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -254,7 +253,7 @@ export function EnvironmentsModal() {
               <aside className="flex w-60 shrink-0 flex-col border-r border-slate-800 bg-slate-950/50">
                 <div className="flex items-center justify-between border-b border-slate-800 px-3 py-2.5">
                   <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Environments
+                    {t('variables.environmentsHeading')}
                   </span>
                   <button
                     type="button"
@@ -262,14 +261,14 @@ export function EnvironmentsModal() {
                     className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:bg-slate-700"
                   >
                     <Plus className="h-3 w-3" />
-                    New
+                    {t('common.new')}
                   </button>
                 </div>
 
                 <div className="flex-1 space-y-1 overflow-y-auto p-2">
                   {workspace.environments.length === 0 && !isCreatingEnv ? (
                     <div className="rounded-lg border border-dashed border-slate-800 p-4 text-center text-xs text-slate-500">
-                      No environments yet.
+                      {t('variables.noEnvironmentsYet')}
                     </div>
                   ) : (
                     workspace.environments.map((item) => {
@@ -289,7 +288,7 @@ export function EnvironmentsModal() {
                           <span className="truncate font-medium">{item.environment.name}</span>
                           {isActive && (
                             <span className="ml-2 shrink-0 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
-                              Active
+                              {t('common.active')}
                             </span>
                           )}
                         </button>
@@ -307,28 +306,26 @@ export function EnvironmentsModal() {
                         <input
                           type="text"
                           value={envDraft.name}
-                          onChange={(e) =>
-                            setEnvDraft({ ...envDraft, name: e.target.value })
-                          }
-                          placeholder="Environment name"
+                          onChange={(e) => setEnvDraft({ ...envDraft, name: e.target.value })}
+                          placeholder={t('variables.environmentNamePlaceholder')}
                           className="min-w-0 flex-1 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-sm font-medium text-slate-100 focus:border-blue-500 focus:outline-none"
                         />
-                        {!isCreatingEnv &&
-                          workspace.activeEnvironmentId !== envDraft.id && (
-                            <button
-                              type="button"
-                              onClick={() => void setActiveEnvironment(envDraft.id)}
-                              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
-                            >
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
-                              Set Active
-                            </button>
-                          )}
+                        {!isCreatingEnv && workspace.activeEnvironmentId !== envDraft.id && (
+                          <button
+                            type="button"
+                            onClick={() => void setActiveEnvironment(envDraft.id)}
+                            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs text-slate-200 hover:bg-slate-700"
+                          >
+                            <Check className="h-3.5 w-3.5 text-emerald-400" />
+                            {t('variables.setActive')}
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2">
-                        {!isCreatingEnv && selectedEnvPath && (
-                          confirmDeleteEnv ? (
+                        {!isCreatingEnv &&
+                          selectedEnvPath &&
+                          (confirmDeleteEnv ? (
                             <div className="flex items-center gap-1">
                               <button
                                 type="button"
@@ -336,14 +333,14 @@ export function EnvironmentsModal() {
                                 onClick={() => void handleDeleteEnvironment()}
                                 className="rounded-md bg-rose-600 px-2.5 py-1.5 text-xs font-medium text-white hover:bg-rose-500"
                               >
-                                Confirm Delete
+                                {t('common.confirmDelete')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteEnv(false)}
                                 className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-xs text-slate-300"
                               >
-                                Cancel
+                                {t('common.cancel')}
                               </button>
                             </div>
                           ) : (
@@ -354,10 +351,9 @@ export function EnvironmentsModal() {
                               className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1.5 text-xs text-rose-300 hover:bg-rose-500/20"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
-                              Delete
+                              {t('common.delete')}
                             </button>
-                          )
-                        )}
+                          ))}
 
                         <button
                           type="button"
@@ -366,41 +362,37 @@ export function EnvironmentsModal() {
                           className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
                         >
                           <Save className="h-3.5 w-3.5" />
-                          Save Environment
+                          {t('variables.saveEnvironment')}
                         </button>
                       </div>
                     </div>
 
                     {selectedEnvPath && (
-                      <div className="font-mono text-[11px] text-slate-500">
-                        {selectedEnvPath}
-                      </div>
+                      <div className="font-mono text-[11px] text-slate-500">{selectedEnvPath}</div>
                     )}
 
                     <VariableTable
                       variables={envDraft.variables}
-                      onChange={(nextVars) =>
-                        setEnvDraft({ ...envDraft, variables: nextVars })
-                      }
+                      onChange={(nextVars) => setEnvDraft({ ...envDraft, variables: nextVars })}
                       onRevealSecret={
                         isCreatingEnv
                           ? undefined
                           : (key) => revealSecret('environment', key, envDraft.id)
                       }
                       scopeKey={`env:${envDraft.id}:${selectedEnvPath ?? 'new'}`}
-                      emptyLabel="No variables in this environment yet."
+                      emptyLabel={t('variables.envEmptyVars')}
                     />
                   </div>
                 ) : (
                   <div className="flex h-full flex-col items-center justify-center gap-3 text-center text-xs text-slate-400">
-                    <p>Select an environment or create a new one.</p>
+                    <p>{t('variables.selectOrCreateEnv')}</p>
                     <button
                       type="button"
                       onClick={handleStartNewEnvironment}
                       className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500"
                     >
                       <Plus className="h-3.5 w-3.5" />
-                      New Environment
+                      {t('variables.newEnvironmentBtn')}
                     </button>
                   </div>
                 )}
@@ -413,11 +405,13 @@ export function EnvironmentsModal() {
               <div className="flex items-center justify-between gap-3">
                 <div>
                   <h3 className="text-sm font-medium text-slate-200">
-                    Workspace Variables — {workspace.config.name}
+                    {t('variables.workspaceVarsTitle', { name: workspace.config.name })}
                   </h3>
                   <p className="mt-0.5 text-xs text-slate-400">
-                    Persisted in <code className="text-slate-300">workspace.senda.json</code>. Secret
-                    values are stored only in <code className="text-slate-300">.senda.local/secrets.json</code>.
+                    {t('variables.workspaceVarsDescPrefix')}{' '}
+                    <code className="text-slate-300">workspace.senda.json</code>.{' '}
+                    {t('variables.workspaceVarsDescMiddle')}{' '}
+                    <code className="text-slate-300">.senda.local/secrets.json</code>.
                   </p>
                 </div>
 
@@ -428,7 +422,7 @@ export function EnvironmentsModal() {
                   className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  Save Workspace Variables
+                  {t('variables.saveWorkspaceVars')}
                 </button>
               </div>
 
@@ -437,7 +431,7 @@ export function EnvironmentsModal() {
                 onChange={setWorkspaceVarsDraft}
                 onRevealSecret={(key) => revealSecret('workspace', key)}
                 scopeKey={`workspace:${workspace.config.id}`}
-                emptyLabel="No workspace-level variables configured."
+                emptyLabel={t('variables.workspaceEmptyVars')}
               />
             </div>
           )}
@@ -446,11 +440,10 @@ export function EnvironmentsModal() {
             <div className="flex h-full flex-col gap-4 overflow-auto p-5">
               <div className="flex items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-medium text-slate-200">Global Variables</h3>
-                  <p className="mt-0.5 text-xs text-slate-400">
-                    Shared across all workspaces (lowest precedence: Global &lt; Workspace &lt;
-                    Environment &lt; Runtime).
-                  </p>
+                  <h3 className="text-sm font-medium text-slate-200">
+                    {t('variables.globalVarsTitle')}
+                  </h3>
+                  <p className="mt-0.5 text-xs text-slate-400">{t('variables.globalVarsDesc')}</p>
                 </div>
 
                 <button
@@ -460,7 +453,7 @@ export function EnvironmentsModal() {
                   className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-500 disabled:opacity-50"
                 >
                   <Save className="h-3.5 w-3.5" />
-                  Save Global Variables
+                  {t('variables.saveGlobalVars')}
                 </button>
               </div>
 
@@ -469,7 +462,7 @@ export function EnvironmentsModal() {
                 onChange={setGlobalVarsDraft}
                 onRevealSecret={(key) => revealSecret('global', key)}
                 scopeKey="global"
-                emptyLabel="No global variables configured."
+                emptyLabel={t('variables.globalEmptyVars')}
               />
             </div>
           )}

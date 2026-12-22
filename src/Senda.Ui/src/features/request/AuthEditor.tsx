@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Shield, ShieldOff } from 'lucide-react';
 import { TemplateInput } from '../../editor/TemplateInput';
+import { useTranslation } from '../../i18n';
 import type { AuthDefinitionDto, AuthTypeDto, InspectedVariableDto } from '../../ipc/types';
 
 export interface AuthEditorProps {
@@ -13,15 +14,6 @@ export interface AuthEditorProps {
   inheritedType?: string | null;
 }
 
-const AUTH_TYPE_LABELS: Record<AuthTypeDto, string> = {
-  inherit: 'Inherit from parent',
-  none: 'No Auth',
-  bearer: 'Bearer Token',
-  basic: 'Basic Auth',
-  apiKey: 'API Key',
-  oauth2ClientCredentials: 'OAuth 2.0 (Client Credentials)',
-};
-
 export function AuthEditor({
   value,
   onChange,
@@ -31,8 +23,18 @@ export function AuthEditor({
   inheritedSource,
   inheritedType,
 }: AuthEditorProps) {
+  const { t } = useTranslation();
   const current: AuthDefinitionDto = value ?? { type: allowInherit ? 'inherit' : 'none' };
   const activeType: AuthTypeDto = current.type ?? (allowInherit ? 'inherit' : 'none');
+
+  const authTypeLabels: Record<AuthTypeDto, string> = {
+    inherit: t('auth.typeInherit'),
+    none: t('auth.typeNone'),
+    bearer: t('auth.typeBearer'),
+    basic: t('auth.typeBasic'),
+    apiKey: t('auth.typeApiKey'),
+    oauth2ClientCredentials: t('auth.typeOauth2ClientCredentials'),
+  };
 
   const availableTypes = useMemo<AuthTypeDto[]>(
     () =>
@@ -56,16 +58,16 @@ export function AuthEditor({
     <div className="space-y-4 text-xs">
       <div className="flex flex-wrap items-center gap-3">
         <label className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Auth Type
+          {t('auth.typeLabel')}
         </label>
         <select
           value={activeType}
           onChange={(e) => handleTypeChange(e.target.value as AuthTypeDto)}
           className="rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
         >
-          {availableTypes.map((t) => (
-            <option key={t} value={t}>
-              {AUTH_TYPE_LABELS[t]}
+          {availableTypes.map((typeOption) => (
+            <option key={typeOption} value={typeOption}>
+              {authTypeLabels[typeOption]}
             </option>
           ))}
         </select>
@@ -77,12 +79,13 @@ export function AuthEditor({
           <div className="space-y-1">
             <p className="font-medium">
               {inheritedSource && inheritedSource !== 'None'
-                ? `Inheriting ${inheritedType ?? 'auth'} from ${inheritedSource}`
-                : 'No parent auth configured (effective: None)'}
+                ? t('auth.inheritingFrom', {
+                    type: inheritedType ?? 'auth',
+                    source: inheritedSource,
+                  })
+                : t('auth.noParentAuth')}
             </p>
-            <p className="text-[11px] text-slate-500">
-              Override by selecting a specific authentication type above, or choose &quot;No Auth&quot; to disable inheritance.
-            </p>
+            <p className="text-[11px] text-slate-500">{t('auth.inheritHint')}</p>
           </div>
         </div>
       )}
@@ -90,32 +93,32 @@ export function AuthEditor({
       {activeType === 'none' && (
         <div className="flex items-center gap-2 rounded-md border border-slate-800 bg-slate-900/40 p-3 text-slate-400">
           <ShieldOff className="h-4 w-4 shrink-0 text-slate-500" />
-          <span>No authentication header or query parameter will be added automatically.</span>
+          <span>{t('auth.noneHint')}</span>
         </div>
       )}
 
       {activeType === 'bearer' && (
         <div className="grid gap-3 rounded-md border border-slate-800 bg-slate-900/30 p-3 sm:grid-cols-[160px_1fr]">
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Prefix</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.prefix')}</span>
             <TemplateInput
               value={current.prefix ?? 'Bearer'}
               onChange={(next) => onChange({ ...current, prefix: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:prefix`}
               placeholder="Bearer"
-              ariaLabel="Bearer auth prefix"
+              ariaLabel={t('auth.prefixAria')}
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Token</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.token')}</span>
             <TemplateInput
               value={current.token ?? ''}
               onChange={(next) => onChange({ ...current, token: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:token`}
               placeholder="{{apiToken}}"
-              ariaLabel="Bearer token"
+              ariaLabel={t('auth.tokenAria')}
             />
           </label>
         </div>
@@ -124,25 +127,25 @@ export function AuthEditor({
       {activeType === 'basic' && (
         <div className="grid gap-3 rounded-md border border-slate-800 bg-slate-900/30 p-3 sm:grid-cols-2">
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Username</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.username')}</span>
             <TemplateInput
               value={current.username ?? ''}
               onChange={(next) => onChange({ ...current, username: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:username`}
               placeholder="{{username}}"
-              ariaLabel="Basic auth username"
+              ariaLabel={t('auth.usernameAria')}
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Password</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.password')}</span>
             <TemplateInput
               value={current.password ?? ''}
               onChange={(next) => onChange({ ...current, password: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:password`}
               placeholder="{{password}}"
-              ariaLabel="Basic auth password"
+              ariaLabel={t('auth.passwordAria')}
             />
           </label>
         </div>
@@ -151,29 +154,29 @@ export function AuthEditor({
       {activeType === 'apiKey' && (
         <div className="grid gap-3 rounded-md border border-slate-800 bg-slate-900/30 p-3 sm:grid-cols-[1fr_1fr_140px]">
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Key</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.key')}</span>
             <TemplateInput
               value={current.key ?? ''}
               onChange={(next) => onChange({ ...current, key: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:key`}
               placeholder="X-Api-Key"
-              ariaLabel="API key name"
+              ariaLabel={t('auth.keyAria')}
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Value</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.value')}</span>
             <TemplateInput
               value={current.value ?? ''}
               onChange={(next) => onChange({ ...current, value: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:value`}
               placeholder="{{apiKey}}"
-              ariaLabel="API key value"
+              ariaLabel={t('auth.valueAria')}
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Add to</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.addTo')}</span>
             <select
               value={current.placement ?? 'header'}
               onChange={(e) =>
@@ -181,8 +184,8 @@ export function AuthEditor({
               }
               className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
             >
-              <option value="header">Header</option>
-              <option value="query">Query Param</option>
+              <option value="header">{t('auth.placementHeader')}</option>
+              <option value="query">{t('auth.placementQuery')}</option>
             </select>
           </label>
         </div>
@@ -191,62 +194,66 @@ export function AuthEditor({
       {activeType === 'oauth2ClientCredentials' && (
         <div className="grid gap-3 rounded-md border border-slate-800 bg-slate-900/30 p-3 sm:grid-cols-2">
           <label className="space-y-1 sm:col-span-2">
-            <span className="text-[11px] font-medium text-slate-400">Token URL</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.tokenUrl')}</span>
             <TemplateInput
               value={current.tokenUrl ?? ''}
               onChange={(next) => onChange({ ...current, tokenUrl: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:tokenUrl`}
               placeholder="{{baseUrl}}/oauth/token"
-              ariaLabel="OAuth2 token URL"
+              ariaLabel={t('auth.tokenUrlAria')}
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Client ID</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.clientId')}</span>
             <TemplateInput
               value={current.clientId ?? ''}
               onChange={(next) => onChange({ ...current, clientId: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:clientId`}
               placeholder="{{clientId}}"
-              ariaLabel="OAuth2 client ID"
+              ariaLabel={t('auth.clientIdAria')}
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Client Secret</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.clientSecret')}</span>
             <TemplateInput
               value={current.clientSecret ?? ''}
               onChange={(next) => onChange({ ...current, clientSecret: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:clientSecret`}
               placeholder="{{clientSecret}}"
-              ariaLabel="OAuth2 client secret"
+              ariaLabel={t('auth.clientSecretAria')}
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Scope (optional)</span>
+            <span className="text-[11px] font-medium text-slate-400">
+              {t('auth.scopeOptional')}
+            </span>
             <TemplateInput
               value={current.scope ?? ''}
               onChange={(next) => onChange({ ...current, scope: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:scope`}
               placeholder="read:items write:items"
-              ariaLabel="OAuth2 scope"
+              ariaLabel={t('auth.scopeAria')}
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] font-medium text-slate-400">Audience (optional)</span>
+            <span className="text-[11px] font-medium text-slate-400">
+              {t('auth.audienceOptional')}
+            </span>
             <TemplateInput
               value={current.audience ?? ''}
               onChange={(next) => onChange({ ...current, audience: next })}
               variables={variables}
               documentKey={`${documentKeyPrefix}:auth:audience`}
               placeholder="https://api.example.com"
-              ariaLabel="OAuth2 audience"
+              ariaLabel={t('auth.audienceAria')}
             />
           </label>
           <label className="space-y-1 sm:col-span-2">
-            <span className="text-[11px] font-medium text-slate-400">Client Authentication</span>
+            <span className="text-[11px] font-medium text-slate-400">{t('auth.clientAuth')}</span>
             <select
               value={current.clientAuthMode ?? 'body'}
               onChange={(e) =>
@@ -254,18 +261,20 @@ export function AuthEditor({
               }
               className="w-full rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-xs text-slate-100 focus:border-blue-500 focus:outline-none sm:w-64"
             >
-              <option value="body">Send client credentials in body</option>
-              <option value="basicHeader">Send as Basic Auth header</option>
+              <option value="body">{t('auth.clientAuthBody')}</option>
+              <option value="basicHeader">{t('auth.clientAuthBasicHeader')}</option>
             </select>
           </label>
-          <p className="text-[11px] text-slate-500 sm:col-span-2">
-            Tokens are cached in memory and automatically refreshed when fewer than 30 seconds remain.
-          </p>
+          <p className="text-[11px] text-slate-500 sm:col-span-2">{t('auth.oauthCacheHint')}</p>
         </div>
       )}
 
       <p className="text-[11px] text-slate-500">
-        Tip: Use <code className="rounded bg-slate-800 px-1 text-slate-300">{'{{secretVar}}'}</code> for tokens and passwords so secrets stay out of Git. Manual <code className="rounded bg-slate-800 px-1 text-slate-300">Authorization</code> headers always take precedence.
+        {t('auth.tipPrefix')}{' '}
+        <code className="rounded bg-slate-800 px-1 text-slate-300">{'{{secretVar}}'}</code>{' '}
+        {t('auth.tipMiddle')}{' '}
+        <code className="rounded bg-slate-800 px-1 text-slate-300">Authorization</code>{' '}
+        {t('auth.tipSuffix')}
       </p>
     </div>
   );

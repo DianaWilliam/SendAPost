@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { MockBackendBridge } from './mockBridge';
-import {
-  IpcEventNames,
-  type RunnerBatchEventDto,
-  type RunnerCompletedEventDto,
-} from './types';
+import { IpcEventNames, type RunnerBatchEventDto, type RunnerCompletedEventDto } from './types';
 
 describe('MockBackendBridge runner flow', () => {
   it('supports pickDataFile, preview, streaming batch/completed, masked snapshot, and export', async () => {

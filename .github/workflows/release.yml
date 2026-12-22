@@ -1,0 +1,169 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Version or tag to package (e.g. v1.0.0 or 1.0.0-rc.1)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  build-ui:
+    name: Build Frontend (Senda.Ui)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: src/Senda.Ui
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: src/Senda.Ui/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build UI bundle
+        run: npm run build
+
+      - name: Upload wwwroot artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: senda-ui-wwwroot
+          path: src/Senda.Desktop/wwwroot
+          if-no-files-found: error
+
+  package:
+    name: Package (${{ matrix.rid }})
+    needs: build-ui
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: osx-arm64
+            os: macos-latest
+          - rid: osx-x64
+            os: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/Directory.Packages.props', '**/*.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Download wwwroot artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: senda-ui-wwwroot
+          path: src/Senda.Desktop/wwwroot
+
+      - name: Derive release version
+        id: meta
+        shell: pwsh
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          REF_FULL: ${{ github.ref }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          $raw = $env:INPUT_TAG
+          if ([string]::IsNullOrWhiteSpace($raw)) {
+            if ($env:REF_FULL.StartsWith('refs/tags/')) {
+              $raw = $env:REF_NAME
+            }
+            else {
+              $raw = '0.1.0-dev'
+            }
+          }
+          $version = $raw.Trim() -replace '^v', ''
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Publish Desktop and CLI packages
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
+          TARGET_RID: ${{ matrix.rid }}
+        run: |
+          & ./scripts/publish.ps1 `
+            -NonInteractive `
+            -Runtimes $env:TARGET_RID `
+            -Targets desktop,cli `
+            -Version $env:RELEASE_VERSION `
+            -SelfContained `
+            -SkipUiBuild `
+            -Clean `
+            -Zip `
+            -OutputDir artifacts/release
+
+      - name: Upload packaged archives
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.rid }}
+          path: |
+            artifacts/release/*.zip
+            artifacts/release/*.tar.gz
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/v')
+
+    steps:
+      - name: Download all release archives
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS.txt
+        working-directory: dist
+        shell: bash
+        run: |
+          set -euo pipefail
+          LC_ALL=C find . -maxdepth 1 -type f \( -name '*.zip' -o -name '*.tar.gz' \) -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.zip
+            dist/*.tar.gz
+            dist/SHA256SUMS.txt
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}

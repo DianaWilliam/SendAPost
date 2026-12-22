@@ -1,8 +1,10 @@
 import type { RunnerFailurePolicy } from '../../ipc/types';
 import { useRunnerStore } from '../../state/runnerStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
+import { useTranslation } from '../../i18n';
 
 export function RunnerOptionsBar() {
+  const { t } = useTranslation();
   const workspace = useWorkspaceStore((s) => s.workspace);
 
   const environmentIdOverride = useRunnerStore((s) => s.environmentIdOverride);
@@ -26,13 +28,13 @@ export function RunnerOptionsBar() {
   return (
     <section className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
       <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
-        Execution Options
+        {t('runner.executionOptions')}
       </h2>
 
       <div className="grid grid-cols-2 gap-2.5 text-xs">
         <div className="col-span-2">
           <label htmlFor="runner-env" className="mb-1 block text-[11px] text-slate-400">
-            Environment
+            {t('runner.environment')}
           </label>
           <select
             id="runner-env"
@@ -41,7 +43,7 @@ export function RunnerOptionsBar() {
             onChange={(e) => setEnvironmentIdOverride(e.target.value || null)}
             className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:border-blue-500 focus:outline-none disabled:opacity-50"
           >
-            <option value="">Active workspace environment</option>
+            <option value="">{t('runner.activeWorkspaceEnv')}</option>
             {environments.map((item) => (
               <option key={item.environment.id} value={item.environment.id}>
                 {item.environment.name}
@@ -52,7 +54,7 @@ export function RunnerOptionsBar() {
 
         <div>
           <label htmlFor="runner-concurrency" className="mb-1 block text-[11px] text-slate-400">
-            Concurrency (1–32)
+            {t('runner.concurrency')}
           </label>
           <input
             id="runner-concurrency"
@@ -68,7 +70,7 @@ export function RunnerOptionsBar() {
 
         <div>
           <label htmlFor="runner-delay" className="mb-1 block text-[11px] text-slate-400">
-            Delay (ms)
+            {t('runner.delayMs')}
           </label>
           <input
             id="runner-delay"
@@ -84,7 +86,7 @@ export function RunnerOptionsBar() {
 
         <div className="col-span-2">
           <label htmlFor="runner-policy" className="mb-1 block text-[11px] text-slate-400">
-            On Failure
+            {t('runner.onFailure')}
           </label>
           <select
             id="runner-policy"
@@ -93,9 +95,9 @@ export function RunnerOptionsBar() {
             onChange={(e) => setFailurePolicy(e.target.value as RunnerFailurePolicy)}
             className="w-full rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:border-blue-500 focus:outline-none disabled:opacity-50"
           >
-            <option value="continueAll">Continue all</option>
-            <option value="stopIterationOnFailure">Stop iteration on failure</option>
-            <option value="stopRunOnFailure">Stop run on failure</option>
+            <option value="continueAll">{t('runner.policyContinueAll')}</option>
+            <option value="stopIterationOnFailure">{t('runner.policyStopIteration')}</option>
+            <option value="stopRunOnFailure">{t('runner.policyStopRun')}</option>
           </select>
         </div>
       </div>
@@ -109,7 +111,7 @@ export function RunnerOptionsBar() {
             onChange={(e) => setIncludeSessionRuntime(e.target.checked)}
             className="rounded border-slate-700 bg-slate-950"
           />
-          Include session runtime variables
+          {t('runner.includeSessionRuntime')}
         </label>
         <label className="flex items-center gap-2">
           <input
@@ -119,7 +121,7 @@ export function RunnerOptionsBar() {
             onChange={(e) => setCaptureResponseSnippet(e.target.checked)}
             className="rounded border-slate-700 bg-slate-950"
           />
-          Capture response snippets (always kept on failure)
+          {t('runner.captureSnippets')}
         </label>
       </div>
     </section>

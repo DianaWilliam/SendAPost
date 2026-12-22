@@ -30,7 +30,9 @@ describe('headerCatalog', () => {
     expect(tenant?.source).toBe('workspace');
     expect(tenant?.values.map((v) => v.value)).toContain('tenant-alpha');
 
-    const contentTypeValues = getHeaderValueSuggestions('content-type', catalog).map((v) => v.value);
+    const contentTypeValues = getHeaderValueSuggestions('content-type', catalog).map(
+      (v) => v.value,
+    );
     expect(contentTypeValues).toContain('application/json');
     expect(contentTypeValues).toContain('application/vnd.api+json');
 

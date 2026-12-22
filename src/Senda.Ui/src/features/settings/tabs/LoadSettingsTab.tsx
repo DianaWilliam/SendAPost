@@ -1,21 +1,21 @@
 import { useSettingsStore } from '../../../state/settingsStore';
+import { useTranslation } from '../../../i18n';
 
 export function LoadSettingsTab() {
+  const { t } = useTranslation();
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-slate-100">Load Testing</h3>
-        <p className="text-[11px] text-slate-400">
-          Configure safety warning thresholds and local execution history retention.
-        </p>
+        <h3 className="text-sm font-semibold text-slate-100">{t('settings.loadTitle')}</h3>
+        <p className="text-[11px] text-slate-400">{t('settings.loadDesc')}</p>
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <label className="space-y-1 text-[11px] text-slate-400">
-          <span>VU Warning Threshold</span>
+          <span>{t('settings.vuWarningThreshold')}</span>
           <input
             type="number"
             min={1}
@@ -34,7 +34,7 @@ export function LoadSettingsTab() {
           />
         </label>
         <label className="space-y-1 text-[11px] text-slate-400">
-          <span>RPS Warning Threshold</span>
+          <span>{t('settings.rpsWarningThreshold')}</span>
           <input
             type="number"
             min={1}
@@ -53,7 +53,7 @@ export function LoadSettingsTab() {
           />
         </label>
         <label className="space-y-1 text-[11px] text-slate-400">
-          <span>Max History Entries</span>
+          <span>{t('settings.maxHistoryEntries')}</span>
           <input
             type="number"
             min={10}

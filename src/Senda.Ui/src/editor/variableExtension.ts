@@ -30,25 +30,25 @@ export interface ValueSuggestionItem {
 export const setInspectedVariablesEffect =
   StateEffect.define<ReadonlyMap<string, InspectedVariableDto>>();
 
-export const setPathParamsEffect =
-  StateEffect.define<ReadonlyMap<string, KeyValueEntryDto>>();
+export const setPathParamsEffect = StateEffect.define<ReadonlyMap<string, KeyValueEntryDto>>();
 
-export const setValueSuggestionsEffect =
-  StateEffect.define<ReadonlyArray<ValueSuggestionItem>>();
+export const setValueSuggestionsEffect = StateEffect.define<ReadonlyArray<ValueSuggestionItem>>();
 
-export const inspectedVariablesField = StateField.define<ReadonlyMap<string, InspectedVariableDto>>({
-  create() {
-    return new Map();
-  },
-  update(value, tr) {
-    for (const effect of tr.effects) {
-      if (effect.is(setInspectedVariablesEffect)) {
-        return effect.value;
+export const inspectedVariablesField = StateField.define<ReadonlyMap<string, InspectedVariableDto>>(
+  {
+    create() {
+      return new Map();
+    },
+    update(value, tr) {
+      for (const effect of tr.effects) {
+        if (effect.is(setInspectedVariablesEffect)) {
+          return effect.value;
+        }
       }
-    }
-    return value;
+      return value;
+    },
   },
-});
+);
 
 export const pathParamsField = StateField.define<ReadonlyMap<string, KeyValueEntryDto>>({
   create() {
@@ -122,7 +122,11 @@ function buildVariableDecorations(view: EditorView): DecorationSet {
       const matches = findTemplateVariableMatches(line.text);
       for (const match of matches) {
         if (isDynamicVariableToken(match.key)) {
-          ranges.push({ from: line.from + match.from, to: line.from + match.to, deco: dynamicVarMark });
+          ranges.push({
+            from: line.from + match.from,
+            to: line.from + match.to,
+            deco: dynamicVarMark,
+          });
           continue;
         }
 
@@ -177,8 +181,7 @@ const variableHighlightPlugin = ViewPlugin.fromClass(
     update(update: ViewUpdate) {
       const effectsChanged = update.transactions.some((tr) =>
         tr.effects.some(
-          (effect) =>
-            effect.is(setInspectedVariablesEffect) || effect.is(setPathParamsEffect),
+          (effect) => effect.is(setInspectedVariablesEffect) || effect.is(setPathParamsEffect),
         ),
       );
 
@@ -236,7 +239,9 @@ const interactiveHoverHandlers = EditorView.domEventHandlers({
 
     if (view.state.field(pathParamsEnabledField)) {
       const pathMatches = findPathParamMatches(line.text);
-      const pathHit = pathMatches.find((item) => offsetInLine >= item.from && offsetInLine <= item.to);
+      const pathHit = pathMatches.find(
+        (item) => offsetInLine >= item.from && offsetInLine <= item.to,
+      );
       if (pathHit) {
         const fromCoords = view.coordsAtPos(line.from + pathHit.from);
         const toCoords = view.coordsAtPos(line.from + pathHit.to);

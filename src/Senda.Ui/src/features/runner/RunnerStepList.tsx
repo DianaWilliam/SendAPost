@@ -1,19 +1,14 @@
 import { useMemo, useState } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  ChevronDown,
-  ChevronRight,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from 'lucide-react';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useRunnerStore } from '../../state/runnerStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { getMethodBadgeClasses } from '../../utils/formatters';
 import { StepRulesEditor } from './StepRulesEditor';
+import { useTranslation } from '../../i18n';
 
 export function RunnerStepList() {
+  const { t } = useTranslation();
   const workspace = useWorkspaceStore((s) => s.workspace);
   const dirtyDraftsById = useRequestEditorStore((s) => s.dirtyDraftsById);
 
@@ -47,7 +42,7 @@ export function RunnerStepList() {
   const effectiveAddId =
     selectedAddId && requestById.has(selectedAddId)
       ? selectedAddId
-      : requests[0]?.request.id ?? '';
+      : (requests[0]?.request.id ?? '');
 
   const toggleExpand = (draftId: string) => {
     setExpandedDraftIds((prev) => ({ ...prev, [draftId]: !prev[draftId] }));
@@ -57,16 +52,21 @@ export function RunnerStepList() {
     <section className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-          Steps ({steps.length})
+          {t('runner.stepsHeader', { count: steps.length })}
         </h2>
         <div className="flex items-center gap-1">
           <button
             type="button"
             disabled={isRunning || requests.length === 0}
-            onClick={() => addRequestSteps(requests.map((r) => r.request.id), false)}
+            onClick={() =>
+              addRequestSteps(
+                requests.map((r) => r.request.id),
+                false,
+              )
+            }
             className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 text-[11px] font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
           >
-            Add All
+            {t('runner.addAll')}
           </button>
           <button
             type="button"
@@ -74,21 +74,21 @@ export function RunnerStepList() {
             onClick={clearSteps}
             className="rounded border border-slate-800 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-400 hover:border-slate-700 hover:text-slate-200 disabled:opacity-50"
           >
-            Clear
+            {t('common.clear')}
           </button>
         </div>
       </div>
 
       <div className="mb-2.5 flex items-center gap-1.5">
         <select
-          aria-label="Select request to add"
+          aria-label={t('runner.selectRequestAria')}
           disabled={isRunning || requests.length === 0}
           value={effectiveAddId}
           onChange={(e) => setSelectedAddId(e.target.value)}
           className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-200 focus:border-blue-500 focus:outline-none disabled:opacity-50"
         >
           {requests.length === 0 ? (
-            <option value="">No requests in workspace</option>
+            <option value="">{t('runner.noRequestsInWorkspace')}</option>
           ) : (
             requests.map((item) => (
               <option key={item.request.id} value={item.request.id}>
@@ -104,13 +104,13 @@ export function RunnerStepList() {
           className="inline-flex shrink-0 items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
         >
           <Plus className="h-3.5 w-3.5" />
-          Add
+          {t('common.add')}
         </button>
       </div>
 
       {steps.length === 0 ? (
         <div className="rounded border border-dashed border-slate-800 bg-slate-950/40 px-3 py-4 text-center text-xs text-slate-500">
-          Add one or more requests to execute sequentially per iteration.
+          {t('runner.emptySteps')}
         </div>
       ) : (
         <div className="space-y-1.5">
@@ -129,7 +129,9 @@ export function RunnerStepList() {
                     type="button"
                     onClick={() => toggleExpand(step.draftId)}
                     className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-                    aria-label={expanded ? 'Collapse rules' : 'Expand rules'}
+                    aria-label={
+                      expanded ? t('runner.collapseRulesAria') : t('runner.expandRulesAria')
+                    }
                   >
                     {expanded ? (
                       <ChevronDown className="h-3.5 w-3.5" />
@@ -158,16 +160,16 @@ export function RunnerStepList() {
                     </>
                   ) : (
                     <span className="min-w-0 flex-1 truncate text-xs text-rose-300">
-                      Missing request ({step.requestId})
+                      {t('runner.missingRequest', { id: step.requestId })}
                     </span>
                   )}
 
                   {isDirty && (
                     <span
                       className="rounded border border-amber-500/40 bg-amber-500/10 px-1 py-0.5 text-[9px] font-medium text-amber-300"
-                      title="This request has unsaved edits in the Editor. Runner executes the saved workspace version."
+                      title={t('runner.unsavedTooltip')}
                     >
-                      unsaved
+                      {t('runner.unsavedBadge')}
                     </span>
                   )}
 
@@ -181,7 +183,7 @@ export function RunnerStepList() {
                       disabled={isRunning || index === 0}
                       onClick={() => moveStep(step.draftId, 'up')}
                       className="rounded p-0.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200 disabled:opacity-30"
-                      aria-label="Move step up"
+                      aria-label={t('runner.moveStepUpAria')}
                     >
                       <ArrowUp className="h-3 w-3" />
                     </button>
@@ -190,7 +192,7 @@ export function RunnerStepList() {
                       disabled={isRunning || index === steps.length - 1}
                       onClick={() => moveStep(step.draftId, 'down')}
                       className="rounded p-0.5 text-slate-500 hover:bg-slate-800 hover:text-slate-200 disabled:opacity-30"
-                      aria-label="Move step down"
+                      aria-label={t('runner.moveStepDownAria')}
                     >
                       <ArrowDown className="h-3 w-3" />
                     </button>
@@ -199,7 +201,7 @@ export function RunnerStepList() {
                       disabled={isRunning}
                       onClick={() => removeStep(step.draftId)}
                       className="rounded p-0.5 text-slate-500 hover:bg-rose-500/15 hover:text-rose-300 disabled:opacity-30"
-                      aria-label="Remove step"
+                      aria-label={t('runner.removeStepAria')}
                     >
                       <Trash2 className="h-3 w-3" />
                     </button>

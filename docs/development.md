@@ -8,24 +8,27 @@ Este documento cobre configuração do ambiente, modos de execução, flags do h
 
 ```text
 .
+├── .github/workflows/          # ci.yml (qualidade/E2E multiplataforma) e release.yml (releases por tag)
 ├── Directory.Build.props       # TargetFramework net10.0, Nullable, AnalysisLevel=latest-recommended
 ├── Directory.Packages.props    # Central Package Management (CPM)
 ├── Senda.slnx                  # Solution XML moderna (.NET 10)
-├── .editorconfig               # Estilo C# (Allman, file-scoped namespaces, 4 espaços, LF)
+├── .editorconfig               # Estilo C# (Allman, file-scoped namespaces, 4 espaços, LF) e TS/YAML (2 espaços)
 ├── scripts/
-│   └── publish.ps1             # Script interativo / CLI para build e publish multi-RID
+│   └── publish.ps1             # Script interativo / CLI multiplataforma para build e publish multi-RID
 ├── src/
 │   ├── Senda.Core/
 │   ├── Senda.Persistence/
 │   ├── Senda.Runner/
 │   ├── Senda.Application/
+│   ├── Senda.Cli/              # CLI headless (AssemblyName=senda)
 │   ├── Senda.Desktop/          # Recebe o build da UI em wwwroot/
-│   └── Senda.Ui/               # React 19 + Vite 6 + Tailwind v4
+│   └── Senda.Ui/               # React 19 + Vite + Tailwind v4 + Biome + Playwright E2E
 ├── tests/
 │   ├── Senda.Core.Tests/
 │   ├── Senda.Persistence.Tests/
 │   ├── Senda.Runner.Tests/
 │   ├── Senda.Application.Tests/
+│   ├── Senda.Cli.Tests/
 │   └── Senda.Desktop.Tests/
 └── docs/
 ```
@@ -79,14 +82,16 @@ Valores booleanos aceitos para flags/variáveis: `1`/`true`/`yes` e `0`/`false`/
 
 ---
 
-## 4. Build e Testes
+## 4. Build, Qualidade e Testes
 
 ### Backend (.NET 10)
 
 ```powershell
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
-dotnet build Senda.slnx --no-restore -m:1
-dotnet test Senda.slnx --no-build --no-restore -m:1
+dotnet format Senda.slnx --verify-no-changes
+dotnet build Senda.slnx --configuration Release -m:1
+dotnet test Senda.slnx --configuration Release --no-build -m:1
+dotnet run --project src/Senda.Cli --configuration Release --no-build -- --help
 ```
 
 > Em ambientes com pouca RAM (ex.: 16 GB), prefira `-m:1` para evitar múltiplos compiladores pesados em paralelo. Se ocorrer bloqueio transitório de DLL em `obj/` (`CS2012`), execute `dotnet build-server shutdown` e repita o build.
@@ -95,43 +100,71 @@ dotnet test Senda.slnx --no-build --no-restore -m:1
 
 ```powershell
 cd src/Senda.Ui
+npm run lint        # biome check src e2e
 npm run typecheck   # tsc --noEmit
 npm run test        # vitest run
 npm run build       # tsc --noEmit && vite build -> src/Senda.Desktop/wwwroot/
 ```
 
+Após `npm run build`, `src/Senda.Desktop/wwwroot/assets/mock-bridge-*.js` deve ser gerado como chunk isolado e **não** deve ser referenciado em `src/Senda.Desktop/wwwroot/index.html` nem em `src/Senda.Desktop/wwwroot/assets/index-*.js` (verificado automaticamente no CI).
+
+### Testes E2E (Playwright)
+
+Os testes E2E em `src/Senda.Ui/e2e/*.spec.ts` executam a UI compilada (`vite preview` na porta `4173`) usando o `MockBackendBridge`:
+
+```powershell
+cd src/Senda.Ui
+npx playwright install chromium   # apenas na primeira vez (ou --with-deps no Linux)
+npm run test:e2e
+```
+
 ---
 
-## 5. Publicação Multiplataforma (`scripts/publish.ps1`)
+## 5. Publicação Multiplataforma e CI/CD
 
-O script [publish.ps1](../scripts/publish.ps1) suporta os runtimes `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` e `osx-arm64`.
+### Script local (`scripts/publish.ps1`)
 
-### Modo interativo (menu no terminal)
+O script [publish.ps1](../scripts/publish.ps1) funciona em Windows PowerShell 5.1 e PowerShell 7 (`pwsh` no Windows, Linux e macOS) para os runtimes `win-x64`, `win-arm64`, `linux-x64`, `linux-arm64`, `osx-x64` e `osx-arm64`.
+
+#### Modo interativo (menu no terminal)
 
 ```powershell
 .\scripts\publish.ps1
 ```
 
-### Modo não interativo (CI / linha de comando)
+#### Modo não interativo (CI / linha de comando)
 
 ```powershell
-# Windows x64 self-contained + .zip
-.\scripts\publish.ps1 -NonInteractive -Runtimes win-x64 -SelfContained -Zip
+# Windows x64 self-contained + .zip (Desktop e CLI)
+.\scripts\publish.ps1 -NonInteractive -Runtimes win-x64 -Targets desktop,cli -Version 1.0.0 -SelfContained -Zip
 
-# Múltiplos runtimes com testes e limpeza prévia
-.\scripts\publish.ps1 -NonInteractive -Runtimes win-x64,linux-x64 -SelfContained -RunTests -Clean -Zip
+# Linux x64 com testes, limpeza prévia e pacote .tar.gz
+pwsh ./scripts/publish.ps1 -NonInteractive -Runtimes linux-x64 -Targets desktop,cli -Version 1.0.0-rc.1 -SelfContained -RunTests -Clean -Zip
 ```
 
 Parâmetros principais:
 - `-Runtimes` (alias `-Runtime`): um ou mais RIDs alvo.
+- `-Targets` (alias `-Target`): `desktop`, `cli` ou ambos (`@('desktop', 'cli')` por padrão). Cada alvo é publicado em subdiretório isolado (`<OutputDir>/<rid>/desktop` e `<OutputDir>/<rid>/cli`).
+- `-Version`: versão semver aplicada em `InformationalVersion` (e parte numérica `Major.Minor.Patch` aplicada em `Version`, preservando tags prerelease como `1.0.0-rc.1`). Padrão: `0.1.0`.
 - `-Configuration`: `Release` (padrão) ou `Debug`.
-- `-SelfContained`: inclui o runtime .NET no pacote.
-- `-OutputDir`: pasta base de saída (padrão: `artifacts\publish`).
-- `-SkipUiBuild`: pula `npm run build` (falha se `src\Senda.Desktop\wwwroot\index.html` não existir).
+- `-SelfContained`: inclui o runtime .NET no pacote (`Senda.Desktop` é publicado em diretório — nunca single-file — para manter compatibilidade com `Photino.NET` e `wwwroot/`).
+- `-OutputDir`: pasta base de saída (padrão: `artifacts/publish`).
+- `-SkipUiBuild`: pula `npm run build` (falha se `desktop` estiver nos alvos e `src/Senda.Desktop/wwwroot/index.html` não existir).
 - `-RunTests`: executa Vitest e `dotnet test` antes de publicar.
-- `-Clean`: limpa a pasta do RID antes de publicar.
-- `-Zip`: gera `senda-<rid>-<mode>.zip`.
+- `-Clean`: limpa a pasta `<OutputDir>/<rid>/<target>` antes de publicar.
+- `-Zip`: empacota cada alvo em `$OutputDir` como `sendapost-desktop-<version>-<rid>.(zip|tar.gz)` e `senda-cli-<version>-<rid>.(zip|tar.gz)` (`.zip` em `win-*`, `.tar.gz` em `linux-*`/`osx-*`).
 - `-NoRestore`: adiciona `--no-restore` ao `dotnet publish`.
+
+### Workflows GitHub Actions
+
+- **CI ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)):** executado em `push` e `pull_request` para `master`, com:
+  - `dotnet-format-and-quality`: `dotnet format Senda.slnx --verify-no-changes`.
+  - `dotnet-build-and-test`: matriz `[ubuntu-latest, windows-latest, macos-latest]` com build `Release`, testes e smoke test da CLI (`--help`).
+  - `ui-quality-and-e2e`: Biome (`lint`), `typecheck`, Vitest, `build`, checagem automática do isolamento de `mock-bridge-*.js` e E2E com Playwright Chromium.
+- **Release ([`.github/workflows/release.yml`](../.github/workflows/release.yml)):** acionado por tags `v*` (ou manualmente via `workflow_dispatch`):
+  - Compila `Senda.Ui` uma única vez (`build-ui`).
+  - Empacota `Senda.Desktop` e `Senda.Cli` para `win-x64`, `linux-x64`, `osx-arm64` e `osx-x64`.
+  - Gera `SHA256SUMS.txt` e publica o GitHub Release com notas automáticas (marcando automaticamente como `prerelease` quando a tag contém `-`, como `v1.0.0-rc.1`).
 
 ---
 
@@ -144,7 +177,9 @@ Parâmetros principais:
   - Fazer cache de `JsonSerializerOptions` em campos `static readonly` (evita `CA1869`).
   - Sempre garantir `Dispose()` de `HttpMessageInvoker`, `SocketsHttpHandler`, `CancellationTokenSource` e `SemaphoreSlim` (`CA2000`).
 - **TypeScript / React (`src/Senda.Ui`):**
-  - TypeScript estrito, indentação de 2 espaços, tema escuro Tailwind `slate-950`.
+  - TypeScript estrito, formatação e lint validados pelo **Biome** (`src/Senda.Ui/biome.json`: 2 espaços, aspas simples, largura 100), tema escuro Tailwind `slate-950`.
+  - Strings visíveis ao usuário devem usar o motor i18n tipado em `src/Senda.Ui/src/i18n/` (`en.ts` e `ptBR.ts`, validados por `i18n.test.ts`).
+  - Contratos IPC em `src/Senda.Ui/src/ipc/types.ts` precisam manter paridade 1:1 com `Senda.Application` (validada por `IpcContractSyncTests`).
   - Manter gráficos do módulo Load Test em SVG nativo para não inflar ainda mais o bundle JS.
 - **Git & Segurança:**
   - Nunca commitar `.senda.local/`, tokens, segredos ou connection strings.

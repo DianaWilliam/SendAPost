@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 
 export function ConfirmWorkspaceActionModal() {
+  const { t } = useTranslation();
   const pendingAction = useUiStore((s) => s.pendingWorkspaceAction);
   const setPendingAction = useUiStore((s) => s.setPendingWorkspaceAction);
 
@@ -61,19 +63,19 @@ export function ConfirmWorkspaceActionModal() {
     >
       <div
         role="dialog"
-        aria-label="Unsaved Changes"
+        aria-label={t('workspace.unsavedChangesAria')}
         className="w-full max-w-md overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-amber-200">
             <AlertTriangle className="h-4 w-4 text-amber-400" />
-            Unsaved Changes ({dirtyCount})
+            {t('workspace.unsavedChangesTitle', { count: dirtyCount })}
           </div>
           <button
             type="button"
             onClick={() => setPendingAction(null)}
             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-            aria-label="Cancel"
+            aria-label={t('common.cancel')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -82,8 +84,8 @@ export function ConfirmWorkspaceActionModal() {
         <div className="space-y-4 p-4 text-xs text-slate-300">
           <p>
             {pendingAction.kind === 'close'
-              ? 'You have unsaved request changes. Save them before closing this workspace?'
-              : `You have unsaved request changes. Save them before switching to "${pendingAction.name}"?`}
+              ? t('workspace.confirmCloseLong')
+              : t('workspace.confirmSwitchLong', { name: pendingAction.name })}
           </p>
 
           <div className="flex items-center justify-end gap-2">
@@ -92,21 +94,25 @@ export function ConfirmWorkspaceActionModal() {
               onClick={() => setPendingAction(null)}
               className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 font-medium text-slate-300 hover:bg-slate-700"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="button"
               onClick={() => void runAction('discard')}
               className="rounded-md bg-rose-600 px-3 py-1.5 font-medium text-white hover:bg-rose-500"
             >
-              {pendingAction.kind === 'close' ? 'Discard & Close' : 'Discard & Switch'}
+              {pendingAction.kind === 'close'
+                ? t('workspace.discardAndClose')
+                : t('workspace.discardAndSwitch')}
             </button>
             <button
               type="button"
               onClick={() => void runAction('save')}
               className="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500"
             >
-              {pendingAction.kind === 'close' ? 'Save All & Close' : 'Save All & Switch'}
+              {pendingAction.kind === 'close'
+                ? t('workspace.saveAllAndClose')
+                : t('workspace.saveAllAndSwitch')}
             </button>
           </div>
         </div>

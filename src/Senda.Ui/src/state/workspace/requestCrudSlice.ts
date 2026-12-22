@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/translator';
 import { sendaClient } from '../../ipc/client';
 import type { RequestDto } from '../../ipc/types';
 import { extractErrorMessage } from '../../utils/formatters';
@@ -54,19 +55,23 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
     }
   },
 
-  createRequest: async (folderRelativePath = null, name = 'New Request') => {
+  createRequest: async (folderRelativePath = null, name) => {
     const workspace = get().workspace;
     if (!workspace) {
       return;
     }
 
+    const defaultName = translate(
+      useSettingsStore.getState().settings.language,
+      'request.defaultName',
+    );
     const normalizedFolder = folderRelativePath
       ? normalizeCollectionFolderPath(folderRelativePath) || null
       : null;
 
     const newRequest: RequestDto = {
       id: crypto.randomUUID(),
-      name: name.trim() || 'New Request',
+      name: (name ?? defaultName).trim() || defaultName,
       method: 'GET',
       urlTemplate: '',
       queryParams: [],
@@ -101,19 +106,28 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
     useRequestEditorStore.getState().openEphemeralDraft(cloned, folderRelativePath);
     useTabsStore.getState().openTab(cloned.id);
     set({ selectedRequestPath: null });
-    useUiStore.getState().addToast('info', `Duplicated "${existing.request.name}" as unsaved draft.`);
+    useUiStore.getState().addToast(
+      'info',
+      translate(useSettingsStore.getState().settings.language, 'request.toastDuplicated', {
+        name: existing.request.name,
+      }),
+    );
   },
 
   importCurlCommand: async (curlCommand, mode = 'newTab') => {
     const workspace = get().workspace;
+    const language = useSettingsStore.getState().settings.language;
     if (!workspace) {
-      return { ok: false, errorMessage: 'No workspace is open.' };
+      return {
+        ok: false,
+        errorMessage: translate(language, 'workspace.toastNoOpen'),
+      };
     }
 
     try {
       const result = await sendaClient.request.importCurl({ curlCommand });
       if (!result.isSuccess || !result.request) {
-        const message = result.errorMessage ?? 'Failed to import cURL command.';
+        const message = result.errorMessage ?? translate(language, 'request.toastImportCurlFailed');
         useUiStore.getState().addToast('error', message);
         return { ok: false, errorMessage: message, warnings: result.warnings };
       }
@@ -136,7 +150,12 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
       }
 
       useUiStore.getState().setActiveView('editor');
-      useUiStore.getState().addToast('success', `Imported "${result.request.name}" from cURL.`);
+      useUiStore
+        .getState()
+        .addToast(
+          'success',
+          translate(language, 'request.toastImportedCurl', { name: result.request.name }),
+        );
       if (result.warnings.length > 0) {
         useUiStore.getState().addToast('info', result.warnings[0]);
       }
@@ -149,9 +168,10 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
   },
 
   createFolder: async (parentFolderRelativePath, folderName) => {
+    const language = useSettingsStore.getState().settings.language;
     const trimmed = folderName.trim();
     if (!trimmed) {
-      useUiStore.getState().addToast('error', 'Folder name cannot be empty.');
+      useUiStore.getState().addToast('error', translate(language, 'sidebar.toastFolderEmpty'));
       return;
     }
 
@@ -174,7 +194,9 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
         workspace: saved.snapshot,
         isSaving: false,
       });
-      useUiStore.getState().addToast('success', `Created folder "${trimmed}".`);
+      useUiStore
+        .getState()
+        .addToast('success', translate(language, 'sidebar.toastFolderCreated', { name: trimmed }));
     } catch (error) {
       set({ isSaving: false });
       useUiStore.getState().addToast('error', extractErrorMessage(error));
@@ -198,14 +220,14 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
     const editorState = useRequestEditorStore.getState();
     const isActive = editorState.draft?.id === requestId;
     const dirtyEntry = editorState.dirtyDraftsById[requestId];
-    const targetDraft = isActive ? editorState.draft : dirtyEntry?.draft ?? null;
+    const targetDraft = isActive ? editorState.draft : (dirtyEntry?.draft ?? null);
     const existingRelativePath = isActive
       ? editorState.sourceRelativePath
-      : dirtyEntry?.sourceRelativePath ?? null;
+      : (dirtyEntry?.sourceRelativePath ?? null);
     const isEphemeral = isActive ? editorState.isEphemeral : Boolean(dirtyEntry?.isEphemeral);
     const defaultFolder = isActive
       ? editorState.defaultFolderRelativePath
-      : dirtyEntry?.defaultFolderRelativePath ?? null;
+      : (dirtyEntry?.defaultFolderRelativePath ?? null);
 
     if (!targetDraft) {
       return false;
@@ -252,7 +274,12 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
         .getState()
         .markSaved(saved.relativePath, persisted?.request ?? effectiveRequest);
 
-      useUiStore.getState().addToast('success', 'Request saved.');
+      useUiStore
+        .getState()
+        .addToast(
+          'success',
+          translate(useSettingsStore.getState().settings.language, 'request.toastSaved'),
+        );
       return true;
     } catch (error) {
       set({ isSaving: false });
@@ -309,7 +336,7 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
 
     const nextActiveId = useTabsStore.getState().closeTabImmediate(requestId);
     const nextPersisted = nextActiveId
-      ? get().workspace?.requests.find((r) => r.request.id === nextActiveId) ?? null
+      ? (get().workspace?.requests.find((r) => r.request.id === nextActiveId) ?? null)
       : null;
 
     if (nextPersisted) {
@@ -342,7 +369,7 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
     }
 
     const nextPersisted = nextActiveId
-      ? get().workspace?.requests.find((r) => r.request.id === nextActiveId) ?? null
+      ? (get().workspace?.requests.find((r) => r.request.id === nextActiveId) ?? null)
       : null;
 
     if (nextPersisted) {
@@ -356,19 +383,18 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
     }
 
     if (skippedDirtyCount > 0) {
+      const language = useSettingsStore.getState().settings.language;
+      const key =
+        skippedDirtyCount === 1 ? 'tabs.toastKeptUnsavedSingular' : 'tabs.toastKeptUnsavedPlural';
       useUiStore
         .getState()
-        .addToast(
-          'info',
-          `Kept ${skippedDirtyCount} unsaved tab${skippedDirtyCount === 1 ? '' : 's'} open.`,
-        );
+        .addToast('info', translate(language, key, { count: skippedDirtyCount }));
     }
   },
 
   deleteRequest: async (relativePath) => {
-    const deletedRequestId = get().workspace?.requests.find(
-      (r) => r.relativePath === relativePath,
-    )?.request.id;
+    const deletedRequestId = get().workspace?.requests.find((r) => r.relativePath === relativePath)
+      ?.request.id;
 
     set({ isSaving: true });
     try {
@@ -388,7 +414,7 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
 
       if (activePath === relativePath) {
         const nextPersisted = nextActiveTabId
-          ? result.snapshot.requests.find((r) => r.request.id === nextActiveTabId) ?? null
+          ? (result.snapshot.requests.find((r) => r.request.id === nextActiveTabId) ?? null)
           : null;
         nextSelectedPath = nextPersisted?.relativePath ?? null;
         if (nextPersisted) {
@@ -403,7 +429,12 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
         selectedRequestPath: nextSelectedPath,
         isSaving: false,
       });
-      useUiStore.getState().addToast('info', 'Request deleted.');
+      useUiStore
+        .getState()
+        .addToast(
+          'info',
+          translate(useSettingsStore.getState().settings.language, 'request.toastDeleted'),
+        );
     } catch (error) {
       set({ isSaving: false });
       useUiStore.getState().addToast('error', extractErrorMessage(error));
@@ -445,9 +476,14 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
       });
 
       useRequestEditorStore.getState().applyMoveToRequest(existing.request.id, moved.relativePath);
-      useUiStore
-        .getState()
-        .addToast('success', `Moved "${existing.request.name}" to ${targetFolder || 'root'}.`);
+      const language = useSettingsStore.getState().settings.language;
+      useUiStore.getState().addToast(
+        'success',
+        translate(language, 'request.toastMoved', {
+          name: existing.request.name,
+          folder: targetFolder || translate(language, 'request.rootFolderName'),
+        }),
+      );
     } catch (error) {
       set({ isSaving: false });
       useUiStore.getState().addToast('error', extractErrorMessage(error));
@@ -509,13 +545,20 @@ export const createRequestCrudSlice: WorkspaceSliceCreator<RequestCrudSlice> = (
           .getState()
           .applyRenameToRequest(requestId, saved.relativePath, trimmed);
       } else if (isActive) {
-        const persisted = saved.snapshot.requests.find((r) => r.relativePath === saved.relativePath);
+        const persisted = saved.snapshot.requests.find(
+          (r) => r.relativePath === saved.relativePath,
+        );
         if (persisted) {
           useRequestEditorStore.getState().markSaved(saved.relativePath, persisted.request);
         }
       }
 
-      useUiStore.getState().addToast('success', `Renamed to "${trimmed}".`);
+      useUiStore.getState().addToast(
+        'success',
+        translate(useSettingsStore.getState().settings.language, 'request.toastRenamed', {
+          name: trimmed,
+        }),
+      );
     } catch (error) {
       set({ isSaving: false });
       useUiStore.getState().addToast('error', extractErrorMessage(error));

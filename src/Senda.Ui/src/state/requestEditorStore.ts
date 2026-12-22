@@ -77,6 +77,7 @@ function normalizeRequestDraft(request: RequestDto): RequestDto {
     variables: cloned.variables ?? [],
     body: cloned.body ?? { type: 'none' },
     transport: cloned.transport ?? null,
+    auth: cloned.auth ?? null,
   };
 }
 
@@ -739,7 +740,7 @@ export const useRequestEditorStore = create<RequestEditorState>((set, get) => ({
   cancelActiveExecution: async () => {
     const requestId = get().draft?.id;
     const executionId = requestId
-      ? get().executionsByRequestId[requestId]?.activeExecutionId ?? null
+      ? (get().executionsByRequestId[requestId]?.activeExecutionId ?? null)
       : null;
     if (!executionId) {
       return;

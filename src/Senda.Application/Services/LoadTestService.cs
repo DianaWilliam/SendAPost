@@ -463,20 +463,20 @@ public sealed class LoadTestService : ILoadTestService
                 switch (loadEvent)
                 {
                     case LoadTestTickEvent tick:
-                    {
-                        LoadTestTickEventDto dto = ToDto(tick);
-                        record.RecordTick(dto);
-                        EmitNotification(IpcEventNames.LoadTestTick, dto);
-                        break;
-                    }
+                        {
+                            LoadTestTickEventDto dto = ToDto(tick);
+                            record.RecordTick(dto);
+                            EmitNotification(IpcEventNames.LoadTestTick, dto);
+                            break;
+                        }
 
                     case LoadTestCompletedEvent completed:
-                    {
-                        terminalSummary = ToDto(completed.Summary);
-                        terminalStatus = RunnerStepRuleParser.ToStatusName(completed.Summary.Status);
-                        terminalError = completed.Summary.ErrorMessage;
-                        break;
-                    }
+                        {
+                            terminalSummary = ToDto(completed.Summary);
+                            terminalStatus = RunnerStepRuleParser.ToStatusName(completed.Summary.Status);
+                            terminalError = completed.Summary.ErrorMessage;
+                            break;
+                        }
                 }
             }
         }

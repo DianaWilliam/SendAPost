@@ -21,9 +21,10 @@ interface TabsState {
     dirtyIds: ReadonlySet<string>,
   ) => { nextActiveId: string | null; skippedDirtyCount: number };
   closeSavedTabs: (dirtyIds: ReadonlySet<string>) => { nextActiveId: string | null };
-  closeAllTabs: (
-    dirtyIds: ReadonlySet<string>,
-  ) => { nextActiveId: string | null; skippedDirtyCount: number };
+  closeAllTabs: (dirtyIds: ReadonlySet<string>) => {
+    nextActiveId: string | null;
+    skippedDirtyCount: number;
+  };
   cycleTab: (delta: -1 | 1) => string | null;
   reconcileWithWorkspace: (
     snapshot: WorkspaceSnapshotDto,
@@ -174,7 +175,7 @@ export const useTabsStore = create<TabsState>((set, get) => ({
       ? keepRequestId
       : activeTabId && nextTabs.includes(activeTabId)
         ? activeTabId
-        : nextTabs[0] ?? null;
+        : (nextTabs[0] ?? null);
 
     set({
       openTabIds: nextTabs,
@@ -189,7 +190,7 @@ export const useTabsStore = create<TabsState>((set, get) => ({
     const { workspaceRootPath, openTabIds, activeTabId } = get();
     const nextTabs = openTabIds.filter((id) => dirtyIds.has(id));
     const nextActiveId =
-      activeTabId && nextTabs.includes(activeTabId) ? activeTabId : nextTabs[0] ?? null;
+      activeTabId && nextTabs.includes(activeTabId) ? activeTabId : (nextTabs[0] ?? null);
 
     set({
       openTabIds: nextTabs,
@@ -205,7 +206,7 @@ export const useTabsStore = create<TabsState>((set, get) => ({
     const nextTabs = openTabIds.filter((id) => dirtyIds.has(id));
     const skippedDirtyCount = nextTabs.length;
     const nextActiveId =
-      activeTabId && nextTabs.includes(activeTabId) ? activeTabId : nextTabs[0] ?? null;
+      activeTabId && nextTabs.includes(activeTabId) ? activeTabId : (nextTabs[0] ?? null);
 
     set({
       openTabIds: nextTabs,
@@ -224,9 +225,7 @@ export const useTabsStore = create<TabsState>((set, get) => ({
 
     const currentIdx = activeTabId ? openTabIds.indexOf(activeTabId) : -1;
     const nextIdx =
-      currentIdx === -1
-        ? 0
-        : (currentIdx + delta + openTabIds.length) % openTabIds.length;
+      currentIdx === -1 ? 0 : (currentIdx + delta + openTabIds.length) % openTabIds.length;
     const nextActiveId = openTabIds[nextIdx];
 
     set({ activeTabId: nextActiveId });

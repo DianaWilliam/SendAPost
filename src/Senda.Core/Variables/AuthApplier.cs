@@ -77,78 +77,78 @@ public static class AuthApplier
         switch (auth.Type)
         {
             case AuthType.Bearer:
-            {
-                if (!HasHeader(existingHeaders, "Authorization"))
                 {
-                    string prefix = string.IsNullOrWhiteSpace(auth.Prefix) ? "Bearer" : Resolve(auth.Prefix);
-                    string token = Resolve(auth.Token, forceSecretMask: true);
-                    headers.Add(new KeyValuePair<string, string>("Authorization", $"{prefix} {token}".Trim()));
+                    if (!HasHeader(existingHeaders, "Authorization"))
+                    {
+                        string prefix = string.IsNullOrWhiteSpace(auth.Prefix) ? "Bearer" : Resolve(auth.Prefix);
+                        string token = Resolve(auth.Token, forceSecretMask: true);
+                        headers.Add(new KeyValuePair<string, string>("Authorization", $"{prefix} {token}".Trim()));
+                    }
+                    break;
                 }
-                break;
-            }
 
             case AuthType.Basic:
-            {
-                if (!HasHeader(existingHeaders, "Authorization"))
                 {
-                    string user = Resolve(auth.Username);
-                    if (maskSecrets)
+                    if (!HasHeader(existingHeaders, "Authorization"))
                     {
-                        _ = Resolve(auth.Password, forceSecretMask: true);
-                        headers.Add(new KeyValuePair<string, string>("Authorization", $"Basic {DefaultMask}"));
+                        string user = Resolve(auth.Username);
+                        if (maskSecrets)
+                        {
+                            _ = Resolve(auth.Password, forceSecretMask: true);
+                            headers.Add(new KeyValuePair<string, string>("Authorization", $"Basic {DefaultMask}"));
+                        }
+                        else
+                        {
+                            string pass = Resolve(auth.Password);
+                            string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{pass}"));
+                            headers.Add(new KeyValuePair<string, string>("Authorization", $"Basic {encoded}"));
+                        }
                     }
-                    else
-                    {
-                        string pass = Resolve(auth.Password);
-                        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{pass}"));
-                        headers.Add(new KeyValuePair<string, string>("Authorization", $"Basic {encoded}"));
-                    }
+                    break;
                 }
-                break;
-            }
 
             case AuthType.ApiKey:
-            {
-                string key = Resolve(auth.Key);
-                if (!string.IsNullOrWhiteSpace(key))
                 {
-                    string value = Resolve(auth.Value, forceSecretMask: true);
-                    if (auth.Placement == ApiKeyPlacement.Query)
+                    string key = Resolve(auth.Key);
+                    if (!string.IsNullOrWhiteSpace(key))
                     {
-                        if (!HasKey(existingQueryParams, key))
+                        string value = Resolve(auth.Value, forceSecretMask: true);
+                        if (auth.Placement == ApiKeyPlacement.Query)
                         {
-                            queryParams.Add(new KeyValuePair<string, string>(key, value));
+                            if (!HasKey(existingQueryParams, key))
+                            {
+                                queryParams.Add(new KeyValuePair<string, string>(key, value));
+                            }
+                        }
+                        else
+                        {
+                            if (!HasHeader(existingHeaders, key))
+                            {
+                                headers.Add(new KeyValuePair<string, string>(key, value));
+                            }
                         }
                     }
-                    else
-                    {
-                        if (!HasHeader(existingHeaders, key))
-                        {
-                            headers.Add(new KeyValuePair<string, string>(key, value));
-                        }
-                    }
+                    break;
                 }
-                break;
-            }
 
             case AuthType.OAuth2ClientCredentials:
-            {
-                if (!HasHeader(existingHeaders, "Authorization"))
                 {
-                    _ = Resolve(auth.TokenUrl);
-                    string clientId = Resolve(auth.ClientId);
-                    _ = Resolve(auth.ClientSecret, forceSecretMask: true);
-                    _ = Resolve(auth.Scope);
-                    _ = Resolve(auth.Audience);
+                    if (!HasHeader(existingHeaders, "Authorization"))
+                    {
+                        _ = Resolve(auth.TokenUrl);
+                        string clientId = Resolve(auth.ClientId);
+                        _ = Resolve(auth.ClientSecret, forceSecretMask: true);
+                        _ = Resolve(auth.Scope);
+                        _ = Resolve(auth.Audience);
 
-                    string placeholder = maskSecrets
-                        ? $"Bearer <oauth2:{DefaultMask}>"
-                        : $"Bearer <oauth2:{clientId}>";
-                    headers.Add(new KeyValuePair<string, string>("Authorization", placeholder));
-                    warnings.Add("OAuth2 token is fetched at execution time and is not requested during preview or cURL export.");
+                        string placeholder = maskSecrets
+                            ? $"Bearer <oauth2:{DefaultMask}>"
+                            : $"Bearer <oauth2:{clientId}>";
+                        headers.Add(new KeyValuePair<string, string>("Authorization", placeholder));
+                        warnings.Add("OAuth2 token is fetched at execution time and is not requested during preview or cURL export.");
+                    }
+                    break;
                 }
-                break;
-            }
         }
 
         return new AuthApplicationResult(

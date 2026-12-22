@@ -81,15 +81,78 @@ export const THRESHOLD_METRIC_OPTIONS: Array<{
   defaultValue: number;
   lowerIsBetter: boolean;
 }> = [
-  { value: 'latencyP50Ms', label: 'Latency p50', unit: 'ms', defaultOperator: 'lessThan', defaultValue: 200, lowerIsBetter: true },
-  { value: 'latencyP90Ms', label: 'Latency p90', unit: 'ms', defaultOperator: 'lessThan', defaultValue: 400, lowerIsBetter: true },
-  { value: 'latencyP95Ms', label: 'Latency p95', unit: 'ms', defaultOperator: 'lessThan', defaultValue: 500, lowerIsBetter: true },
-  { value: 'latencyP99Ms', label: 'Latency p99', unit: 'ms', defaultOperator: 'lessThan', defaultValue: 1000, lowerIsBetter: true },
-  { value: 'latencyAvgMs', label: 'Latency avg', unit: 'ms', defaultOperator: 'lessThan', defaultValue: 250, lowerIsBetter: true },
-  { value: 'latencyMaxMs', label: 'Latency max', unit: 'ms', defaultOperator: 'lessThan', defaultValue: 2000, lowerIsBetter: true },
-  { value: 'errorRatePct', label: 'Error rate', unit: '%', defaultOperator: 'lessThan', defaultValue: 1, lowerIsBetter: true },
-  { value: 'rpsAvg', label: 'Avg RPS', unit: 'req/s', defaultOperator: 'greaterThanOrEqual', defaultValue: 10, lowerIsBetter: false },
-  { value: 'checksPassRatePct', label: 'Checks pass rate', unit: '%', defaultOperator: 'greaterThanOrEqual', defaultValue: 99, lowerIsBetter: false },
+  {
+    value: 'latencyP50Ms',
+    label: 'Latency p50',
+    unit: 'ms',
+    defaultOperator: 'lessThan',
+    defaultValue: 200,
+    lowerIsBetter: true,
+  },
+  {
+    value: 'latencyP90Ms',
+    label: 'Latency p90',
+    unit: 'ms',
+    defaultOperator: 'lessThan',
+    defaultValue: 400,
+    lowerIsBetter: true,
+  },
+  {
+    value: 'latencyP95Ms',
+    label: 'Latency p95',
+    unit: 'ms',
+    defaultOperator: 'lessThan',
+    defaultValue: 500,
+    lowerIsBetter: true,
+  },
+  {
+    value: 'latencyP99Ms',
+    label: 'Latency p99',
+    unit: 'ms',
+    defaultOperator: 'lessThan',
+    defaultValue: 1000,
+    lowerIsBetter: true,
+  },
+  {
+    value: 'latencyAvgMs',
+    label: 'Latency avg',
+    unit: 'ms',
+    defaultOperator: 'lessThan',
+    defaultValue: 250,
+    lowerIsBetter: true,
+  },
+  {
+    value: 'latencyMaxMs',
+    label: 'Latency max',
+    unit: 'ms',
+    defaultOperator: 'lessThan',
+    defaultValue: 2000,
+    lowerIsBetter: true,
+  },
+  {
+    value: 'errorRatePct',
+    label: 'Error rate',
+    unit: '%',
+    defaultOperator: 'lessThan',
+    defaultValue: 1,
+    lowerIsBetter: true,
+  },
+  {
+    value: 'rpsAvg',
+    label: 'Avg RPS',
+    unit: 'req/s',
+    defaultOperator: 'greaterThanOrEqual',
+    defaultValue: 10,
+    lowerIsBetter: false,
+  },
+  {
+    value: 'checksPassRatePct',
+    label: 'Checks pass rate',
+    unit: '%',
+    defaultOperator: 'greaterThanOrEqual',
+    defaultValue: 99,
+    lowerIsBetter: false,
+  },
 ];
 
 export const THRESHOLD_OPERATOR_OPTIONS: Array<{ value: LoadThresholdOperator; symbol: string }> = [
@@ -261,7 +324,9 @@ export function validateLoadTestConfig(
       profile.durationSeconds < LOAD_LIMITS.minDurationSeconds ||
       profile.durationSeconds > LOAD_LIMITS.maxDurationSeconds
     ) {
-      errors.push(`Duration must be between ${LOAD_LIMITS.minDurationSeconds} and ${LOAD_LIMITS.maxDurationSeconds}s.`);
+      errors.push(
+        `Duration must be between ${LOAD_LIMITS.minDurationSeconds} and ${LOAD_LIMITS.maxDurationSeconds}s.`,
+      );
     }
     if (profile.vus > vuWarning) {
       warnings.push(`High load (${profile.vus} VUs) exceeds warning threshold (${vuWarning} VUs).`);
@@ -273,11 +338,15 @@ export function validateLoadTestConfig(
       profile.vus < LOAD_LIMITS.minVus ||
       profile.vus > LOAD_LIMITS.maxVus
     ) {
-      errors.push(`Start and Target VUs must be between ${LOAD_LIMITS.minVus} and ${LOAD_LIMITS.maxVus}.`);
+      errors.push(
+        `Start and Target VUs must be between ${LOAD_LIMITS.minVus} and ${LOAD_LIMITS.maxVus}.`,
+      );
     }
     const total = profile.rampUpSeconds + profile.holdSeconds;
     if (total < LOAD_LIMITS.minDurationSeconds || total > LOAD_LIMITS.maxDurationSeconds) {
-      errors.push(`Total duration (ramp + hold) must be between 1 and ${LOAD_LIMITS.maxDurationSeconds}s.`);
+      errors.push(
+        `Total duration (ramp + hold) must be between 1 and ${LOAD_LIMITS.maxDurationSeconds}s.`,
+      );
     }
     if (Math.max(profile.startVus, profile.vus) > vuWarning) {
       warnings.push(`Peak VUs above ${vuWarning} may impact local machine resources.`);
@@ -309,8 +378,13 @@ export function validateLoadTestConfig(
       }
     }
   } else if (profile.kind === 'targetRps') {
-    if (profile.targetRps < LOAD_LIMITS.minTargetRps || profile.targetRps > LOAD_LIMITS.maxTargetRps) {
-      errors.push(`Target RPS must be between ${LOAD_LIMITS.minTargetRps} and ${LOAD_LIMITS.maxTargetRps}.`);
+    if (
+      profile.targetRps < LOAD_LIMITS.minTargetRps ||
+      profile.targetRps > LOAD_LIMITS.maxTargetRps
+    ) {
+      errors.push(
+        `Target RPS must be between ${LOAD_LIMITS.minTargetRps} and ${LOAD_LIMITS.maxTargetRps}.`,
+      );
     }
     if (profile.maxVusLimit < LOAD_LIMITS.minVus || profile.maxVusLimit > LOAD_LIMITS.maxVus) {
       errors.push(`Max VUs limit must be between ${LOAD_LIMITS.minVus} and ${LOAD_LIMITS.maxVus}.`);
@@ -319,10 +393,14 @@ export function validateLoadTestConfig(
       profile.durationSeconds < LOAD_LIMITS.minDurationSeconds ||
       profile.durationSeconds > LOAD_LIMITS.maxDurationSeconds
     ) {
-      errors.push(`Duration must be between ${LOAD_LIMITS.minDurationSeconds} and ${LOAD_LIMITS.maxDurationSeconds}s.`);
+      errors.push(
+        `Duration must be between ${LOAD_LIMITS.minDurationSeconds} and ${LOAD_LIMITS.maxDurationSeconds}s.`,
+      );
     }
     if (profile.targetRps > rpsWarning) {
-      warnings.push(`High target rate (${profile.targetRps} RPS) exceeds warning threshold (${rpsWarning} RPS).`);
+      warnings.push(
+        `High target rate (${profile.targetRps} RPS) exceeds warning threshold (${rpsWarning} RPS).`,
+      );
     }
   }
 

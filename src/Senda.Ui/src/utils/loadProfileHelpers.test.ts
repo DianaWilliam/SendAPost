@@ -16,7 +16,13 @@ describe('loadProfileHelpers', () => {
       { sec: 30, value: 10 },
     ]);
 
-    const ramp = { ...createDefaultProfile('rampUp'), startVus: 2, vus: 20, rampUpSeconds: 10, holdSeconds: 15 };
+    const ramp = {
+      ...createDefaultProfile('rampUp'),
+      startVus: 2,
+      vus: 20,
+      rampUpSeconds: 10,
+      holdSeconds: 15,
+    };
     expect(computeProfileDurationSeconds(ramp)).toBe(25);
     expect(buildProfilePreviewPoints(ramp).maxValue).toBe(20);
 

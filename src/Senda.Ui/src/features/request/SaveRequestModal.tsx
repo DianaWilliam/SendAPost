@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Folder, Save, X } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useTabsStore } from '../../state/tabsStore';
 import { useUiStore } from '../../state/uiStore';
@@ -7,6 +8,7 @@ import { useWorkspaceStore } from '../../state/workspaceStore';
 import { buildCollectionTree, collectAllFolderPaths } from '../../utils/treeBuilder';
 
 export function SaveRequestModal() {
+  const { t } = useTranslation();
   const target = useUiStore((s) => s.saveRequestModalTarget);
   const setTarget = useUiStore((s) => s.setSaveRequestModalTarget);
 
@@ -42,10 +44,8 @@ export function SaveRequestModal() {
 
   useEffect(() => {
     if (target && targetDraft) {
-      setName(targetDraft.name || 'New Request');
-      setSelectedFolder(
-        dirtyDraftsById[target.requestId]?.defaultFolderRelativePath ?? '',
-      );
+      setName(targetDraft.name || t('request.defaultName'));
+      setSelectedFolder(dirtyDraftsById[target.requestId]?.defaultFolderRelativePath ?? '');
       requestAnimationFrame(() => {
         inputRef.current?.focus();
         inputRef.current?.select();
@@ -115,19 +115,19 @@ export function SaveRequestModal() {
     >
       <div
         role="dialog"
-        aria-label="Save Request"
+        aria-label={t('modals.saveRequestAria')}
         className="w-full max-w-md overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-100">
             <Save className="h-4 w-4 text-blue-400" />
-            Save Request to Workspace
+            {t('modals.saveRequestTitle')}
           </div>
           <button
             type="button"
             onClick={() => setTarget(null)}
             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-            aria-label="Close save dialog"
+            aria-label={t('modals.saveRequestCloseAria')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -136,7 +136,7 @@ export function SaveRequestModal() {
         <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4 p-4 text-xs">
           <div className="space-y-1.5">
             <label htmlFor="save-request-name" className="block font-medium text-slate-300">
-              Request Name
+              {t('modals.saveRequestNameLabel')}
             </label>
             <input
               ref={inputRef}
@@ -144,13 +144,15 @@ export function SaveRequestModal() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. Get User Profile"
+              placeholder={t('modals.saveRequestNamePlaceholder')}
               className="w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 focus:border-blue-500 focus:outline-none"
             />
           </div>
 
           <div className="space-y-1.5">
-            <span className="block font-medium text-slate-300">Destination Folder</span>
+            <span className="block font-medium text-slate-300">
+              {t('modals.saveRequestDestFolder')}
+            </span>
             <div className="max-h-56 space-y-0.5 overflow-y-auto rounded-md border border-slate-800 bg-slate-950/70 p-1.5">
               <button
                 type="button"
@@ -162,7 +164,7 @@ export function SaveRequestModal() {
                 }`}
               >
                 <Folder className="h-3.5 w-3.5 shrink-0 text-slate-400" />
-                Root (collections/)
+                {t('sidebar.rootCollections')}
               </button>
 
               {folderPaths.map((folderPath) => {
@@ -194,7 +196,7 @@ export function SaveRequestModal() {
               onClick={() => setTarget(null)}
               className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 font-medium text-slate-300 hover:bg-slate-700"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
@@ -202,7 +204,7 @@ export function SaveRequestModal() {
               className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500 disabled:opacity-40"
             >
               <Save className="h-3.5 w-3.5" />
-              {target.closeTabAfterSave ? 'Save & Close' : 'Save'}
+              {target.closeTabAfterSave ? t('tabs.saveAndClose') : t('common.save')}
             </button>
           </div>
         </form>

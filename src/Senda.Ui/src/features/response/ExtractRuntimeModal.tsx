@@ -7,6 +7,7 @@ import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { extractErrorMessage } from '../../utils/formatters';
 import { getJsonKindBadgeClasses, isValidVariableKey } from '../../utils/responseInspection';
+import { useTranslation } from '../../i18n';
 
 export interface ExtractRuntimeTarget {
   jsonPath: string;
@@ -23,6 +24,7 @@ interface ExtractRuntimeModalProps {
 }
 
 export function ExtractRuntimeModal({ responseId, target, onClose }: ExtractRuntimeModalProps) {
+  const { t } = useTranslation();
   const [jsonPath, setJsonPath] = useState(target.jsonPath);
   const [variableKey, setVariableKey] = useState(target.suggestedKey);
   const [isSecret, setIsSecret] = useState(false);
@@ -54,11 +56,11 @@ export function ExtractRuntimeModal({ responseId, target, onClose }: ExtractRunt
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!trimmedPath) {
-      setErrorMessage('JSONPath expression cannot be empty.');
+      setErrorMessage(t('response.extractEmptyPath'));
       return;
     }
     if (!isKeyValid) {
-      setErrorMessage('Variable key may only contain letters, numbers, "_", "-", and "." without spaces.');
+      setErrorMessage(t('response.extractInvalidKey'));
       return;
     }
 
@@ -75,17 +77,21 @@ export function ExtractRuntimeModal({ responseId, target, onClose }: ExtractRunt
       });
 
       await useWorkspaceStore.getState().refreshVariables();
-      useUiStore
-        .getState()
-        .addToast(
-          'success',
-          `Extracted {{${result.variableKey}}} = ${result.valuePreview}`,
-        );
+      useUiStore.getState().addToast(
+        'success',
+        t('response.extractToast', {
+          token: `{{${result.variableKey}}}`,
+          preview: result.valuePreview,
+        }),
+      );
       onClose();
     } catch (error) {
       if (error instanceof RpcClientError && error.code === IpcErrorCodes.NotFound) {
         const message = extractErrorMessage(error);
-        if (message.toLowerCase().includes('response') && message.toLowerCase().includes('not found')) {
+        if (
+          message.toLowerCase().includes('response') &&
+          message.toLowerCase().includes('not found')
+        ) {
           useResponseInspectionStore.getState().markExpired(responseId);
         }
         setErrorMessage(message);
@@ -117,14 +123,14 @@ export function ExtractRuntimeModal({ responseId, target, onClose }: ExtractRunt
           <div className="flex items-center gap-2">
             <Variable className="h-4 w-4 text-blue-400" />
             <h2 id="extract-runtime-title" className="text-sm font-semibold text-slate-100">
-              Extract to Runtime Variable
+              {t('response.extractTitle')}
             </h2>
           </div>
           <button
             type="button"
             disabled={isSubmitting}
             onClick={onClose}
-            aria-label="Close modal"
+            aria-label={t('response.extractCloseAria')}
             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-200 disabled:opacity-50"
           >
             <X className="h-4 w-4" />
@@ -134,7 +140,7 @@ export function ExtractRuntimeModal({ responseId, target, onClose }: ExtractRunt
         <form onSubmit={(e) => void handleSubmit(e)} className="flex flex-col gap-4 p-4">
           <div className="flex flex-col gap-1.5">
             <label htmlFor="extract-jsonpath-input" className="text-xs font-medium text-slate-300">
-              JSONPath Expression
+              {t('response.extractJsonPathLabel')}
             </label>
             <input
               id="extract-jsonpath-input"
@@ -147,8 +153,11 @@ export function ExtractRuntimeModal({ responseId, target, onClose }: ExtractRunt
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="extract-variable-key-input" className="text-xs font-medium text-slate-300">
-              Runtime Variable Name
+            <label
+              htmlFor="extract-variable-key-input"
+              className="text-xs font-medium text-slate-300"
+            >
+              {t('response.extractVarNameLabel')}
             </label>
             <div className="flex items-center gap-2">
               <input
@@ -170,7 +179,9 @@ export function ExtractRuntimeModal({ responseId, target, onClose }: ExtractRunt
 
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-300">Value Preview</span>
+              <span className="text-xs font-medium text-slate-300">
+                {t('response.extractValuePreviewLabel')}
+              </span>
               {target.valueKind && (
                 <span
                   className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${getJsonKindBadgeClasses(
@@ -182,7 +193,9 @@ export function ExtractRuntimeModal({ responseId, target, onClose }: ExtractRunt
               )}
             </div>
             <div className="max-h-24 overflow-auto rounded-md border border-slate-800 bg-slate-950/90 px-3 py-2 font-mono text-[11px] text-slate-300 break-all">
-              {target.valuePreview || <span className="italic text-slate-500">empty</span>}
+              {target.valuePreview || (
+                <span className="italic text-slate-500">{t('common.empty')}</span>
+              )}
             </div>
           </div>
 
@@ -194,7 +207,7 @@ export function ExtractRuntimeModal({ responseId, target, onClose }: ExtractRunt
               className="h-3.5 w-3.5 rounded border-slate-700 bg-slate-950 text-blue-500 focus:ring-0"
             />
             <Lock className="h-3.5 w-3.5 text-amber-400" />
-            <span>Mark as secret (masks previews in UI & logs)</span>
+            <span>{t('response.extractMarkSecret')}</span>
           </label>
 
           {errorMessage && (
@@ -210,14 +223,14 @@ export function ExtractRuntimeModal({ responseId, target, onClose }: ExtractRunt
               onClick={onClose}
               className="rounded-md border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800 disabled:opacity-50"
             >
-              Cancel
+              {t('common.cancel')}
             </button>
             <button
               type="submit"
               disabled={isSubmitting || !trimmedKey || !trimmedPath}
               className="rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-medium text-white hover:bg-blue-500 disabled:opacity-50"
             >
-              {isSubmitting ? 'Extracting...' : 'Save Runtime Variable'}
+              {isSubmitting ? t('response.extractSubmitting') : t('response.extractSubmit')}
             </button>
           </div>
         </form>

@@ -1,21 +1,21 @@
 import { useSettingsStore } from '../../../state/settingsStore';
+import { useTranslation } from '../../../i18n';
 
 export function HttpSettingsTab() {
+  const { t } = useTranslation();
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-sm font-semibold text-slate-100">HTTP & Network Defaults</h3>
-        <p className="text-[11px] text-slate-400">
-          Applied as the default transport profile when initializing new workspaces.
-        </p>
+        <h3 className="text-sm font-semibold text-slate-100">{t('settings.httpTitle')}</h3>
+        <p className="text-[11px] text-slate-400">{t('settings.httpDesc')}</p>
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <label className="space-y-1 text-[11px] text-slate-400">
-          <span>Default Timeout (ms)</span>
+          <span>{t('settings.defaultTimeout')}</span>
           <input
             type="number"
             min={100}
@@ -35,7 +35,7 @@ export function HttpSettingsTab() {
           />
         </label>
         <label className="space-y-1 text-[11px] text-slate-400">
-          <span>Max Redirects</span>
+          <span>{t('settings.maxRedirects')}</span>
           <input
             type="number"
             min={0}
@@ -57,10 +57,8 @@ export function HttpSettingsTab() {
 
       <label className="flex items-center justify-between gap-4 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
         <div>
-          <div className="font-medium text-slate-200">Verify SSL / TLS Certificates</div>
-          <div className="text-[11px] text-slate-400">
-            Disable only for trusted local self-signed development endpoints.
-          </div>
+          <div className="font-medium text-slate-200">{t('settings.verifySsl')}</div>
+          <div className="text-[11px] text-slate-400">{t('settings.verifySslDesc')}</div>
         </div>
         <input
           type="checkbox"
@@ -77,10 +75,8 @@ export function HttpSettingsTab() {
 
       <label className="flex items-center justify-between gap-4 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
         <div>
-          <div className="font-medium text-slate-200">Follow Redirects</div>
-          <div className="text-[11px] text-slate-400">
-            Automatically follow HTTP 3xx responses.
-          </div>
+          <div className="font-medium text-slate-200">{t('settings.followRedirects')}</div>
+          <div className="text-[11px] text-slate-400">{t('settings.followRedirectsDesc')}</div>
         </div>
         <input
           type="checkbox"
@@ -97,10 +93,8 @@ export function HttpSettingsTab() {
 
       <label className="flex items-center justify-between gap-4 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
         <div>
-          <div className="font-medium text-slate-200">Use Cookies</div>
-          <div className="text-[11px] text-slate-400">
-            Enable cookie jar by default for new workspaces.
-          </div>
+          <div className="font-medium text-slate-200">{t('settings.useCookies')}</div>
+          <div className="text-[11px] text-slate-400">{t('settings.useCookiesDesc')}</div>
         </div>
         <input
           type="checkbox"

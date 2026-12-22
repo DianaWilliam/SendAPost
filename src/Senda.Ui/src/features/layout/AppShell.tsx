@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Loader2, X } from 'lucide-react';
 import { VariableHoverPopover } from '../../editor/VariableHoverPopover';
+import { useTranslation } from '../../i18n';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { RequestPane } from '../request/RequestPane';
@@ -38,8 +39,14 @@ const VariablesDrawer = lazy(() =>
 const ImportCurlModal = lazy(() =>
   import('../request/ImportCurlModal').then((m) => ({ default: m.ImportCurlModal })),
 );
+const ImportCollectionModal = lazy(() =>
+  import('../request/ImportCollectionModal').then((m) => ({ default: m.ImportCollectionModal })),
+);
 const ExportCurlModal = lazy(() =>
   import('../request/ExportCurlModal').then((m) => ({ default: m.ExportCurlModal })),
+);
+const HistoryPanel = lazy(() =>
+  import('../history/HistoryPanel').then((m) => ({ default: m.HistoryPanel })),
 );
 const SaveRequestModal = lazy(() =>
   import('../request/SaveRequestModal').then((m) => ({ default: m.SaveRequestModal })),
@@ -55,16 +62,18 @@ const ShortcutsModal = lazy(() =>
 );
 
 function ViewFallback() {
+  const { t } = useTranslation();
   return (
     <div className="flex flex-1 items-center justify-center gap-2 text-xs text-slate-400">
       <Loader2 className="h-4 w-4 animate-spin text-blue-400" />
-      Loading view...
+      {t('common.loadingView')}
     </div>
   );
 }
 
 export function AppShell() {
   useGlobalShortcuts();
+  const { t } = useTranslation();
 
   const isBootstrapping = useWorkspaceStore((s) => s.isBootstrapping);
   const workspace = useWorkspaceStore((s) => s.workspace);
@@ -83,7 +92,11 @@ export function AppShell() {
   const showShortcutsModal = useUiStore((s) => s.showShortcutsModal);
   const showCreateWorkspaceModal = useUiStore((s) => s.showCreateWorkspaceModal);
   const showImportCurlModal = useUiStore((s) => s.showImportCurlModal);
+  const showImportCollectionModal = useUiStore((s) => s.showImportCollectionModal);
+  const setShowImportCollectionModal = useUiStore((s) => s.setShowImportCollectionModal);
   const showExportCurlModal = useUiStore((s) => s.showExportCurlModal);
+  const showHistoryPanel = useUiStore((s) => s.showHistoryPanel);
+  const setShowHistoryPanel = useUiStore((s) => s.setShowHistoryPanel);
   const saveRequestModalTarget = useUiStore((s) => s.saveRequestModalTarget);
   const moveRequestModalPath = useUiStore((s) => s.moveRequestModalPath);
   const environmentsModalTab = useUiStore((s) => s.environmentsModalTab);
@@ -110,13 +123,13 @@ export function AppShell() {
         <div className="border-b border-amber-500/30 bg-amber-950/30 px-4 py-2.5 text-xs">
           <div className="mb-1.5 flex items-center justify-between">
             <span className="font-semibold text-amber-200">
-              Workspace Diagnostics ({diagnostics.length})
+              {t('nav.diagnosticsTitle', { count: diagnostics.length })}
             </span>
             <button
               type="button"
               onClick={() => setShowDiagnostics(false)}
               className="rounded p-0.5 text-amber-300 hover:bg-amber-500/20"
-              aria-label="Close diagnostics"
+              aria-label={t('nav.closeDiagnosticsAria')}
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -135,18 +148,21 @@ export function AppShell() {
       {isBootstrapping ? (
         <main className="flex flex-1 items-center justify-center gap-2 text-sm text-slate-400">
           <Loader2 className="h-5 w-5 animate-spin text-blue-400" />
-          Loading SendAPost...
+          {t('common.loadingApp')}
         </main>
       ) : workspace ? (
         <main className="flex min-h-0 flex-1 overflow-hidden">
           {!sidebarCollapsed && (
             <>
-              <div style={{ width: `${sidebarWidth}px` }} className="h-full shrink-0 overflow-hidden">
+              <div
+                style={{ width: `${sidebarWidth}px` }}
+                className="h-full shrink-0 overflow-hidden"
+              >
                 <CollectionTree />
               </div>
               <SplitResizer
                 orientation="vertical-bar"
-                ariaLabel="Resize collections sidebar"
+                ariaLabel={t('nav.resizeSidebarAria')}
                 onDrag={(clientX) => setSidebarWidth(clientX)}
                 onStep={(delta) => setSidebarWidth(sidebarWidth + delta * 16)}
               />
@@ -155,13 +171,13 @@ export function AppShell() {
           <div ref={mainColumnRef} className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
             <div className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
               {activeView === 'runner' ? (
-                <ErrorBoundary scope="Runner">
+                <ErrorBoundary scope={t('modals.errorScopeRunner')}>
                   <Suspense fallback={<ViewFallback />}>
                     <RunnerView />
                   </Suspense>
                 </ErrorBoundary>
               ) : activeView === 'load' ? (
-                <ErrorBoundary scope="Load Test">
+                <ErrorBoundary scope={t('modals.errorScopeLoadTest')}>
                   <Suspense fallback={<ViewFallback />}>
                     <LoadTestView />
                   </Suspense>
@@ -179,13 +195,15 @@ export function AppShell() {
                       style={{ flexBasis: `${splitRatio * 100}%` }}
                       className="min-h-0 min-w-0 shrink-0 overflow-hidden"
                     >
-                      <ErrorBoundary scope="Request Editor">
+                      <ErrorBoundary scope={t('modals.errorScopeRequestEditor')}>
                         <RequestPane />
                       </ErrorBoundary>
                     </div>
                     <SplitResizer
-                      orientation={splitOrientation === 'vertical' ? 'horizontal-bar' : 'vertical-bar'}
-                      ariaLabel="Resize request and response panes"
+                      orientation={
+                        splitOrientation === 'vertical' ? 'horizontal-bar' : 'vertical-bar'
+                      }
+                      ariaLabel={t('nav.resizePanesAria')}
                       onDrag={(clientX, clientY) => {
                         const rect = splitContainerRef.current?.getBoundingClientRect();
                         if (!rect) {
@@ -201,7 +219,7 @@ export function AppShell() {
                       onStep={(delta) => setSplitRatio(splitRatio + delta * 0.05)}
                     />
                     <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-                      <ErrorBoundary scope="Response Viewer">
+                      <ErrorBoundary scope={t('modals.errorScopeResponseViewer')}>
                         <ResponsePane />
                       </ErrorBoundary>
                     </div>
@@ -214,7 +232,7 @@ export function AppShell() {
               <>
                 <SplitResizer
                   orientation="horizontal-bar"
-                  ariaLabel="Resize terminal panel"
+                  ariaLabel={t('nav.resizeTerminalAria')}
                   onDrag={(_clientX, clientY) => {
                     const rect = mainColumnRef.current?.getBoundingClientRect();
                     if (!rect) {
@@ -224,11 +242,8 @@ export function AppShell() {
                   }}
                   onStep={(delta) => setTerminalHeight(terminalHeight - delta * 24)}
                 />
-                <div
-                  style={{ height: `${terminalHeight}px` }}
-                  className="shrink-0 overflow-hidden"
-                >
-                  <ErrorBoundary scope="Terminal">
+                <div style={{ height: `${terminalHeight}px` }} className="shrink-0 overflow-hidden">
+                  <ErrorBoundary scope={t('modals.errorScopeTerminal')}>
                     <Suspense fallback={<ViewFallback />}>
                       <TerminalPanel />
                     </Suspense>
@@ -253,7 +268,16 @@ export function AppShell() {
         {moveRequestModalPath !== null && <MoveRequestModal />}
         {saveRequestModalTarget !== null && <SaveRequestModal />}
         {showImportCurlModal && <ImportCurlModal />}
+        {showImportCollectionModal && (
+          <ImportCollectionModal
+            open={showImportCollectionModal}
+            onClose={() => setShowImportCollectionModal(false)}
+          />
+        )}
         {showExportCurlModal && <ExportCurlModal />}
+        {showHistoryPanel && (
+          <HistoryPanel open={showHistoryPanel} onClose={() => setShowHistoryPanel(false)} />
+        )}
         {environmentsModalTab !== null && <EnvironmentsModal />}
         {showVariablesDrawer && <VariablesDrawer />}
       </Suspense>

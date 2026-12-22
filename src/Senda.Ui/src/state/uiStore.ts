@@ -40,7 +40,9 @@ interface UiState {
   showSettingsModal: boolean;
   showCreateWorkspaceModal: boolean;
   showImportCurlModal: boolean;
+  showImportCollectionModal: boolean;
   showExportCurlModal: boolean;
+  showHistoryPanel: boolean;
   saveRequestModalTarget: { requestId: string; closeTabAfterSave: boolean } | null;
   moveRequestModalPath: string | null;
   pendingWorkspaceAction:
@@ -70,7 +72,9 @@ interface UiState {
   setShowSettingsModal: (show: boolean) => void;
   setShowCreateWorkspaceModal: (show: boolean) => void;
   setShowImportCurlModal: (show: boolean) => void;
+  setShowImportCollectionModal: (show: boolean) => void;
   setShowExportCurlModal: (show: boolean) => void;
+  setShowHistoryPanel: (show: boolean) => void;
   setSaveRequestModalTarget: (
     target: { requestId: string; closeTabAfterSave: boolean } | null,
   ) => void;
@@ -109,7 +113,9 @@ export const useUiStore = create<UiState>((set, get) => ({
   showSettingsModal: false,
   showCreateWorkspaceModal: false,
   showImportCurlModal: false,
+  showImportCollectionModal: false,
   showExportCurlModal: false,
+  showHistoryPanel: false,
   saveRequestModalTarget: null,
   moveRequestModalPath: null,
   pendingWorkspaceAction: null,
@@ -229,8 +235,16 @@ export const useUiStore = create<UiState>((set, get) => ({
     set({ showImportCurlModal: show });
   },
 
+  setShowImportCollectionModal: (show) => {
+    set({ showImportCollectionModal: show });
+  },
+
   setShowExportCurlModal: (show) => {
     set({ showExportCurlModal: show });
+  },
+
+  setShowHistoryPanel: (show) => {
+    set({ showHistoryPanel: show });
   },
 
   setSaveRequestModalTarget: (target) => {

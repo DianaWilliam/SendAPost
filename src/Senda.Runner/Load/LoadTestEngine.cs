@@ -811,55 +811,55 @@ public sealed class LoadTestEngine : ILoadTestEngine
                 return Math.Clamp(profile.Vus, LoadProfileDefinition.MinVus, LoadProfileDefinition.MaxVus);
 
             case LoadProfileKind.RampUp:
-            {
-                int start = Math.Clamp(profile.StartVus, LoadProfileDefinition.MinVus, LoadProfileDefinition.MaxVus);
-                int target = Math.Clamp(profile.Vus, LoadProfileDefinition.MinVus, LoadProfileDefinition.MaxVus);
-                int rampSec = Math.Max(0, profile.RampUpSeconds);
-
-                if (rampSec <= 0 || elapsedSeconds >= rampSec)
                 {
-                    return target;
-                }
+                    int start = Math.Clamp(profile.StartVus, LoadProfileDefinition.MinVus, LoadProfileDefinition.MaxVus);
+                    int target = Math.Clamp(profile.Vus, LoadProfileDefinition.MinVus, LoadProfileDefinition.MaxVus);
+                    int rampSec = Math.Max(0, profile.RampUpSeconds);
 
-                double ratio = Math.Clamp(elapsedSeconds / rampSec, 0, 1);
-                int interpolated = (int)Math.Round(start + ((target - start) * ratio), MidpointRounding.AwayFromZero);
-                return Math.Clamp(interpolated, LoadProfileDefinition.MinVus, LoadProfileDefinition.MaxVus);
-            }
-
-            case LoadProfileKind.Stages:
-            {
-                if (profile.Stages.Count == 0)
-                {
-                    return LoadProfileDefinition.MinVus;
-                }
-
-                double cursor = 0;
-                int prevTarget = 0;
-
-                for (int i = 0; i < profile.Stages.Count; i++)
-                {
-                    LoadStageDefinition stage = profile.Stages[i];
-                    int dur = Math.Max(0, stage.DurationSeconds);
-                    int stageTarget = Math.Clamp(stage.TargetVus, 0, LoadProfileDefinition.MaxVus);
-
-                    if (elapsedSeconds < cursor + dur)
+                    if (rampSec <= 0 || elapsedSeconds >= rampSec)
                     {
-                        double ratio = dur <= 0 ? 1.0 : Math.Clamp((elapsedSeconds - cursor) / dur, 0, 1);
-                        int interpolated = (int)Math.Round(prevTarget + ((stageTarget - prevTarget) * ratio), MidpointRounding.AwayFromZero);
-                        if (interpolated == 0 && stageTarget > 0 && ratio > 0)
-                        {
-                            interpolated = 1;
-                        }
-
-                        return Math.Clamp(interpolated, 0, LoadProfileDefinition.MaxVus);
+                        return target;
                     }
 
-                    cursor += dur;
-                    prevTarget = stageTarget;
+                    double ratio = Math.Clamp(elapsedSeconds / rampSec, 0, 1);
+                    int interpolated = (int)Math.Round(start + ((target - start) * ratio), MidpointRounding.AwayFromZero);
+                    return Math.Clamp(interpolated, LoadProfileDefinition.MinVus, LoadProfileDefinition.MaxVus);
                 }
 
-                return 0;
-            }
+            case LoadProfileKind.Stages:
+                {
+                    if (profile.Stages.Count == 0)
+                    {
+                        return LoadProfileDefinition.MinVus;
+                    }
+
+                    double cursor = 0;
+                    int prevTarget = 0;
+
+                    for (int i = 0; i < profile.Stages.Count; i++)
+                    {
+                        LoadStageDefinition stage = profile.Stages[i];
+                        int dur = Math.Max(0, stage.DurationSeconds);
+                        int stageTarget = Math.Clamp(stage.TargetVus, 0, LoadProfileDefinition.MaxVus);
+
+                        if (elapsedSeconds < cursor + dur)
+                        {
+                            double ratio = dur <= 0 ? 1.0 : Math.Clamp((elapsedSeconds - cursor) / dur, 0, 1);
+                            int interpolated = (int)Math.Round(prevTarget + ((stageTarget - prevTarget) * ratio), MidpointRounding.AwayFromZero);
+                            if (interpolated == 0 && stageTarget > 0 && ratio > 0)
+                            {
+                                interpolated = 1;
+                            }
+
+                            return Math.Clamp(interpolated, 0, LoadProfileDefinition.MaxVus);
+                        }
+
+                        cursor += dur;
+                        prevTarget = stageTarget;
+                    }
+
+                    return 0;
+                }
 
             default:
                 return Math.Clamp(profile.Vus, LoadProfileDefinition.MinVus, LoadProfileDefinition.MaxVus);

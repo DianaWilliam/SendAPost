@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, Code2, Copy, Eye, EyeOff, X } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { sendaClient } from '../../ipc/client';
 import type { CurlExportMode, CurlShellFormat, ExportCurlResultDto } from '../../ipc/types';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
@@ -8,6 +9,7 @@ import { useWorkspaceStore } from '../../state/workspaceStore';
 import { extractErrorMessage } from '../../utils/formatters';
 
 export function ExportCurlModal() {
+  const { t } = useTranslation();
   const isOpen = useUiStore((s) => s.showExportCurlModal);
   const setOpen = useUiStore((s) => s.setShowExportCurlModal);
   const addToast = useUiStore((s) => s.addToast);
@@ -93,10 +95,10 @@ export function ExportCurlModal() {
     try {
       await navigator.clipboard.writeText(result.command);
       setCopied(true);
-      addToast('success', 'cURL copied to clipboard.');
+      addToast('success', t('modals.exportCurlCopiedToast'));
       setTimeout(() => setCopied(false), 1800);
     } catch {
-      addToast('error', 'Failed to copy to clipboard.');
+      addToast('error', t('modals.exportCurlCopyFailedToast'));
     }
   };
 
@@ -111,19 +113,19 @@ export function ExportCurlModal() {
     >
       <div
         role="dialog"
-        aria-label="Export cURL"
+        aria-label={t('modals.exportCurlAria')}
         className="w-full max-w-2xl overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
       >
         <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
           <div className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-100">
             <Code2 className="h-4 w-4 shrink-0 text-blue-400" />
-            <span className="truncate">cURL — {draft.name}</span>
+            <span className="truncate">{t('modals.exportCurlTitle', { name: draft.name })}</span>
           </div>
           <button
             type="button"
             onClick={() => setOpen(false)}
             className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-            aria-label="Close cURL dialog"
+            aria-label={t('modals.exportCurlCloseAria')}
           >
             <X className="h-4 w-4" />
           </button>
@@ -142,7 +144,7 @@ export function ExportCurlModal() {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Resolved
+                  {t('modals.exportCurlResolved')}
                 </button>
                 <button
                   type="button"
@@ -153,7 +155,7 @@ export function ExportCurlModal() {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Template {'{{...}}'}
+                  {t('modals.exportCurlTemplate', { token: '{{...}}' })}
                 </button>
               </div>
 
@@ -167,7 +169,7 @@ export function ExportCurlModal() {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  Bash / POSIX
+                  {t('modals.exportCurlBash')}
                 </button>
                 <button
                   type="button"
@@ -178,7 +180,7 @@ export function ExportCurlModal() {
                       : 'text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  PowerShell
+                  {t('modals.exportCurlPowershell')}
                 </button>
               </div>
             </div>
@@ -198,7 +200,9 @@ export function ExportCurlModal() {
                 ) : (
                   <EyeOff className="h-3.5 w-3.5" />
                 )}
-                {revealSecrets ? 'Secrets Revealed' : 'Reveal Secrets'}
+                {revealSecrets
+                  ? t('modals.exportCurlSecretsRevealed')
+                  : t('modals.exportCurlRevealSecrets')}
               </button>
             )}
           </div>
@@ -206,13 +210,15 @@ export function ExportCurlModal() {
           {mode === 'resolved' && revealSecrets && (
             <div className="flex items-center gap-2 rounded-md border border-amber-500/30 bg-amber-950/30 px-3 py-1.5 text-[11px] text-amber-200">
               <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
-              <span>Secret values are visible in plain text. Be careful when sharing or pasting.</span>
+              <span>{t('modals.exportCurlSecretsWarning')}</span>
             </div>
           )}
 
           <div className="relative overflow-hidden rounded-md border border-slate-800 bg-slate-950">
             <pre className="max-h-72 overflow-auto p-3 font-mono text-[11px] leading-relaxed text-slate-100">
-              <code>{isLoading && !result ? 'Generating cURL...' : result?.command ?? ''}</code>
+              <code>
+                {isLoading && !result ? t('modals.exportCurlGenerating') : (result?.command ?? '')}
+              </code>
             </pre>
           </div>
 
@@ -230,7 +236,7 @@ export function ExportCurlModal() {
               onClick={() => setOpen(false)}
               className="rounded-md border border-slate-700 bg-slate-800 px-3 py-1.5 font-medium text-slate-300 hover:bg-slate-700"
             >
-              Close
+              {t('common.close')}
             </button>
             <button
               type="button"
@@ -239,7 +245,7 @@ export function ExportCurlModal() {
               className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-500 disabled:opacity-40"
             >
               {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copied ? 'Copied!' : 'Copy'}
+              {copied ? t('common.copiedExclaim') : t('common.copy')}
             </button>
           </div>
         </div>

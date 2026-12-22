@@ -110,7 +110,8 @@ function collectMockTableCandidates(root: unknown): TabularSourceCandidateDto[] 
     const hasObjects = arr.some((item) => isPlainObject(item));
     const kind = hasObjects ? 'objectArray' : 'primitiveArray';
     const preferredBoost = PREFERRED_ARRAY_NAMES.has(name.toLowerCase()) ? 100 : 0;
-    const score = (hasObjects ? 1000 : 200) + preferredBoost - depth * 10 + Math.min(arr.length, 50);
+    const score =
+      (hasObjects ? 1000 : 200) + preferredBoost - depth * 10 + Math.min(arr.length, 50);
     candidates.push({
       path,
       kind,
@@ -323,7 +324,10 @@ export function evaluateMockJsonPath(
         for (const node of current) {
           if (isPlainObject(node.value)) {
             for (const [k, v] of Object.entries(node.value)) {
-              next.push({ normalizedPath: `${node.normalizedPath}${formatMockPropertySegment(k)}`, value: v });
+              next.push({
+                normalizedPath: `${node.normalizedPath}${formatMockPropertySegment(k)}`,
+                value: v,
+              });
             }
           }
         }
@@ -374,9 +378,12 @@ export function evaluateMockJsonPath(
         const next: MockMatchNode[] = [];
         for (const node of current) {
           if (Array.isArray(node.value)) {
-            node.value.forEach((v, idx) =>
-              next.push({ normalizedPath: `${node.normalizedPath}[${idx}]`, value: v }),
-            );
+            for (let idx = 0; idx < node.value.length; idx++) {
+              next.push({
+                normalizedPath: `${node.normalizedPath}[${idx}]`,
+                value: node.value[idx],
+              });
+            }
           } else if (isPlainObject(node.value)) {
             for (const [k, v] of Object.entries(node.value)) {
               next.push({
@@ -579,7 +586,11 @@ export function createInspectionHandlers(ctx: MockContext): Record<string, MockH
       }
 
       const colMap = new Map<string, TabularColumnDto>();
-      const rowMaps: Array<{ rowIndex: number; rowJsonPath: string; values: Map<string, TabularCellDto> }> = [];
+      const rowMaps: Array<{
+        rowIndex: number;
+        rowJsonPath: string;
+        values: Map<string, TabularCellDto>;
+      }> = [];
 
       for (let i = 0; i < targetNodes.length; i++) {
         const node = targetNodes[i];

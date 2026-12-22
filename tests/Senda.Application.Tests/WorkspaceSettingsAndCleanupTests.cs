@@ -159,4 +159,48 @@ public sealed class WorkspaceSettingsAndCleanupTests
             Directory.Delete(tempRoot, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task SaveAppSettingsAsync_PersistsPtBrAndNormalizesInvalidLanguage()
+    {
+        string tempRoot = Path.Combine(Path.GetTempPath(), $"senda-ws-lang-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            using var repo = new WorkspaceRepository();
+            using var configStore = new GlobalConfigStore(baseDirectory: tempRoot);
+            var responses = new InMemoryResponseStore();
+            using var tracker = new ExecutionTracker();
+            using var session = new WorkspaceSession(repo, configStore, new FakeWorkspaceWatcherFactory(), responses, tracker);
+            var service = new WorkspaceService(session, repo, new FakeNativeDialogService(), new FakeShellExplorerService());
+
+            AppSettingsDto ptBrSettings = ContractMapper.ToDto(AppSettings.Default) with
+            {
+                Language = "pt-BR"
+            };
+
+            GlobalConfigDto savedPtBr = await service.SaveAppSettingsAsync(new SaveAppSettingsParams(ptBrSettings));
+            Assert.NotNull(savedPtBr.Settings);
+            Assert.Equal("pt-BR", savedPtBr.Settings.Language);
+
+            GlobalConfig reloadedPtBr = await configStore.LoadAsync();
+            Assert.Equal("pt-BR", reloadedPtBr.Settings.Language);
+
+            AppSettingsDto invalidLangSettings = ContractMapper.ToDto(AppSettings.Default) with
+            {
+                Language = "fr-FR"
+            };
+
+            GlobalConfigDto savedInvalid = await service.SaveAppSettingsAsync(new SaveAppSettingsParams(invalidLangSettings));
+            Assert.NotNull(savedInvalid.Settings);
+            Assert.Equal("en", savedInvalid.Settings.Language);
+
+            GlobalConfig reloadedInvalid = await configStore.LoadAsync();
+            Assert.Equal("en", reloadedInvalid.Settings.Language);
+        }
+        finally
+        {
+            Directory.Delete(tempRoot, recursive: true);
+        }
+    }
 }

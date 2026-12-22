@@ -137,7 +137,9 @@ describe('runnerStore', () => {
     expect(useRunnerStore.getState().status).toBe('failed');
     expect(useRunnerStore.getState().runError).toContain('already in progress');
 
-    const cancelSpy = vi.spyOn(sendaClient.runner, 'cancel').mockResolvedValueOnce({ canceled: true });
+    const cancelSpy = vi
+      .spyOn(sendaClient.runner, 'cancel')
+      .mockResolvedValueOnce({ canceled: true });
     useRunnerStore.setState({ runId: 'r-active', status: 'running' });
     await useRunnerStore.getState().cancelRun();
     expect(cancelSpy).toHaveBeenCalledWith({ runId: 'r-active' });

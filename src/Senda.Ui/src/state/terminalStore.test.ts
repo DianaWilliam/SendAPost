@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sendaClient } from '../ipc/client';
-import {
-  resetTerminalSubscriptionsForTests,
-  useTerminalStore,
-} from './terminalStore';
+import { resetTerminalSubscriptionsForTests, useTerminalStore } from './terminalStore';
 
 describe('terminalStore', () => {
   beforeEach(() => {
@@ -37,7 +34,11 @@ describe('terminalStore', () => {
   });
 
   it('buffers output and completion events arriving before execute RPC resolves', async () => {
-    let resolveExecute!: (value: { commandId: string; workingDirectory: string; shell: string }) => void;
+    let resolveExecute!: (value: {
+      commandId: string;
+      workingDirectory: string;
+      shell: string;
+    }) => void;
     vi.spyOn(sendaClient.terminal, 'execute').mockImplementation(
       () =>
         new Promise((resolve) => {

@@ -1,19 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Check,
-  ChevronDown,
-  Clock,
-  ExternalLink,
-  FolderOpen,
-  FolderPlus,
-  X,
-} from 'lucide-react';
+import { Check, ChevronDown, Clock, ExternalLink, FolderOpen, FolderPlus, X } from 'lucide-react';
+import { useTranslation } from '../../i18n';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { normalizeWorkspaceKey } from '../../utils/storage';
 
 export function WorkspaceSwitcher() {
+  const { t } = useTranslation();
   const workspace = useWorkspaceStore((s) => s.workspace);
   const globalConfig = useWorkspaceStore((s) => s.globalConfig);
   const isLoadingWorkspace = useWorkspaceStore((s) => s.isLoadingWorkspace);
@@ -30,9 +24,7 @@ export function WorkspaceSwitcher() {
 
   const [isOpen, setIsOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<
-    | { kind: 'open'; rootPath: string; name: string }
-    | { kind: 'close' }
-    | null
+    { kind: 'open'; rootPath: string; name: string } | { kind: 'close' } | null
   >(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
 
@@ -70,7 +62,10 @@ export function WorkspaceSwitcher() {
   const currentKey = normalizeWorkspaceKey(workspace.rootPath);
   const recentWorkspaces = globalConfig?.recentWorkspaces ?? [];
 
-  const executePending = async (mode: 'save' | 'discard', action: NonNullable<typeof pendingAction>) => {
+  const executePending = async (
+    mode: 'save' | 'discard',
+    action: NonNullable<typeof pendingAction>,
+  ) => {
     if (mode === 'save' && dirtyCount > 0) {
       const ok = await saveAllDirtyRequests();
       if (!ok) {
@@ -113,7 +108,7 @@ export function WorkspaceSwitcher() {
   };
 
   const handleOpenFolder = async () => {
-    const picked = await pickDirectory('Open SendAPost Workspace', workspace.rootPath);
+    const picked = await pickDirectory(t('workspace.pickOpenTitle'), workspace.rootPath);
     if (!picked) {
       return;
     }
@@ -131,11 +126,12 @@ export function WorkspaceSwitcher() {
         className="flex min-w-0 items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-left transition-colors hover:border-slate-700 hover:bg-slate-800/80 focus:border-blue-500/60 focus:outline-none"
         aria-haspopup="menu"
         aria-expanded={isOpen}
-        title={`${workspace.config.name} — ${workspace.rootPath} (Click to switch workspace)`}
+        title={t('workspace.switchTooltip', {
+          name: workspace.config.name,
+          path: workspace.rootPath,
+        })}
       >
-        <span className="truncate text-sm font-medium text-slate-100">
-          {workspace.config.name}
-        </span>
+        <span className="truncate text-sm font-medium text-slate-100">{workspace.config.name}</span>
         <ChevronDown
           className={`h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${
             isOpen ? 'rotate-180' : ''
@@ -147,8 +143,8 @@ export function WorkspaceSwitcher() {
         type="button"
         onClick={() => void openWorkspaceInExplorer(workspace.rootPath)}
         className="hidden max-w-[220px] items-center gap-1 rounded bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-400 transition-colors hover:bg-slate-700 hover:text-slate-100 lg:inline-flex"
-        title={`Open in file explorer: ${workspace.rootPath}`}
-        aria-label="Open workspace folder in file explorer"
+        title={t('workspace.openInExplorerTitle', { path: workspace.rootPath })}
+        aria-label={t('workspace.openInExplorerAria')}
       >
         <span className="truncate">{workspace.rootPath}</span>
         <ExternalLink className="h-2.5 w-2.5 shrink-0 opacity-70" />
@@ -162,12 +158,17 @@ export function WorkspaceSwitcher() {
           {pendingAction ? (
             <div className="space-y-3 p-3.5 text-xs">
               <div className="font-medium text-amber-200">
-                {dirtyCount} unsaved {dirtyCount === 1 ? 'request' : 'requests'}
+                {t(
+                  dirtyCount === 1
+                    ? 'workspace.unsavedCountSingular'
+                    : 'workspace.unsavedCountPlural',
+                  { count: dirtyCount },
+                )}
               </div>
               <p className="text-slate-300">
                 {pendingAction.kind === 'close'
-                  ? 'Save changes before closing this workspace?'
-                  : `Save changes before switching to "${pendingAction.name}"?`}
+                  ? t('workspace.confirmCloseShort')
+                  : t('workspace.confirmSwitchShort', { name: pendingAction.name })}
               </p>
               <div className="flex flex-wrap items-center justify-end gap-1.5">
                 <button
@@ -175,21 +176,25 @@ export function WorkspaceSwitcher() {
                   onClick={() => setPendingAction(null)}
                   className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-slate-300 hover:bg-slate-700"
                 >
-                  Cancel
+                  {t('common.cancel')}
                 </button>
                 <button
                   type="button"
                   onClick={() => void executePending('discard', pendingAction)}
                   className="rounded bg-rose-600/90 px-2.5 py-1 font-medium text-white hover:bg-rose-500"
                 >
-                  {pendingAction.kind === 'close' ? 'Discard & Close' : 'Discard & Switch'}
+                  {pendingAction.kind === 'close'
+                    ? t('workspace.discardAndClose')
+                    : t('workspace.discardAndSwitch')}
                 </button>
                 <button
                   type="button"
                   onClick={() => void executePending('save', pendingAction)}
                   className="rounded bg-blue-600 px-2.5 py-1 font-medium text-white hover:bg-blue-500"
                 >
-                  {pendingAction.kind === 'close' ? 'Save All & Close' : 'Save All & Switch'}
+                  {pendingAction.kind === 'close'
+                    ? t('workspace.saveAllAndClose')
+                    : t('workspace.saveAllAndSwitch')}
                 </button>
               </div>
             </div>
@@ -198,14 +203,14 @@ export function WorkspaceSwitcher() {
               <div className="border-b border-slate-800 px-3 py-2">
                 <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   <Clock className="h-3 w-3" />
-                  Recent Workspaces
+                  {t('workspace.recentWorkspaces')}
                 </div>
               </div>
 
               <div className="max-h-60 overflow-y-auto p-1.5">
                 {recentWorkspaces.length === 0 ? (
                   <div className="px-2.5 py-3 text-center text-xs text-slate-500">
-                    No recent workspaces.
+                    {t('workspace.noRecentWorkspaces')}
                   </div>
                 ) : (
                   recentWorkspaces.map((entry) => {
@@ -230,7 +235,7 @@ export function WorkspaceSwitcher() {
                               <span className="truncate font-medium">{entry.name}</span>
                               {isActive && (
                                 <span className="shrink-0 rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.2 text-[9px] font-medium text-emerald-300">
-                                  Active
+                                  {t('common.active')}
                                 </span>
                               )}
                             </div>
@@ -248,8 +253,8 @@ export function WorkspaceSwitcher() {
                               void removeRecentWorkspace(entry.rootPath);
                             }}
                             className="rounded p-1 text-slate-500 opacity-0 transition-opacity hover:bg-slate-700 hover:text-rose-300 group-hover:opacity-100"
-                            title="Remove from recent workspaces"
-                            aria-label={`Remove ${entry.name} from recent workspaces`}
+                            title={t('workspace.removeRecentTitle')}
+                            aria-label={t('workspace.removeRecentAria', { name: entry.name })}
                           >
                             <X className="h-3 w-3" />
                           </button>
@@ -271,7 +276,7 @@ export function WorkspaceSwitcher() {
                   className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-slate-200 hover:bg-slate-800"
                 >
                   <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
-                  Open Folder in Explorer
+                  {t('workspace.openInExplorer')}
                 </button>
                 <button
                   type="button"
@@ -280,7 +285,7 @@ export function WorkspaceSwitcher() {
                   className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-slate-200 hover:bg-slate-800"
                 >
                   <FolderOpen className="h-3.5 w-3.5 text-slate-400" />
-                  Open Folder...
+                  {t('workspace.openFolderEllipsis')}
                 </button>
                 <button
                   type="button"
@@ -292,7 +297,7 @@ export function WorkspaceSwitcher() {
                   className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-slate-200 hover:bg-slate-800"
                 >
                   <FolderPlus className="h-3.5 w-3.5 text-slate-400" />
-                  Create New Workspace...
+                  {t('workspace.createNewEllipsis')}
                 </button>
                 <button
                   type="button"
@@ -301,7 +306,7 @@ export function WorkspaceSwitcher() {
                   className="flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-rose-300 hover:bg-rose-500/15"
                 >
                   <X className="h-3.5 w-3.5" />
-                  Close Workspace
+                  {t('workspace.closeWorkspace')}
                 </button>
               </div>
             </>

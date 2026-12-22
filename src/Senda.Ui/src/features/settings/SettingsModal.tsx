@@ -7,18 +7,20 @@ import { EditorSettingsTab } from './tabs/EditorSettingsTab';
 import { GeneralSettingsTab } from './tabs/GeneralSettingsTab';
 import { HttpSettingsTab } from './tabs/HttpSettingsTab';
 import { LoadSettingsTab } from './tabs/LoadSettingsTab';
+import { type TranslationKey, useTranslation } from '../../i18n';
 
 type SettingsTab = 'appearance' | 'general' | 'http' | 'editor' | 'load';
 
-const SETTINGS_TABS: Array<{ id: SettingsTab; label: string; icon: typeof Palette }> = [
-  { id: 'appearance', label: 'Appearance & Themes', icon: Palette },
-  { id: 'general', label: 'General & Workspaces', icon: Settings },
-  { id: 'http', label: 'HTTP & Network', icon: Globe },
-  { id: 'editor', label: 'Editor', icon: Code2 },
-  { id: 'load', label: 'Load Testing', icon: Activity },
+const SETTINGS_TABS: Array<{ id: SettingsTab; labelKey: TranslationKey; icon: typeof Palette }> = [
+  { id: 'appearance', labelKey: 'settings.tabAppearance', icon: Palette },
+  { id: 'general', labelKey: 'settings.tabGeneral', icon: Settings },
+  { id: 'http', labelKey: 'settings.tabHttp', icon: Globe },
+  { id: 'editor', labelKey: 'settings.tabEditor', icon: Code2 },
+  { id: 'load', labelKey: 'settings.tabLoad', icon: Activity },
 ];
 
 export function SettingsModal() {
+  const { t } = useTranslation();
   const show = useUiStore((s) => s.showSettingsModal);
   const setShow = useUiStore((s) => s.setShowSettingsModal);
   const addToast = useUiStore((s) => s.addToast);
@@ -59,34 +61,36 @@ export function SettingsModal() {
     >
       <div
         role="dialog"
-        aria-label="Settings"
+        aria-label={t('settings.title')}
         className="flex h-[min(86vh,680px)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-slate-700 bg-slate-900 shadow-2xl"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-800 px-5 py-3">
           <div className="flex items-center gap-2">
             <Settings className="h-4 w-4 text-blue-400" />
-            <h2 className="text-sm font-semibold text-slate-100">Settings</h2>
+            <h2 className="text-sm font-semibold text-slate-100">{t('settings.title')}</h2>
             {isSaving && (
               <span className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] text-slate-400">
-                Saving...
+                {t('common.saving')}
               </span>
             )}
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => void resetDefaults().then(() => addToast('info', 'Settings reset to defaults.'))}
+              onClick={() =>
+                void resetDefaults().then(() => addToast('info', t('settings.toastResetDefaults')))
+              }
               className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-700"
             >
               <RotateCcw className="h-3 w-3" />
-              Reset Defaults
+              {t('settings.resetDefaults')}
             </button>
             <button
               type="button"
               onClick={() => setShow(false)}
               className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
-              aria-label="Close settings"
+              aria-label={t('settings.closeAria')}
             >
               <X className="h-4 w-4" />
             </button>
@@ -113,7 +117,7 @@ export function SettingsModal() {
                     }`}
                   >
                     <Icon className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{tab.label}</span>
+                    <span className="truncate">{t(tab.labelKey)}</span>
                   </button>
                 );
               })}

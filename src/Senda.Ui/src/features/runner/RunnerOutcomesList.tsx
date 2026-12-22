@@ -1,13 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
-import {
-  AlertTriangle,
-  Ban,
-  CheckCircle2,
-  MinusCircle,
-  Search,
-  XCircle,
-} from 'lucide-react';
+import { AlertTriangle, Ban, CheckCircle2, MinusCircle, Search, XCircle } from 'lucide-react';
 import { useRunnerStore } from '../../state/runnerStore';
 import {
   formatDurationMs,
@@ -20,10 +13,12 @@ import {
   type RunnerOutcomeStatusFilter,
 } from '../../utils/runnerHelpers';
 import { OutcomeDetailPanel } from './OutcomeDetailPanel';
+import { useTranslation } from '../../i18n';
 
 const ROW_HEIGHT = 36;
 
 export function RunnerOutcomesList() {
+  const { t } = useTranslation();
   const outcomes = useRunnerStore((s) => s.outcomes);
   const outcomesTruncated = useRunnerStore((s) => s.outcomesTruncated);
   const selectedOutcomeKey = useRunnerStore((s) => s.selectedOutcomeKey);
@@ -72,11 +67,11 @@ export function RunnerOutcomesList() {
   });
 
   const filters: Array<{ id: RunnerOutcomeStatusFilter; label: string; count: number }> = [
-    { id: 'all', label: 'All', count: counts.all },
-    { id: 'passed', label: 'Passed', count: counts.passed },
-    { id: 'failed', label: 'Failed', count: counts.failed },
-    { id: 'skipped', label: 'Skipped', count: counts.skipped },
-    { id: 'canceled', label: 'Canceled', count: counts.canceled },
+    { id: 'all', label: t('runner.filterAll'), count: counts.all },
+    { id: 'passed', label: t('runner.filterPassed'), count: counts.passed },
+    { id: 'failed', label: t('runner.filterFailed'), count: counts.failed },
+    { id: 'skipped', label: t('runner.filterSkipped'), count: counts.skipped },
+    { id: 'canceled', label: t('runner.filterCanceled'), count: counts.canceled },
   ];
 
   return (
@@ -103,10 +98,10 @@ export function RunnerOutcomesList() {
           <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
           <input
             type="text"
-            aria-label="Filter outcomes"
+            aria-label={t('runner.filterOutcomesAria')}
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
-            placeholder="Filter request, URL, error, #iter..."
+            placeholder={t('runner.filterOutcomesPlaceholder')}
             className="w-full rounded border border-slate-800 bg-slate-900 py-1 pl-7 pr-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
           />
         </div>
@@ -115,22 +110,17 @@ export function RunnerOutcomesList() {
       {outcomesTruncated && (
         <div className="flex shrink-0 items-center gap-1.5 border-b border-amber-500/30 bg-amber-950/30 px-3 py-1.5 text-[11px] text-amber-200">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-          Result list reached the 10,000-step UI limit; summary counters remain exact.
+          {t('runner.truncatedBanner')}
         </div>
       )}
 
       <div ref={scrollParentRef} className="min-h-0 flex-1 overflow-auto bg-slate-950">
         {filteredOutcomes.length === 0 ? (
           <div className="flex h-full items-center justify-center px-4 text-center text-xs text-slate-500">
-            {outcomes.length === 0
-              ? 'Run a collection to stream step outcomes in real time.'
-              : 'No outcomes match the current filters.'}
+            {outcomes.length === 0 ? t('runner.emptyOutcomes') : t('runner.noFilteredOutcomes')}
           </div>
         ) : (
-          <div
-            className="relative w-full"
-            style={{ height: `${rowVirtualizer.getTotalSize()}px` }}
-          >
+          <div className="relative w-full" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
             {rowVirtualizer.getVirtualItems().map((virtualRow) => {
               const outcome = filteredOutcomes[virtualRow.index];
               const key = getOutcomeKey(outcome);
@@ -203,10 +193,7 @@ export function RunnerOutcomesList() {
       </div>
 
       {selectedOutcome && (
-        <OutcomeDetailPanel
-          outcome={selectedOutcome}
-          onClose={() => selectOutcome(null)}
-        />
+        <OutcomeDetailPanel outcome={selectedOutcome} onClose={() => selectOutcome(null)} />
       )}
     </div>
   );

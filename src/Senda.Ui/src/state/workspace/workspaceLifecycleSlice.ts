@@ -1,3 +1,4 @@
+import { translate } from '../../i18n/translator';
 import { sendaClient } from '../../ipc/client';
 import { extractErrorMessage } from '../../utils/formatters';
 import { attachLoadTestSubscriptions, useLoadTestStore } from '../loadTestStore';
@@ -64,9 +65,10 @@ export const createWorkspaceLifecycleSlice: WorkspaceSliceCreator<WorkspaceLifec
         if (!activeWorkspace) {
           useTabsStore.getState().resetAll();
         }
-        const initialRequest = activeWorkspace && activeTabId
-          ? activeWorkspace.requests.find((r) => r.request.id === activeTabId) ?? null
-          : null;
+        const initialRequest =
+          activeWorkspace && activeTabId
+            ? (activeWorkspace.requests.find((r) => r.request.id === activeTabId) ?? null)
+            : null;
 
         set({
           platform: boot.platform,
@@ -116,9 +118,10 @@ export const createWorkspaceLifecycleSlice: WorkspaceSliceCreator<WorkspaceLifec
   },
 
   openWorkspace: async (rootPath) => {
+    const language = useSettingsStore.getState().settings.language;
     const trimmed = rootPath.trim();
     if (!trimmed) {
-      useUiStore.getState().addToast('error', 'Please select or enter a workspace folder path.');
+      useUiStore.getState().addToast('error', translate(language, 'workspace.toastFolderRequired'));
       return;
     }
 
@@ -138,7 +141,7 @@ export const createWorkspaceLifecycleSlice: WorkspaceSliceCreator<WorkspaceLifec
       const ephemeralIds = new Set(ephemeralDrafts.map((d) => d.draft.id));
       const activeTabId = useTabsStore.getState().hydrateForWorkspace(snapshot, ephemeralIds);
       const initialRequest = activeTabId
-        ? snapshot.requests.find((r) => r.request.id === activeTabId) ?? null
+        ? (snapshot.requests.find((r) => r.request.id === activeTabId) ?? null)
         : null;
 
       set({
@@ -156,7 +159,12 @@ export const createWorkspaceLifecycleSlice: WorkspaceSliceCreator<WorkspaceLifec
 
       await get().refreshVariables(snapshot.activeEnvironmentId ?? null);
       void useLoadTestStore.getState().loadHistory();
-      useUiStore.getState().addToast('success', `Opened workspace "${snapshot.config.name}".`);
+      useUiStore.getState().addToast(
+        'success',
+        translate(useSettingsStore.getState().settings.language, 'workspace.toastOpened', {
+          name: snapshot.config.name,
+        }),
+      );
     } catch (error) {
       const message = extractErrorMessage(error);
       set({ isLoadingWorkspace: false, errorMessage: message });
@@ -183,7 +191,12 @@ export const createWorkspaceLifecycleSlice: WorkspaceSliceCreator<WorkspaceLifec
     try {
       const updated = await sendaClient.workspace.clearRecent();
       set({ globalConfig: updated });
-      useUiStore.getState().addToast('info', 'Recent workspaces cleared.');
+      useUiStore
+        .getState()
+        .addToast(
+          'info',
+          translate(useSettingsStore.getState().settings.language, 'workspace.toastClearedRecent'),
+        );
     } catch (error) {
       useUiStore.getState().addToast('error', extractErrorMessage(error));
     }
@@ -206,12 +219,13 @@ export const createWorkspaceLifecycleSlice: WorkspaceSliceCreator<WorkspaceLifec
   },
 
   initializeWorkspace: async (rootPath, workspaceName) => {
+    const language = useSettingsStore.getState().settings.language;
     const trimmedPath = rootPath.trim();
     const trimmedName = workspaceName.trim();
     if (!trimmedPath || !trimmedName) {
       useUiStore
         .getState()
-        .addToast('error', 'Workspace folder path and workspace name are required.');
+        .addToast('error', translate(language, 'workspace.toastPathAndNameRequired'));
       return;
     }
 
@@ -236,7 +250,12 @@ export const createWorkspaceLifecycleSlice: WorkspaceSliceCreator<WorkspaceLifec
       useTerminalStore.getState().resetForWorkspace(snapshot.rootPath);
       useTabsStore.getState().hydrateForWorkspace(snapshot);
       await get().refreshVariables(snapshot.activeEnvironmentId ?? null);
-      useUiStore.getState().addToast('success', `Created workspace "${snapshot.config.name}".`);
+      useUiStore.getState().addToast(
+        'success',
+        translate(useSettingsStore.getState().settings.language, 'workspace.toastCreated', {
+          name: snapshot.config.name,
+        }),
+      );
     } catch (error) {
       const message = extractErrorMessage(error);
       set({ isLoadingWorkspace: false, errorMessage: message });
@@ -284,10 +303,7 @@ export const createWorkspaceLifecycleSlice: WorkspaceSliceCreator<WorkspaceLifec
     const reconciledPath = useRequestEditorStore.getState().sourceRelativePath;
     let nextSelectedPath: string | null = null;
 
-    if (
-      reconciledPath &&
-      event.snapshot.requests.some((r) => r.relativePath === reconciledPath)
-    ) {
+    if (reconciledPath && event.snapshot.requests.some((r) => r.relativePath === reconciledPath)) {
       nextSelectedPath = reconciledPath;
     } else if (
       currentSelected &&

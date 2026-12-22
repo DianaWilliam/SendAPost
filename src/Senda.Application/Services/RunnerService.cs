@@ -460,67 +460,67 @@ public sealed class RunnerService : IRunnerService
                 switch (runnerEvent)
                 {
                     case IterationStartedEvent iterStarted:
-                    {
-                        var item = new RunnerEventItemDto
                         {
-                            Type = "iterationStarted",
-                            TimestampUtc = iterStarted.TimestampUtc,
-                            IterationIndex = iterStarted.IterationIndex
-                        };
+                            var item = new RunnerEventItemDto
+                            {
+                                Type = "iterationStarted",
+                                TimestampUtc = iterStarted.TimestampUtc,
+                                IterationIndex = iterStarted.IterationIndex
+                            };
 
-                        if (record.EnqueueEvent(item, _maxBatchSize))
-                        {
-                            FlushBuffer(record);
+                            if (record.EnqueueEvent(item, _maxBatchSize))
+                            {
+                                FlushBuffer(record);
+                            }
+
+                            break;
                         }
-
-                        break;
-                    }
 
                     case StepCompletedEvent stepCompleted:
-                    {
-                        RunnerStepOutcomeDto outcomeDto = ToDto(stepCompleted.Outcome);
-                        var item = new RunnerEventItemDto
                         {
-                            Type = "stepCompleted",
-                            TimestampUtc = stepCompleted.TimestampUtc,
-                            IterationIndex = outcomeDto.IterationIndex,
-                            Outcome = outcomeDto
-                        };
+                            RunnerStepOutcomeDto outcomeDto = ToDto(stepCompleted.Outcome);
+                            var item = new RunnerEventItemDto
+                            {
+                                Type = "stepCompleted",
+                                TimestampUtc = stepCompleted.TimestampUtc,
+                                IterationIndex = outcomeDto.IterationIndex,
+                                Outcome = outcomeDto
+                            };
 
-                        if (record.RecordStepAndEnqueue(outcomeDto, item, _maxBatchSize))
-                        {
-                            FlushBuffer(record);
+                            if (record.RecordStepAndEnqueue(outcomeDto, item, _maxBatchSize))
+                            {
+                                FlushBuffer(record);
+                            }
+
+                            break;
                         }
-
-                        break;
-                    }
 
                     case IterationCompletedEvent iterCompleted:
-                    {
-                        var item = new RunnerEventItemDto
                         {
-                            Type = "iterationCompleted",
-                            TimestampUtc = iterCompleted.TimestampUtc,
-                            IterationIndex = iterCompleted.IterationIndex,
-                            IterationPassed = iterCompleted.Passed,
-                            IterationDurationMs = iterCompleted.DurationMs
-                        };
+                            var item = new RunnerEventItemDto
+                            {
+                                Type = "iterationCompleted",
+                                TimestampUtc = iterCompleted.TimestampUtc,
+                                IterationIndex = iterCompleted.IterationIndex,
+                                IterationPassed = iterCompleted.Passed,
+                                IterationDurationMs = iterCompleted.DurationMs
+                            };
 
-                        if (record.RecordIterationAndEnqueue(item, _maxBatchSize))
-                        {
-                            FlushBuffer(record);
+                            if (record.RecordIterationAndEnqueue(item, _maxBatchSize))
+                            {
+                                FlushBuffer(record);
+                            }
+
+                            break;
                         }
 
-                        break;
-                    }
-
                     case RunCompletedEvent completed:
-                    {
-                        terminalSummary = ToDto(completed.Summary);
-                        terminalStatus = RunnerStepRuleParser.ToStatusName(completed.Summary.Status);
-                        terminalError = completed.Summary.ErrorMessage;
-                        break;
-                    }
+                        {
+                            terminalSummary = ToDto(completed.Summary);
+                            terminalStatus = RunnerStepRuleParser.ToStatusName(completed.Summary.Status);
+                            terminalError = completed.Summary.ErrorMessage;
+                            break;
+                        }
                 }
             }
         }

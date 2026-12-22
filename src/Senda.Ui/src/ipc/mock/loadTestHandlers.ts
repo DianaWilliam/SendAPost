@@ -26,7 +26,10 @@ export function createLoadTestHandlers(ctx: MockContext): Record<string, MockHan
       const req = params as StartLoadTestParams;
       const ws = ctx.requireWorkspace();
       if (ctx.activeMockRun || ctx.activeMockLoadTest) {
-        throw new RpcClientError(IpcErrorCodes.Conflict, 'Another run or load test is already in progress.');
+        throw new RpcClientError(
+          IpcErrorCodes.Conflict,
+          'Another run or load test is already in progress.',
+        );
       }
 
       const totalDurationSeconds = Math.max(
@@ -90,13 +93,30 @@ export function createLoadTestHandlers(ctx: MockContext): Record<string, MockHan
             maxMs: 190,
             avgTtfbMs: 31,
             totalBytes: stepReqs * 512,
-            statusCodes: { '200': stepReqs - stepFails, ...(stepFails > 0 ? { '500': stepFails } : {}) },
+            statusCodes: {
+              '200': stepReqs - stepFails,
+              ...(stepFails > 0 ? { '500': stepFails } : {}),
+            },
           };
         });
 
         const thresholdResults = (req.thresholds ?? []).map((t) => {
-          const actual = t.metric === 'errorRatePct' ? (totalReqs > 0 ? (totalErrors * 100) / totalReqs : 0) : t.metric === 'rpsAvg' ? avgRps : 95;
-          const passed = t.operator === 'lessThan' ? actual < t.threshold : t.operator === 'lessThanOrEqual' ? actual <= t.threshold : t.operator === 'greaterThan' ? actual > t.threshold : actual >= t.threshold;
+          const actual =
+            t.metric === 'errorRatePct'
+              ? totalReqs > 0
+                ? (totalErrors * 100) / totalReqs
+                : 0
+              : t.metric === 'rpsAvg'
+                ? avgRps
+                : 95;
+          const passed =
+            t.operator === 'lessThan'
+              ? actual < t.threshold
+              : t.operator === 'lessThanOrEqual'
+                ? actual <= t.threshold
+                : t.operator === 'greaterThan'
+                  ? actual > t.threshold
+                  : actual >= t.threshold;
           return {
             thresholdId: t.id,
             label: t.label ?? `${t.metric} ${t.operator} ${t.threshold}`,
@@ -138,12 +158,29 @@ export function createLoadTestHandlers(ctx: MockContext): Record<string, MockHan
           p99Ms: 142,
           maxMs: 190,
           avgTtfbMs: 31,
-          statusCodes: { '200': totalReqs - totalErrors, ...(totalErrors > 0 ? { '500': totalErrors } : {}) },
+          statusCodes: {
+            '200': totalReqs - totalErrors,
+            ...(totalErrors > 0 ? { '500': totalErrors } : {}),
+          },
           steps: stepMetrics,
           thresholds: thresholdResults,
-          allThresholdsPassed: thresholdResults.length === 0 ? null : thresholdResults.every((t) => t.passed),
+          allThresholdsPassed:
+            thresholdResults.length === 0 ? null : thresholdResults.every((t) => t.passed),
           timeSeries: [...state.timeSeries],
-          recentErrors: totalErrors > 0 ? [{ timestampUtc: finishedAtUtc, stepIndex: 0, requestName: stepMetrics[0]?.requestName ?? 'Step 1', statusCode: 500, failureKind: 'HTTP 500', message: 'Simulated mock error', resolvedUrl: 'https://api.dev.senda.local' }] : [],
+          recentErrors:
+            totalErrors > 0
+              ? [
+                  {
+                    timestampUtc: finishedAtUtc,
+                    stepIndex: 0,
+                    requestName: stepMetrics[0]?.requestName ?? 'Step 1',
+                    statusCode: 500,
+                    failureKind: 'HTTP 500',
+                    message: 'Simulated mock error',
+                    resolvedUrl: 'https://api.dev.senda.local',
+                  },
+                ]
+              : [],
         };
         state.status = status;
         state.summary = summary;
@@ -194,7 +231,12 @@ export function createLoadTestHandlers(ctx: MockContext): Record<string, MockHan
         };
         ctx.mockLoadHistory = [historyEntry, ...ctx.mockLoadHistory].slice(0, 50);
 
-        const completedPayload: LoadTestCompletedEventDto = { runId, status, summary, historyEntry };
+        const completedPayload: LoadTestCompletedEventDto = {
+          runId,
+          status,
+          summary,
+          historyEntry,
+        };
         ctx.emitEvent(IpcEventNames.LoadTestCompleted, completedPayload);
       };
 
@@ -248,7 +290,10 @@ export function createLoadTestHandlers(ctx: MockContext): Record<string, MockHan
           maxMs: point.latencyP99Ms + 30,
           avgTtfbMs: 28,
           peakVus,
-          statusCodes: { '200': totalReqs - totalErrors, ...(totalErrors > 0 ? { '500': totalErrors } : {}) },
+          statusCodes: {
+            '200': totalReqs - totalErrors,
+            ...(totalErrors > 0 ? { '500': totalErrors } : {}),
+          },
           steps: [],
           thresholds: [],
           recentErrors: [],
@@ -296,7 +341,10 @@ export function createLoadTestHandlers(ctx: MockContext): Record<string, MockHan
       const query = params as GetLoadTestSnapshotParams;
       const found = ctx.mockLoadTests.get(query.runId);
       if (!found) {
-        throw new RpcClientError(IpcErrorCodes.NotFound, `Load test '${query.runId}' was not found.`);
+        throw new RpcClientError(
+          IpcErrorCodes.NotFound,
+          `Load test '${query.runId}' was not found.`,
+        );
       }
       return { runId: query.runId, ...found, activeVus: 0, targetVus: 0 };
     },
@@ -313,9 +361,12 @@ export function createLoadTestHandlers(ctx: MockContext): Record<string, MockHan
     'loadTest.saveScenario': (params) => {
       const ws = ctx.requireWorkspace();
       const req = params as SaveLoadScenarioParams;
-      const relativePath = req.existingRelativePath?.trim() || `load-tests/${slugify(req.scenario.name)}.load.json`;
+      const relativePath =
+        req.existingRelativePath?.trim() || `load-tests/${slugify(req.scenario.name)}.load.json`;
       const list: PersistedLoadScenarioDto[] = [...(ws.loadScenarios ?? [])];
-      const idx = list.findIndex((s) => s.relativePath === relativePath || s.scenario.id === req.scenario.id);
+      const idx = list.findIndex(
+        (s) => s.relativePath === relativePath || s.scenario.id === req.scenario.id,
+      );
       const item: PersistedLoadScenarioDto = { relativePath, scenario: cloneValue(req.scenario) };
       if (idx >= 0) {
         list[idx] = item;
@@ -330,7 +381,9 @@ export function createLoadTestHandlers(ctx: MockContext): Record<string, MockHan
     'loadTest.deleteScenario': (params) => {
       const ws = ctx.requireWorkspace();
       const req = params as DeleteLoadScenarioParams;
-      ws.loadScenarios = (ws.loadScenarios ?? []).filter((s) => s.relativePath !== req.relativePath);
+      ws.loadScenarios = (ws.loadScenarios ?? []).filter(
+        (s) => s.relativePath !== req.relativePath,
+      );
       ctx.emitWorkspaceChanged([req.relativePath]);
       return { deleted: true };
     },

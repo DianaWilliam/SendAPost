@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { translate } from '../i18n/translator';
 import { sendaClient } from '../ipc/client';
 import type {
   GitStatusResultDto,
@@ -6,6 +7,7 @@ import type {
   TerminalOutputEventDto,
 } from '../ipc/types';
 import { extractErrorMessage } from '../utils/formatters';
+import { useSettingsStore } from './settingsStore';
 
 export type TerminalLineKind = 'command' | 'stdout' | 'stderr' | 'meta';
 
@@ -14,6 +16,7 @@ export interface TerminalEntry {
   kind: TerminalLineKind;
   text: string;
   timestamp: string;
+  isSuccess?: boolean;
 }
 
 const MAX_TERMINAL_LINES = 2000;
@@ -41,22 +44,30 @@ function appendEntries(existing: TerminalEntry[], incoming: TerminalEntry[]): Te
 }
 
 function formatCompletionLine(event: TerminalCompletedEventDto): TerminalEntry {
+  const language = useSettingsStore.getState().settings.language;
   const durationSec = (event.durationMs / 1000).toFixed(2);
   let text: string;
+  let isSuccess = false;
   if (event.canceled) {
-    text = `Command canceled (${durationSec}s)`;
+    text = translate(language, 'terminal.commandCanceled', { sec: durationSec });
   } else if (event.timedOut) {
-    text = `Command timed out (${durationSec}s)`;
+    text = translate(language, 'terminal.commandTimedOut', { sec: durationSec });
   } else if (event.errorMessage) {
-    text = `Error: ${event.errorMessage} (${durationSec}s)`;
+    text = translate(language, 'terminal.commandError', {
+      message: event.errorMessage,
+      sec: durationSec,
+    });
   } else {
-    text = `Exited with code ${event.exitCode ?? 0} (${durationSec}s)`;
+    const code = event.exitCode ?? 0;
+    isSuccess = code === 0;
+    text = translate(language, 'terminal.commandExited', { code, sec: durationSec });
   }
   return {
     id: nextEntryId(),
     kind: 'meta',
     text,
     timestamp: new Date().toISOString(),
+    isSuccess,
   };
 }
 
@@ -160,12 +171,13 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
 
     const workspaceRoot = get().workspaceRootPath;
     if (!workspaceRoot) {
+      const language = useSettingsStore.getState().settings.language;
       set((state) => ({
         lines: appendEntries(state.lines, [
           {
             id: nextEntryId(),
             kind: 'stderr',
-            text: 'No workspace is currently open.',
+            text: translate(language, 'terminal.noWorkspaceOpen'),
             timestamp: new Date().toISOString(),
           },
         ]),
@@ -174,10 +186,10 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
     }
 
     const prevHistory = get().commandHistory;
-    const nextHistory = [
-      trimmed,
-      ...prevHistory.filter((entry) => entry !== trimmed),
-    ].slice(0, MAX_COMMAND_HISTORY);
+    const nextHistory = [trimmed, ...prevHistory.filter((entry) => entry !== trimmed)].slice(
+      0,
+      MAX_COMMAND_HISTORY,
+    );
 
     const commandEntry: TerminalEntry = {
       id: nextEntryId(),

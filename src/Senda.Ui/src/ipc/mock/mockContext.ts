@@ -3,6 +3,7 @@ import {
   IpcEventNames,
   RpcClientError,
   type GlobalConfigDto,
+  type HttpHistoryEntryDto,
   type InspectVariablesResultDto,
   type IpcEventMap,
   type IpcEventName,
@@ -54,6 +55,7 @@ export class MockContext {
   activeMockLoadTest: { runId: string; cancel: () => void } | null = null;
   readonly mockLoadTests = new Map<string, MockLoadTestState>();
   mockLoadHistory: LoadHistoryEntryDto[] = [];
+  httpHistory: HttpHistoryEntryDto[] = [];
   activeMockTerminal: { commandId: string; cancel: () => void } | null = null;
   readonly listeners = new Map<string, Set<(payload: unknown) => void>>();
   responseSeq = 1;
@@ -104,7 +106,11 @@ export class MockContext {
       }
 
       const prev = existing?.find((e) => e.key === item.key);
-      return { ...item, value: null, hasValue: Boolean(prev?.hasValue || this.secretStore.has(secretKey)) };
+      return {
+        ...item,
+        value: null,
+        hasValue: Boolean(prev?.hasValue || this.secretStore.has(secretKey)),
+      };
     });
   }
 
@@ -120,7 +126,13 @@ export class MockContext {
       }
     >();
 
-    const record = (layer: string, key: string, value: string | null, isSecret: boolean, hasValue: boolean) => {
+    const record = (
+      layer: string,
+      key: string,
+      value: string | null,
+      isSecret: boolean,
+      hasValue: boolean,
+    ) => {
       const preview = isSecret ? (hasValue ? '••••••' : '') : (value ?? '');
       const existing = inspected.get(key) ?? {
         key,
@@ -153,7 +165,13 @@ export class MockContext {
       if (env) {
         for (const v of env.environment.variables) {
           if (v.enabled !== false && v.key) {
-            record('Environment', v.key, v.value, Boolean(v.isSecret), Boolean(v.hasValue ?? v.value));
+            record(
+              'Environment',
+              v.key,
+              v.value,
+              Boolean(v.isSecret),
+              Boolean(v.hasValue ?? v.value),
+            );
           }
         }
       }

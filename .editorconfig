@@ -11,6 +11,10 @@ indent_size = 4
 [*.{xml,csproj,props,slnx,json}]
 indent_size = 2
 
+[*.{ts,tsx,js,jsx,mjs,cjs,yml,yaml}]
+indent_style = space
+indent_size = 2
+
 [*.cs]
 csharp_new_line_before_open_brace = all
 csharp_style_namespace_declarations = file_scoped:suggestion

@@ -22,6 +22,9 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           const normalized = id.replace(/\\/g, '/');
+          if (normalized.includes('/src/ipc/types')) {
+            return 'ipc-types';
+          }
           if (normalized.includes('/src/ipc/mockBridge') || normalized.includes('/src/ipc/mock/')) {
             return 'mock-bridge';
           }

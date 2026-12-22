@@ -1,11 +1,9 @@
 import { create } from 'zustand';
+import { translate } from '../i18n/translator';
 import { sendaClient } from '../ipc/client';
-import {
-  IpcErrorCodes,
-  RpcClientError,
-  type InspectResponseResultDto,
-} from '../ipc/types';
+import { IpcErrorCodes, RpcClientError, type InspectResponseResultDto } from '../ipc/types';
 import { extractErrorMessage } from '../utils/formatters';
+import { useSettingsStore } from './settingsStore';
 
 const MAX_INSPECTION_CACHE_ENTRIES = 12;
 const inFlightInspections = new Map<string, Promise<InspectResponseResultDto | null>>();
@@ -97,7 +95,7 @@ export const useResponseInspectionStore = create<ResponseInspectionState>((set, 
             data: null,
             isLoading: false,
             error: isNotFound
-              ? 'Response expired from memory cache. Re-run the request to inspect it.'
+              ? translate(useSettingsStore.getState().settings.language, 'response.expiredCache')
               : extractErrorMessage(error),
             expired: isNotFound,
           });
@@ -117,7 +115,7 @@ export const useResponseInspectionStore = create<ResponseInspectionState>((set, 
       upsertEntryWithLru(state.entries, state.order, responseId, {
         data: state.entries[responseId]?.data ?? null,
         isLoading: false,
-        error: 'Response expired from memory cache. Re-run the request to inspect it.',
+        error: translate(useSettingsStore.getState().settings.language, 'response.expiredCache'),
         expired: true,
       }),
     );

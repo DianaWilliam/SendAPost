@@ -52,7 +52,9 @@ function evaluateMockAssertion(
   bodyText: string,
   bodyObj: Record<string, unknown>,
 ): RunnerAssertionResultDto {
-  const label = rule.name?.trim() || `${rule.kind} ${rule.target ?? rule.expectedValue ?? rule.expectedInt ?? ''}`.trim();
+  const label =
+    rule.name?.trim() ||
+    `${rule.kind} ${rule.target ?? rule.expectedValue ?? rule.expectedInt ?? ''}`.trim();
   const ignoreCase = Boolean(rule.ignoreCase);
   switch (rule.kind) {
     case 'statusCodeEquals': {
@@ -115,7 +117,7 @@ function evaluateMockAssertion(
           label,
           kind: rule.kind,
           passed: false,
-          expected: rule.kind === 'jsonPathExists' ? 'exists' : rule.expectedValue ?? null,
+          expected: rule.kind === 'jsonPathExists' ? 'exists' : (rule.expectedValue ?? null),
           actual: null,
           errorMessage: res.isSuccess
             ? `JSONPath '${rule.target}' did not match any value.`
@@ -125,7 +127,14 @@ function evaluateMockAssertion(
       const actual = String(res.matches[0].value ?? '');
       const expected = rule.expectedValue ?? '';
       if (rule.kind === 'jsonPathExists') {
-        return { label, kind: rule.kind, passed: true, expected: 'exists', actual, errorMessage: null };
+        return {
+          label,
+          kind: rule.kind,
+          passed: true,
+          expected: 'exists',
+          actual,
+          errorMessage: null,
+        };
       }
       const passed =
         rule.kind === 'jsonPathEquals'
@@ -141,11 +150,20 @@ function evaluateMockAssertion(
         passed,
         expected,
         actual,
-        errorMessage: passed ? null : `Expected '${rule.target}' to match '${expected}', got '${actual}'.`,
+        errorMessage: passed
+          ? null
+          : `Expected '${rule.target}' to match '${expected}', got '${actual}'.`,
       };
     }
     default:
-      return { label, kind: rule.kind, passed: true, expected: null, actual: null, errorMessage: null };
+      return {
+        label,
+        kind: rule.kind,
+        passed: true,
+        expected: null,
+        actual: null,
+        errorMessage: null,
+      };
   }
 }
 
@@ -163,7 +181,10 @@ export function createRunnerHandlers(ctx: MockContext): Record<string, MockHandl
         throw new RpcClientError(IpcErrorCodes.NotFound, `Data file was not found: '${filePath}'.`);
       }
       if (filePath.toLowerCase().includes('invalid')) {
-        throw new RpcClientError(IpcErrorCodes.InvalidParams, 'Data file root element must be a JSON array of objects.');
+        throw new RpcClientError(
+          IpcErrorCodes.InvalidParams,
+          'Data file root element must be a JSON array of objects.',
+        );
       }
 
       const sampleRows = MOCK_RUNNER_DATA_ROWS.slice(0, Math.max(1, input.maxRows ?? 50));
@@ -178,7 +199,10 @@ export function createRunnerHandlers(ctx: MockContext): Record<string, MockHandl
     'runner.start': (params) => {
       const input = params as StartRunParams;
       if (ctx.activeMockRun) {
-        throw new RpcClientError(IpcErrorCodes.Conflict, 'A collection run is already in progress.');
+        throw new RpcClientError(
+          IpcErrorCodes.Conflict,
+          'A collection run is already in progress.',
+        );
       }
 
       const hasDataFile = Boolean(input.dataFilePath?.trim());
@@ -406,7 +430,7 @@ export function createRunnerHandlers(ctx: MockContext): Record<string, MockHandl
               headersSizeBytes: 128,
               errorMessage: stepPassed
                 ? null
-                : assertions.find((a) => !a.passed)?.errorMessage ?? 'Step failed.',
+                : (assertions.find((a) => !a.passed)?.errorMessage ?? 'Step failed.'),
               assertions,
               extractions,
               responseSnippet: !stepPassed || captureSnippet ? bodyText : null,
@@ -495,8 +519,12 @@ export function createRunnerHandlers(ctx: MockContext): Record<string, MockHandl
         durations.sort((a, b) => a - b);
         const minMs = durations[0] ?? 0;
         const maxMs = durations[durations.length - 1] ?? 0;
-        const avgMs = durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
-        const p95Idx = durations.length > 0 ? Math.min(durations.length - 1, Math.max(0, Math.ceil(0.95 * durations.length) - 1)) : 0;
+        const avgMs =
+          durations.length > 0 ? durations.reduce((a, b) => a + b, 0) / durations.length : 0;
+        const p95Idx =
+          durations.length > 0
+            ? Math.min(durations.length - 1, Math.max(0, Math.ceil(0.95 * durations.length) - 1))
+            : 0;
         const p95Ms = durations[p95Idx] ?? 0;
 
         const finalStatus: RunnerRunStatus = canceled ? 'canceled' : 'completed';
@@ -578,7 +606,10 @@ export function createRunnerHandlers(ctx: MockContext): Record<string, MockHandl
         throw new RpcClientError(IpcErrorCodes.NotFound, `Run '${input.runId}' was not found.`);
       }
       if (state.status === 'running') {
-        throw new RpcClientError(IpcErrorCodes.Conflict, 'Cannot export report while the run is still in progress.');
+        throw new RpcClientError(
+          IpcErrorCodes.Conflict,
+          'Cannot export report while the run is still in progress.',
+        );
       }
       const format = (input.format ?? 'json').toLowerCase() === 'csv' ? 'csv' : 'json';
       return {

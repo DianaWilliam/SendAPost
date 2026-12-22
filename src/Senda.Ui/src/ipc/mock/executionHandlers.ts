@@ -1,17 +1,108 @@
 import {
   IpcErrorCodes,
   RpcClientError,
+  type AuthDefinitionDto,
   type CancelExecutionParams,
+  type DeleteHttpHistoryParams,
   type ExecuteRequestParams,
   type ExecuteRequestResultDto,
   type ExportCurlParams,
   type ExportCurlResultDto,
+  type GetHttpHistoryParams,
+  type HttpHistoryEntryDto,
   type ImportCurlParams,
   type ImportCurlResultDto,
+  type KeyValueEntryDto,
+  type ListHttpHistoryParams,
   type PreviewResolveParams,
   type RequestDto,
+  type ResolvedVariableInfoDto,
 } from '../types';
 import type { MockContext, MockHandlerFn } from './mockContext';
+
+const SENSITIVE_HEADER_NAMES = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'set-cookie',
+  'x-api-key',
+  'api-key',
+  'x-auth-token',
+]);
+
+function resolveDynamicVariable(key: string): string | null {
+  switch (key) {
+    case '$guid':
+    case '$uuid':
+      return crypto.randomUUID();
+    case '$timestamp':
+      return String(Math.floor(Date.now() / 1000));
+    case '$timestampMs':
+      return String(Date.now());
+    case '$isoTimestamp':
+      return new Date().toISOString();
+    case '$randomInt':
+      return String(Math.floor(Math.random() * 1000));
+    case '$randomHex':
+      return Array.from({ length: 8 }, () => Math.floor(Math.random() * 16).toString(16)).join('');
+    case '$randomEmail':
+      return `user${Math.floor(Math.random() * 10000)}@example.com`;
+    case '$randomBool':
+      return Math.random() >= 0.5 ? 'true' : 'false';
+    default:
+      return null;
+  }
+}
+
+function encodeBase64Utf8(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  for (const b of bytes) {
+    binary += String.fromCharCode(b);
+  }
+  return btoa(binary);
+}
+
+function resolveEffectiveAuth(
+  ctx: MockContext,
+  request: RequestDto,
+): { auth: AuthDefinitionDto | null; source: string } {
+  if (request.auth && request.auth.type && request.auth.type !== 'inherit') {
+    return {
+      auth: request.auth,
+      source: request.auth.type === 'none' ? 'None' : 'Request',
+    };
+  }
+
+  const ws = ctx.workspace;
+  if (ws) {
+    const persisted = ws.requests.find((r) => r.request.id === request.id);
+    if (persisted) {
+      const parts = persisted.relativePath.replace(/^collections\/?/, '').split('/');
+      parts.pop();
+      while (parts.length > 0) {
+        const folderRel = parts.join('/');
+        const folder = ws.folders.find((f) => f.folder.relativePath === folderRel);
+        if (folder?.folder.auth && folder.folder.auth.type !== 'inherit') {
+          return {
+            auth: folder.folder.auth,
+            source: folder.folder.auth.type === 'none' ? 'None' : `Folder (${folder.folder.name})`,
+          };
+        }
+        parts.pop();
+      }
+    }
+
+    if (ws.config.auth && ws.config.auth.type !== 'inherit') {
+      return {
+        auth: ws.config.auth,
+        source: ws.config.auth.type === 'none' ? 'None' : 'Workspace',
+      };
+    }
+  }
+
+  return { auth: null, source: 'None' };
+}
 
 function resolveRequestMock(
   ctx: MockContext,
@@ -19,51 +110,147 @@ function resolveRequestMock(
   environmentId: string | null,
   revealSecrets = false,
 ) {
-  const inspected = ctx.inspectVariables(environmentId);
-  const varMap = new Map(inspected.variables.map((v) => [v.key, v]));
+  const effectiveEnvId = environmentId ?? ctx.workspace?.activeEnvironmentId ?? null;
+  const inspected = ctx.inspectVariables(effectiveEnvId);
   const unresolved = new Set<string>();
-  const resolvedVars = new Map<string, { key: string; sourceLayer: string; isSecret: boolean; preview: string | null }>();
+  const resolvedVars = new Map<string, ResolvedVariableInfoDto>();
+  const secretValues = new Set<string>();
 
   const getSecretValue = (key: string, layer: string): string | null => {
-    if (layer === 'environment' && environmentId) {
-      return ctx.secretStore.get(`env:${environmentId}:${key}`) ?? null;
+    const normalizedLayer = layer.toLowerCase();
+    if (normalizedLayer === 'runtime') {
+      return ctx.runtimeVariables.get(key)?.value ?? null;
     }
-    return ctx.secretStore.get(`ws:${key}`) ?? null;
+    if (normalizedLayer === 'environment' && effectiveEnvId) {
+      return ctx.secretStore.get(`${effectiveEnvId}:${key}`) ?? null;
+    }
+    if (normalizedLayer === 'workspace') {
+      return ctx.secretStore.get(`workspace:${key}`) ?? null;
+    }
+    if (normalizedLayer === 'global') {
+      return ctx.secretStore.get(`global:${key}`) ?? null;
+    }
+    if (effectiveEnvId && ctx.secretStore.has(`${effectiveEnvId}:${key}`)) {
+      return ctx.secretStore.get(`${effectiveEnvId}:${key}`) ?? null;
+    }
+    return ctx.secretStore.get(`workspace:${key}`) ?? ctx.secretStore.get(`global:${key}`) ?? null;
   };
 
+  interface MergedVarEntry {
+    key: string;
+    effectiveLayer: string;
+    isSecret: boolean;
+    previewValue: string;
+    rawSecretValue: string | null;
+  }
+
+  const varMap = new Map<string, MergedVarEntry>();
+  for (const v of inspected.variables) {
+    const rawSecret = v.isSecret ? getSecretValue(v.key, v.effectiveLayer) : null;
+    varMap.set(v.key, {
+      key: v.key,
+      effectiveLayer: v.effectiveLayer,
+      isSecret: v.isSecret,
+      previewValue: v.previewValue,
+      rawSecretValue: rawSecret,
+    });
+  }
+
+  for (const rv of request.variables ?? []) {
+    if (rv.enabled === false || !rv.key.trim()) {
+      continue;
+    }
+    if (varMap.get(rv.key)?.effectiveLayer === 'Runtime') {
+      continue;
+    }
+    const isSecret = Boolean(rv.isSecret);
+    const val = rv.value ?? '';
+    varMap.set(rv.key, {
+      key: rv.key,
+      effectiveLayer: 'Request',
+      isSecret,
+      previewValue: isSecret ? (val ? '••••••' : '') : val,
+      rawSecretValue: isSecret ? val : null,
+    });
+  }
+
+  for (const [key, entry] of ctx.runtimeVariables.entries()) {
+    varMap.set(key, {
+      key,
+      effectiveLayer: 'Runtime',
+      isSecret: entry.isSecret,
+      previewValue: entry.isSecret ? (entry.value ? '••••••' : '') : entry.value,
+      rawSecretValue: entry.isSecret ? entry.value : null,
+    });
+  }
+
   const interpolate = (input: string): string =>
-    input.replace(/\{\{\s*([a-zA-Z0-9_.-]+)\s*\}\}/g, (_match, key: string) => {
+    input.replace(/\{\{\s*([^{}\r\n]+?)\s*\}\}/g, (_match, rawKey: string) => {
+      const key = rawKey.trim();
+      if (key.startsWith('$')) {
+        const dynamicVal = resolveDynamicVariable(key);
+        if (dynamicVal !== null) {
+          resolvedVars.set(key, {
+            key,
+            sourceLayer: 'Dynamic',
+            isSecret: false,
+            preview: dynamicVal,
+            isDynamic: true,
+          });
+          return dynamicVal;
+        }
+      }
+
       const found = varMap.get(key);
       if (!found) {
         unresolved.add(key);
         return `{{${key}}}`;
       }
+
+      if (found.isSecret && found.rawSecretValue) {
+        secretValues.add(found.rawSecretValue);
+      }
+
       resolvedVars.set(key, {
         key,
         sourceLayer: found.effectiveLayer,
         isSecret: found.isSecret,
         preview: found.previewValue,
       });
+
       if (!found.isSecret) {
         return found.previewValue;
       }
       if (revealSecrets) {
-        return getSecretValue(key, found.effectiveLayer) ?? found.previewValue;
+        return found.rawSecretValue ?? found.previewValue;
       }
       return '***';
     });
 
-  const baseUrl = interpolate(request.urlTemplate);
-  const enabledParams = (request.queryParams ?? []).filter((p) => p.enabled !== false && p.key.trim());
-  let finalUrl = baseUrl;
-  if (enabledParams.length > 0) {
-    const qs = enabledParams
-      .map((p) => `${encodeURIComponent(interpolate(p.key))}=${encodeURIComponent(interpolate(p.value))}`)
-      .join('&');
-    finalUrl += (finalUrl.includes('?') ? '&' : '?') + qs;
+  let baseUrl = interpolate(request.urlTemplate ?? '');
+
+  const enabledPathParams = new Map<string, string>();
+  for (const pp of request.pathParams ?? []) {
+    if (pp.enabled !== false && pp.key.trim()) {
+      enabledPathParams.set(pp.key.trim(), interpolate(pp.value));
+    }
+  }
+  if (enabledPathParams.size > 0) {
+    baseUrl = baseUrl.replace(/:([a-zA-Z_][a-zA-Z0-9_]*)/g, (full, paramKey: string) => {
+      const val = enabledPathParams.get(paramKey);
+      return val !== undefined ? encodeURIComponent(val) : full;
+    });
   }
 
-  const headers = (request.headers ?? [])
+  const enabledParams = (request.queryParams ?? []).filter(
+    (p) => p.enabled !== false && p.key.trim(),
+  );
+  const queryPairs: Array<{ key: string; value: string }> = enabledParams.map((p) => ({
+    key: interpolate(p.key),
+    value: interpolate(p.value),
+  }));
+
+  const headers: KeyValueEntryDto[] = (request.headers ?? [])
     .filter((h) => h.enabled !== false && h.key.trim())
     .map((h) => ({
       key: interpolate(h.key),
@@ -71,15 +258,103 @@ function resolveRequestMock(
       enabled: true,
     }));
 
-  if (request.body?.content) {
-    interpolate(request.body.content);
+  const { auth: effectiveAuth, source: effectiveAuthSource } = resolveEffectiveAuth(ctx, request);
+  let hasAuthMaskedSecrets = false;
+  let maskedQueryAuthKey: string | null = null;
+
+  if (effectiveAuth && effectiveAuth.type !== 'none' && effectiveAuth.type !== 'inherit') {
+    const hasManualAuthHeader = headers.some((h) => h.key.trim().toLowerCase() === 'authorization');
+
+    if (effectiveAuth.type === 'bearer' && !hasManualAuthHeader) {
+      const prefix = interpolate(effectiveAuth.prefix?.trim() || 'Bearer');
+      const tokenVal = interpolate(effectiveAuth.token ?? '');
+      if (effectiveAuth.token) {
+        if (revealSecrets) {
+          secretValues.add(tokenVal);
+          headers.push({
+            key: 'Authorization',
+            value: `${prefix} ${tokenVal}`.trim(),
+            enabled: true,
+          });
+        } else {
+          hasAuthMaskedSecrets = true;
+          headers.push({ key: 'Authorization', value: `${prefix} ***`.trim(), enabled: true });
+        }
+      }
+    } else if (effectiveAuth.type === 'basic' && !hasManualAuthHeader) {
+      const basicUser = interpolate(effectiveAuth.username ?? '');
+      const basicSecret = interpolate(effectiveAuth.password ?? '');
+      if (revealSecrets) {
+        if (basicSecret) {
+          secretValues.add(basicSecret);
+        }
+        const encoded = encodeBase64Utf8([basicUser, basicSecret].join(':'));
+        secretValues.add(encoded);
+        headers.push({ key: 'Authorization', value: `Basic ${encoded}`, enabled: true });
+      } else {
+        hasAuthMaskedSecrets = true;
+        headers.push({ key: 'Authorization', value: 'Basic ***', enabled: true });
+      }
+    } else if (effectiveAuth.type === 'apiKey') {
+      const keyName = interpolate(effectiveAuth.key ?? '').trim();
+      const rawVal = interpolate(effectiveAuth.value ?? '');
+      if (keyName) {
+        if (effectiveAuth.placement === 'query') {
+          const hasManualQuery = queryPairs.some(
+            (q) => q.key.trim().toLowerCase() === keyName.toLowerCase(),
+          );
+          if (!hasManualQuery) {
+            maskedQueryAuthKey = keyName;
+            if (revealSecrets) {
+              if (rawVal) {
+                secretValues.add(rawVal);
+              }
+              queryPairs.push({ key: keyName, value: rawVal });
+            } else {
+              hasAuthMaskedSecrets = true;
+              queryPairs.push({ key: keyName, value: '***' });
+            }
+          }
+        } else {
+          const hasManualHeader = headers.some(
+            (h) => h.key.trim().toLowerCase() === keyName.toLowerCase(),
+          );
+          if (!hasManualHeader) {
+            if (revealSecrets) {
+              if (rawVal) {
+                secretValues.add(rawVal);
+              }
+              headers.push({ key: keyName, value: rawVal, enabled: true });
+            } else {
+              hasAuthMaskedSecrets = true;
+              headers.push({ key: keyName, value: '***', enabled: true });
+            }
+          }
+        }
+      }
+    }
   }
+
+  let finalUrl = baseUrl;
+  if (queryPairs.length > 0) {
+    const qs = queryPairs
+      .map((p) => `${encodeURIComponent(p.key)}=${encodeURIComponent(p.value)}`)
+      .join('&');
+    finalUrl += (finalUrl.includes('?') ? '&' : '?') + qs;
+  }
+
+  const resolvedBody = request.body?.content ? interpolate(request.body.content) : null;
 
   return {
     url: finalUrl,
     headers,
+    resolvedBody,
     unresolved: Array.from(unresolved),
     resolvedVars: Array.from(resolvedVars.values()),
+    hasAuthMaskedSecrets,
+    effectiveAuthSource,
+    secretValues: Array.from(secretValues).filter((s) => s.length > 0),
+    maskedQueryAuthKey,
   };
 }
 
@@ -167,7 +442,13 @@ function importMockCurl(params: ImportCurlParams): ImportCurlResultDto {
   let hasTransportFlag = false;
   const headers: Array<{ key: string; value: string; enabled: boolean }> = [];
   const dataParts: string[] = [];
-  const formParts: Array<{ kind: 'text' | 'file'; name: string; value?: string; filePath?: string; enabled: boolean }> = [];
+  const formParts: Array<{
+    kind: 'text' | 'file';
+    name: string;
+    value?: string;
+    filePath?: string;
+    enabled: boolean;
+  }> = [];
   const warnings: string[] = [];
 
   for (let i = idx; i < tokens.length; i++) {
@@ -198,14 +479,22 @@ function importMockCurl(params: ImportCurlParams): ImportCurlResultDto {
       i + 1 < tokens.length
     ) {
       dataParts.push(tokens[++i]);
-    } else if ((token === '-F' || token === '--form' || token === '--form-string') && i + 1 < tokens.length) {
+    } else if (
+      (token === '-F' || token === '--form' || token === '--form-string') &&
+      i + 1 < tokens.length
+    ) {
       const field = tokens[++i];
       const eq = field.indexOf('=');
       if (eq > 0) {
         const name = field.slice(0, eq).trim();
         const val = field.slice(eq + 1);
         if (token !== '--form-string' && val.startsWith('@')) {
-          formParts.push({ kind: 'file', name, filePath: val.slice(1).split(';')[0], enabled: true });
+          formParts.push({
+            kind: 'file',
+            name,
+            filePath: val.slice(1).split(';')[0],
+            enabled: true,
+          });
         } else {
           formParts.push({ kind: 'text', name, value: val, enabled: true });
         }
@@ -307,13 +596,22 @@ function importMockCurl(params: ImportCurlParams): ImportCurlResultDto {
       } catch {
         body = ct.includes('json')
           ? { type: 'json', content: combined }
-          : { type: 'raw', content: combined, contentType: ct.split(';')[0].trim() || 'text/plain' };
+          : {
+              type: 'raw',
+              content: combined,
+              contentType: ct.split(';')[0].trim() || 'text/plain',
+            };
       }
     }
   }
 
   const finalMethod = method ?? (body.type !== 'none' ? 'POST' : 'GET');
-  const pathPart = baseUrl.replace(/^https?:\/\/[^/]+/, '').split('/').filter(Boolean).pop() ?? baseUrl;
+  const pathPart =
+    baseUrl
+      .replace(/^https?:\/\/[^/]+/, '')
+      .split('/')
+      .filter(Boolean)
+      .pop() ?? baseUrl;
 
   return {
     isSuccess: true,
@@ -342,7 +640,10 @@ function exportMockCurl(ctx: MockContext, params: ExportCurlParams): ExportCurlR
   const inspected = ctx.inspectVariables(envId);
   const varMap = new Map(inspected.variables.map((v) => [v.key, v]));
   const unresolved = new Set<string>();
-  const resolvedVars = new Map<string, { key: string; sourceLayer: string; isSecret: boolean; preview: string | null }>();
+  const resolvedVars = new Map<
+    string,
+    { key: string; sourceLayer: string; isSecret: boolean; preview: string | null }
+  >();
 
   const lookupSecretValue = (key: string): string => {
     const runtime = ctx.runtimeVariables.get(key);
@@ -386,9 +687,7 @@ function exportMockCurl(ctx: MockContext, params: ExportCurlParams): ExportCurlR
   };
 
   const quote = (val: string) =>
-    format === 'powershell'
-      ? `'${val.replace(/'/g, "''")}'`
-      : `'${val.replace(/'/g, "'\\''")}'`;
+    format === 'powershell' ? `'${val.replace(/'/g, "''")}'` : `'${val.replace(/'/g, "'\\''")}'`;
 
   const method = (req.method ?? 'GET').toUpperCase();
   const lines: string[] = [];
@@ -475,7 +774,11 @@ function exportMockCurl(ctx: MockContext, params: ExportCurlParams): ExportCurlR
     warnings.push('Request URL is empty.');
   }
   if (unresolved.size > 0) {
-    warnings.push(`Unresolved variables: ${Array.from(unresolved).map((v) => `{{${v}}}`).join(', ')}`);
+    warnings.push(
+      `Unresolved variables: ${Array.from(unresolved)
+        .map((v) => `{{${v}}}`)
+        .join(', ')}`,
+    );
   }
 
   return {
@@ -491,21 +794,88 @@ function exportMockCurl(ctx: MockContext, params: ExportCurlParams): ExportCurlR
   };
 }
 
-function executeMockRequest(ctx: MockContext, params: ExecuteRequestParams): Promise<ExecuteRequestResultDto> {
+function maskSecretsInText(text: string, secretValues: string[]): string {
+  let masked = text;
+  for (const secret of secretValues) {
+    if (secret) {
+      masked = masked.split(secret).join('***');
+    }
+  }
+  return masked;
+}
+
+function buildMaskedHistoryHeaders(
+  headers: KeyValueEntryDto[],
+  secretValues: string[],
+): KeyValueEntryDto[] {
+  return headers.map((h) => {
+    const isSensitiveName = SENSITIVE_HEADER_NAMES.has(h.key.trim().toLowerCase());
+    return {
+      key: h.key,
+      value: isSensitiveName ? '***' : maskSecretsInText(h.value, secretValues),
+      enabled: h.enabled,
+    };
+  });
+}
+
+function recordHttpHistoryEntry(ctx: MockContext, entry: HttpHistoryEntryDto): void {
+  ctx.httpHistory = [entry, ...ctx.httpHistory].slice(0, 500);
+}
+
+function executeMockRequest(
+  ctx: MockContext,
+  params: ExecuteRequestParams,
+): Promise<ExecuteRequestResultDto> {
   const executionId = params.executionId?.trim() || crypto.randomUUID();
-  const resolved = resolveRequestMock(
-    ctx,
-    params.request,
-    params.environmentId ?? ctx.workspace?.activeEnvironmentId ?? null,
-  );
+  const effectiveEnvId = params.environmentId ?? ctx.workspace?.activeEnvironmentId ?? null;
+  const resolved = resolveRequestMock(ctx, params.request, effectiveEnvId, true);
+  const envName =
+    ctx.workspace?.environments.find((e) => e.environment.id === effectiveEnvId)?.environment
+      .name ?? null;
+
+  const maskUrl = (url: string): string => {
+    let masked = maskSecretsInText(url, resolved.secretValues);
+    if (resolved.maskedQueryAuthKey) {
+      const escapedKey = encodeURIComponent(resolved.maskedQueryAuthKey).replace(
+        /[.*+?^${}()|[\]\\]/g,
+        '\\$&',
+      );
+      masked = masked.replace(new RegExp(`([?&]${escapedKey}=)[^&]*`, 'gi'), '$1***');
+    }
+    return masked;
+  };
+
+  const maskedRequestHeaders = buildMaskedHistoryHeaders(resolved.headers, resolved.secretValues);
+  const maskedBodyPreview = resolved.resolvedBody
+    ? maskSecretsInText(resolved.resolvedBody, resolved.secretValues).slice(0, 4096)
+    : null;
 
   if (resolved.unresolved.length > 0 || !resolved.url.trim()) {
+    const resolutionError = !resolved.url.trim()
+      ? 'Request URL cannot be empty.'
+      : `Unresolved variables: ${resolved.unresolved.join(', ')}`;
+    recordHttpHistoryEntry(ctx, {
+      id: executionId,
+      timestampUtc: new Date().toISOString(),
+      requestId: params.request.id || null,
+      requestName: params.request.name || 'Untitled',
+      environmentName: envName,
+      method: (params.request.method ?? 'GET').toUpperCase(),
+      resolvedUrl: maskUrl(resolved.url),
+      statusCode: null,
+      statusReason: null,
+      durationMs: 0,
+      responseBytes: 0,
+      errorMessage: resolutionError,
+      maskedRequestHeaders,
+      requestBodyPreview: maskedBodyPreview,
+      responseHeaders: [],
+      responseBodyPreview: null,
+    });
     return Promise.resolve({
       executionId,
       outcome: 'resolutionFailure',
-      resolutionError: !resolved.url.trim()
-        ? 'Request URL cannot be empty.'
-        : `Unresolved variables: ${resolved.unresolved.join(', ')}`,
+      resolutionError,
       resolvedUrlAttempt: resolved.url,
       resolutionReport: {
         resolvedVariables: resolved.resolvedVars,
@@ -521,6 +891,10 @@ function executeMockRequest(ctx: MockContext, params: ExecuteRequestParams): Pro
     const timerId = setTimeout(() => {
       ctx.activeExecutions.delete(executionId);
       const responseId = `mock-res-${ctx.responseSeq++}`;
+      const responseHeaders: KeyValueEntryDto[] = [
+        { key: 'content-type', value: 'application/json; charset=utf-8' },
+        { key: 'x-senda-mock', value: 'true' },
+      ];
       const payload = {
         mock: true,
         method: params.request.method ?? 'GET',
@@ -557,6 +931,25 @@ function executeMockRequest(ctx: MockContext, params: ExecuteRequestParams): Pro
       const bodyText = JSON.stringify(payload, null, 2);
       ctx.responseBodies.set(responseId, bodyText);
 
+      recordHttpHistoryEntry(ctx, {
+        id: executionId,
+        timestampUtc: new Date().toISOString(),
+        requestId: params.request.id || null,
+        requestName: params.request.name || 'Untitled',
+        environmentName: envName,
+        method: (params.request.method ?? 'GET').toUpperCase(),
+        resolvedUrl: maskUrl(resolved.url),
+        statusCode: 200,
+        statusReason: 'OK',
+        durationMs: 148.9,
+        responseBytes: bodyText.length,
+        errorMessage: null,
+        maskedRequestHeaders,
+        requestBodyPreview: maskedBodyPreview,
+        responseHeaders,
+        responseBodyPreview: maskSecretsInText(bodyText, resolved.secretValues).slice(0, 4096),
+      });
+
       resolve({
         executionId,
         outcome: 'success',
@@ -565,10 +958,7 @@ function executeMockRequest(ctx: MockContext, params: ExecuteRequestParams): Pro
           statusCode: 200,
           reasonPhrase: 'OK',
           httpVersion: '1.1',
-          headers: [
-            { key: 'content-type', value: 'application/json; charset=utf-8' },
-            { key: 'x-senda-mock', value: 'true' },
-          ],
+          headers: responseHeaders,
           contentType: 'application/json; charset=utf-8',
           mediaType: 'application/json',
           charset: 'utf-8',
@@ -628,13 +1018,18 @@ export function createExecutionHandlers(ctx: MockContext): Record<string, MockHa
         input.environmentId ?? null,
         revealSecrets,
       );
-      const hasMaskedSecrets = !revealSecrets && resolved.resolvedVars.some((v) => v.isSecret);
+      const hasMaskedSecrets =
+        !revealSecrets &&
+        (resolved.hasAuthMaskedSecrets || resolved.resolvedVars.some((v) => v.isSecret));
       return {
         isSuccess: resolved.unresolved.length === 0 && Boolean(resolved.url),
         method: input.request.method ?? 'GET',
         resolvedUrl: resolved.url,
         resolvedHeaders: resolved.headers,
-        errorMessage: resolved.unresolved.length > 0 ? `Unresolved variables: ${resolved.unresolved.join(', ')}` : null,
+        errorMessage:
+          resolved.unresolved.length > 0
+            ? `Unresolved variables: ${resolved.unresolved.join(', ')}`
+            : null,
         resolutionReport: {
           resolvedVariables: resolved.resolvedVars,
           unresolvedVariables: resolved.unresolved,
@@ -643,6 +1038,7 @@ export function createExecutionHandlers(ctx: MockContext): Record<string, MockHa
           hasWarnings: resolved.unresolved.length > 0,
         },
         hasMaskedSecrets,
+        effectiveAuthSource: resolved.effectiveAuthSource,
       };
     },
 
@@ -666,7 +1062,10 @@ export function createExecutionHandlers(ctx: MockContext): Record<string, MockHa
       const input = params as { responseId: string; offset?: number; maxLength?: number | null };
       const full = ctx.responseBodies.get(input.responseId);
       if (full === undefined) {
-        throw new RpcClientError(IpcErrorCodes.NotFound, `Response '${input.responseId}' was not found.`);
+        throw new RpcClientError(
+          IpcErrorCodes.NotFound,
+          `Response '${input.responseId}' was not found.`,
+        );
       }
       const offset = input.offset ?? 0;
       const maxLength = input.maxLength ?? 262144;
@@ -684,12 +1083,54 @@ export function createExecutionHandlers(ctx: MockContext): Record<string, MockHa
       };
     },
 
-    'history.list': () => ({ entries: [] }),
+    'history.list': (params) => {
+      const input = (params ?? {}) as ListHttpHistoryParams;
+      const search = input.search?.trim().toLowerCase() ?? '';
+      const method = input.method?.trim().toUpperCase() ?? '';
+      const statusGroup = input.statusGroup ?? null;
+      const limit = Math.max(1, input.limit ?? 200);
 
-    'history.get': () => null,
+      const entries = ctx.httpHistory
+        .filter((entry) => {
+          if (method && entry.method.toUpperCase() !== method) {
+            return false;
+          }
+          if (statusGroup !== null && statusGroup !== undefined) {
+            if (entry.statusCode === null || entry.statusCode === undefined) {
+              return false;
+            }
+            if (Math.floor(entry.statusCode / 100) !== statusGroup) {
+              return false;
+            }
+          }
+          if (search) {
+            const hay = `${entry.requestName} ${entry.resolvedUrl} ${entry.method}`.toLowerCase();
+            if (!hay.includes(search)) {
+              return false;
+            }
+          }
+          return true;
+        })
+        .slice(0, limit);
 
-    'history.delete': () => ({ deleted: false }),
+      return { entries };
+    },
 
-    'history.clear': () => ({ cleared: true }),
+    'history.get': (params) => {
+      const input = params as GetHttpHistoryParams;
+      return ctx.httpHistory.find((entry) => entry.id === input.id) ?? null;
+    },
+
+    'history.delete': (params) => {
+      const input = params as DeleteHttpHistoryParams;
+      const before = ctx.httpHistory.length;
+      ctx.httpHistory = ctx.httpHistory.filter((entry) => entry.id !== input.id);
+      return { deleted: ctx.httpHistory.length < before };
+    },
+
+    'history.clear': () => {
+      ctx.httpHistory = [];
+      return { cleared: true };
+    },
   };
 }

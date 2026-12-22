@@ -62,7 +62,9 @@ export class PhotinoBackendBridge implements IBackendBridge {
     options?: InvokeOptions,
   ): Promise<RpcMethodMap[M]['result']> {
     if (this.disposed) {
-      return Promise.reject(new RpcClientError(IpcErrorCodes.Canceled, 'IPC bridge has been disposed.'));
+      return Promise.reject(
+        new RpcClientError(IpcErrorCodes.Canceled, 'IPC bridge has been disposed.'),
+      );
     }
 
     const id = `rpc-${this.nextId++}`;
@@ -104,7 +106,12 @@ export class PhotinoBackendBridge implements IBackendBridge {
         this.pending.delete(id);
 
         const message = error instanceof Error ? error.message : String(error);
-        reject(new RpcClientError(IpcErrorCodes.TransportError, `Failed to send IPC message: ${message}`));
+        reject(
+          new RpcClientError(
+            IpcErrorCodes.TransportError,
+            `Failed to send IPC message: ${message}`,
+          ),
+        );
       }
     });
   }
@@ -196,7 +203,10 @@ export class PhotinoBackendBridge implements IBackendBridge {
         try {
           listener(parsed.payload);
         } catch (error) {
-          console.error(`[PhotinoBackendBridge] Listener failed for event '${parsed.event}':`, error);
+          console.error(
+            `[PhotinoBackendBridge] Listener failed for event '${parsed.event}':`,
+            error,
+          );
         }
       }
     }

@@ -191,56 +191,56 @@ public static class OpenApiImporter
             switch (type.ToLowerInvariant())
             {
                 case "http":
-                {
-                    string schemeName = GetString(scheme, "scheme") ?? string.Empty;
-                    if (string.Equals(schemeName, "bearer", StringComparison.OrdinalIgnoreCase))
                     {
-                        map[prop.Name] = new AuthDefinition { Type = AuthType.Bearer, Token = "{{token}}", Prefix = "Bearer" };
+                        string schemeName = GetString(scheme, "scheme") ?? string.Empty;
+                        if (string.Equals(schemeName, "bearer", StringComparison.OrdinalIgnoreCase))
+                        {
+                            map[prop.Name] = new AuthDefinition { Type = AuthType.Bearer, Token = "{{token}}", Prefix = "Bearer" };
+                        }
+                        else if (string.Equals(schemeName, "basic", StringComparison.OrdinalIgnoreCase))
+                        {
+                            map[prop.Name] = AuthDefinition.CreateBasic("{{username}}", "{{password}}");
+                        }
+                        break;
                     }
-                    else if (string.Equals(schemeName, "basic", StringComparison.OrdinalIgnoreCase))
-                    {
-                        map[prop.Name] = AuthDefinition.CreateBasic("{{username}}", "{{password}}");
-                    }
-                    break;
-                }
 
                 case "apikey":
-                {
-                    string placement = GetString(scheme, "in") ?? "header";
-                    map[prop.Name] = new AuthDefinition
                     {
-                        Type = AuthType.ApiKey,
-                        Key = GetString(scheme, "name") ?? "X-Api-Key",
-                        Value = "{{apiKey}}",
-                        Placement = string.Equals(placement, "query", StringComparison.OrdinalIgnoreCase)
-                            ? ApiKeyPlacement.Query
-                            : ApiKeyPlacement.Header
-                    };
-                    break;
-                }
-
-                case "oauth2":
-                {
-                    if (scheme.TryGetProperty("flows", out JsonElement flows) &&
-                        flows.TryGetProperty("clientCredentials", out JsonElement cc))
-                    {
+                        string placement = GetString(scheme, "in") ?? "header";
                         map[prop.Name] = new AuthDefinition
                         {
-                            Type = AuthType.OAuth2ClientCredentials,
-                            TokenUrl = GetString(cc, "tokenUrl") ?? string.Empty,
-                            ClientId = "{{clientId}}",
-                            ClientSecret = "{{clientSecret}}",
-                            Scope = cc.TryGetProperty("scopes", out JsonElement scopes) && scopes.ValueKind == JsonValueKind.Object
-                                ? string.Join(' ', scopes.EnumerateObject().Select(p => p.Name))
-                                : null
+                            Type = AuthType.ApiKey,
+                            Key = GetString(scheme, "name") ?? "X-Api-Key",
+                            Value = "{{apiKey}}",
+                            Placement = string.Equals(placement, "query", StringComparison.OrdinalIgnoreCase)
+                                ? ApiKeyPlacement.Query
+                                : ApiKeyPlacement.Header
                         };
+                        break;
                     }
-                    else
+
+                case "oauth2":
                     {
-                        warnings.Add(new ImportWarning("unsupportedOAuthFlow", $"Security scheme '{prop.Name}' uses an OAuth2 flow other than clientCredentials.", prop.Name));
+                        if (scheme.TryGetProperty("flows", out JsonElement flows) &&
+                            flows.TryGetProperty("clientCredentials", out JsonElement cc))
+                        {
+                            map[prop.Name] = new AuthDefinition
+                            {
+                                Type = AuthType.OAuth2ClientCredentials,
+                                TokenUrl = GetString(cc, "tokenUrl") ?? string.Empty,
+                                ClientId = "{{clientId}}",
+                                ClientSecret = "{{clientSecret}}",
+                                Scope = cc.TryGetProperty("scopes", out JsonElement scopes) && scopes.ValueKind == JsonValueKind.Object
+                                    ? string.Join(' ', scopes.EnumerateObject().Select(p => p.Name))
+                                    : null
+                            };
+                        }
+                        else
+                        {
+                            warnings.Add(new ImportWarning("unsupportedOAuthFlow", $"Security scheme '{prop.Name}' uses an OAuth2 flow other than clientCredentials.", prop.Name));
+                        }
+                        break;
                     }
-                    break;
-                }
             }
         }
 

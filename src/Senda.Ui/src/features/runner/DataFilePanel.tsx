@@ -1,7 +1,9 @@
 import { FileJson2, Loader2, X } from 'lucide-react';
 import { useRunnerStore } from '../../state/runnerStore';
+import { useTranslation } from '../../i18n';
 
 export function DataFilePanel() {
+  const { t } = useTranslation();
   const dataFilePath = useRunnerStore((s) => s.dataFilePath);
   const dataFilePreview = useRunnerStore((s) => s.dataFilePreview);
   const isPreviewLoading = useRunnerStore((s) => s.isPreviewLoading);
@@ -23,11 +25,11 @@ export function DataFilePanel() {
     <section className="rounded-lg border border-slate-800 bg-slate-900/60 p-3">
       <div className="mb-2 flex items-center justify-between">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-          Data File &amp; Iterations
+          {t('runner.dataFileTitle')}
         </h2>
         {hasDataFile && (
           <span className="rounded border border-blue-500/30 bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-medium text-blue-300">
-            Data-driven
+            {t('runner.dataDrivenBadge')}
           </span>
         )}
       </div>
@@ -41,15 +43,15 @@ export function DataFilePanel() {
             className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
           >
             <FileJson2 className="h-3.5 w-3.5 text-amber-400" />
-            Pick .json
+            {t('runner.pickJson')}
           </button>
           <input
             type="text"
-            aria-label="Data file path"
+            aria-label={t('runner.dataFilePathAria')}
             disabled={isRunning}
             value={dataFilePath}
             onChange={(e) => setDataFilePath(e.target.value)}
-            placeholder="Optional path to JSON array file..."
+            placeholder={t('runner.dataFilePathPlaceholder')}
             className="min-w-0 flex-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 font-mono text-[11px] text-slate-100 focus:border-blue-500 focus:outline-none disabled:opacity-50"
           />
           {hasDataFile && (
@@ -61,14 +63,14 @@ export function DataFilePanel() {
                 className="inline-flex shrink-0 items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-xs text-slate-200 hover:bg-slate-700 disabled:opacity-50"
               >
                 {isPreviewLoading && <Loader2 className="h-3 w-3 animate-spin" />}
-                Preview
+                {t('common.preview')}
               </button>
               <button
                 type="button"
                 disabled={isRunning}
                 onClick={clearDataFile}
                 className="rounded p-1 text-slate-400 hover:bg-slate-800 hover:text-slate-100 disabled:opacity-50"
-                aria-label="Clear data file"
+                aria-label={t('runner.clearDataFileAria')}
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -86,10 +88,15 @@ export function DataFilePanel() {
           <div className="space-y-1.5 rounded border border-slate-800 bg-slate-950/70 p-2">
             <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
               <span className="font-medium text-slate-200">
-                {dataFilePreview.totalRows} row{dataFilePreview.totalRows === 1 ? '' : 's'}
+                {dataFilePreview.totalRows === 1
+                  ? t('runner.rowSingular', { count: dataFilePreview.totalRows })
+                  : t('runner.rowPlural', { count: dataFilePreview.totalRows })}
               </span>
               <span className="text-slate-500">
-                Showing {sampleRows.length} of {dataFilePreview.totalRows}
+                {t('runner.showingSampleRows', {
+                  shown: sampleRows.length,
+                  total: dataFilePreview.totalRows,
+                })}
               </span>
             </div>
 
@@ -141,14 +148,14 @@ export function DataFilePanel() {
 
         <div className="flex items-center justify-between gap-2 pt-1">
           <label htmlFor="runner-iterations" className="text-xs text-slate-300">
-            Iterations
+            {t('runner.iterations')}
           </label>
           <div className="flex items-center gap-2">
             {hasDataFile && (
               <span className="text-[11px] text-slate-400">
                 {dataFilePreview
-                  ? `Driven by data file: ${dataFilePreview.totalRows} rows`
-                  : 'Driven by data file'}
+                  ? t('runner.drivenByDataFileRows', { rows: dataFilePreview.totalRows })
+                  : t('runner.drivenByDataFile')}
               </span>
             )}
             <input
