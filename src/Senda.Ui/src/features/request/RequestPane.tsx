@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Code2, Eye, EyeOff, Play, Save, Square, X } from 'lucide-react';
 import { TemplateInput } from '../../editor/TemplateInput';
 import { mergeRequestVariablesIntoMap } from '../../editor/templateVariables';
 import { useTranslation } from '../../i18n';
 import { sendaClient } from '../../ipc/client';
-import type { PreviewResolveResultDto, VariableItemDto } from '../../ipc/types';
+import type { KeyValueEntryDto, PreviewResolveResultDto, VariableItemDto } from '../../ipc/types';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
@@ -47,11 +47,33 @@ export function RequestPane() {
   const [previewResult, setPreviewResult] = useState<PreviewResolveResultDto | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
   const [revealPreviewSecrets, setRevealPreviewSecrets] = useState(false);
+  const requestVarEntriesCacheRef = useRef<WeakMap<VariableItemDto, KeyValueEntryDto>>(
+    new WeakMap(),
+  );
 
   const variableMap = useMemo(
     () => mergeRequestVariablesIntoMap(inspectedVariables, draft?.variables),
     [inspectedVariables, draft?.variables],
   );
+
+  const requestVarEntries = useMemo(() => {
+    const vars = draft?.variables ?? [];
+    const cache = requestVarEntriesCacheRef.current;
+    return vars.map((v) => {
+      const existing = cache.get(v);
+      if (existing) {
+        return existing;
+      }
+      const entry: KeyValueEntryDto = {
+        key: v.key,
+        value: v.value ?? '',
+        enabled: v.enabled !== false,
+        description: v.description ?? '',
+      };
+      cache.set(v, entry);
+      return entry;
+    });
+  }, [draft?.variables]);
 
   const pathParamMap = useMemo(() => buildPathParamMap(draft?.pathParams), [draft?.pathParams]);
 
@@ -611,21 +633,21 @@ export function RequestPane() {
               . {t('request.requestVarsHelpSuffix')}
             </p>
             <KeyValueTable
-              entries={requestVariables.map((v) => ({
-                key: v.key,
-                value: v.value ?? '',
-                enabled: v.enabled !== false,
-                description: v.description ?? '',
-              }))}
+              entries={requestVarEntries}
               onChange={(nextEntries) => {
-                const nextVars: VariableItemDto[] = nextEntries.map((entry) => ({
-                  key: entry.key,
-                  value: entry.value,
-                  isSecret: false,
-                  hasValue: entry.value.length > 0,
-                  enabled: entry.enabled !== false,
-                  description: entry.description ?? null,
-                }));
+                const cache = requestVarEntriesCacheRef.current;
+                const nextVars: VariableItemDto[] = nextEntries.map((entry) => {
+                  const nextVar: VariableItemDto = {
+                    key: entry.key,
+                    value: entry.value,
+                    isSecret: false,
+                    hasValue: entry.value.length > 0,
+                    enabled: entry.enabled !== false,
+                    description: entry.description ?? null,
+                  };
+                  cache.set(nextVar, entry);
+                  return nextVar;
+                });
                 updateDraft((curr) => ({ ...curr, variables: nextVars }));
               }}
               variables={variableMap}
