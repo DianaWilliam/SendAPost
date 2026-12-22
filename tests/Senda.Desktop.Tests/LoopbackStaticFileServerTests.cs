@@ -77,4 +77,18 @@ public sealed class LoopbackStaticFileServerTests
         using HttpResponseMessage methodNotAllowed = await client.PostAsync(server.BaseUri, new StringContent("x"));
         Assert.Equal(HttpStatusCode.MethodNotAllowed, methodNotAllowed.StatusCode);
     }
+
+    [Fact]
+    public void ReusesPreferredPort_AndFallsBackToEphemeralWhenOccupied()
+    {
+        using var tempDir = new TempDirectory();
+        string wwwRoot = Path.Combine(tempDir.FullPath, "wwwroot");
+        Directory.CreateDirectory(wwwRoot);
+
+        using var first = new LoopbackStaticFileServer(wwwRoot);
+        Assert.Equal(LoopbackStaticFileServer.DefaultPreferredPort, first.BaseUri.Port);
+
+        using var second = new LoopbackStaticFileServer(wwwRoot);
+        Assert.NotEqual(first.BaseUri.Port, second.BaseUri.Port);
+    }
 }

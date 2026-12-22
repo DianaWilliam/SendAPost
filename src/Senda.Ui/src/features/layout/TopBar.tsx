@@ -1,43 +1,31 @@
 import {
   Activity,
   AlertTriangle,
-  Columns2,
   Keyboard,
   Layers,
   PanelLeft,
   Play,
-  Rows2,
   Search,
   Settings,
   SlidersHorizontal,
-  Terminal,
 } from 'lucide-react';
 import { useLoadTestStore } from '../../state/loadTestStore';
 import { useRunnerStore } from '../../state/runnerStore';
-import { useTerminalStore } from '../../state/terminalStore';
 import { useUiStore } from '../../state/uiStore';
 import { useWorkspaceStore } from '../../state/workspaceStore';
 import { WorkspaceSwitcher } from './WorkspaceSwitcher';
 
 export function TopBar() {
-  const bridgeMode = useWorkspaceStore((s) => s.bridgeMode);
   const workspace = useWorkspaceStore((s) => s.workspace);
-  const inspectedVariables = useWorkspaceStore((s) => s.inspectedVariables);
   const setActiveEnvironment = useWorkspaceStore((s) => s.setActiveEnvironment);
 
   const showDiagnostics = useUiStore((s) => s.showDiagnostics);
   const setShowDiagnostics = useUiStore((s) => s.setShowDiagnostics);
-  const showVariablesDrawer = useUiStore((s) => s.showVariablesDrawer);
-  const setShowVariablesDrawer = useUiStore((s) => s.setShowVariablesDrawer);
   const openEnvironmentsModal = useUiStore((s) => s.openEnvironmentsModal);
   const activeView = useUiStore((s) => s.activeView);
   const setActiveView = useUiStore((s) => s.setActiveView);
   const sidebarCollapsed = useUiStore((s) => s.sidebarCollapsed);
   const toggleSidebarCollapsed = useUiStore((s) => s.toggleSidebarCollapsed);
-  const splitOrientation = useUiStore((s) => s.splitOrientation);
-  const toggleSplitOrientation = useUiStore((s) => s.toggleSplitOrientation);
-  const terminalOpen = useUiStore((s) => s.terminalOpen);
-  const toggleTerminalOpen = useUiStore((s) => s.toggleTerminalOpen);
   const openCommandPalette = useUiStore((s) => s.openCommandPalette);
   const setShowShortcutsModal = useUiStore((s) => s.setShowShortcutsModal);
   const setShowSettingsModal = useUiStore((s) => s.setShowSettingsModal);
@@ -47,10 +35,8 @@ export function TopBar() {
   const isLoadTestActive = useLoadTestStore(
     (s) => s.status === 'running' || s.status === 'starting',
   );
-  const isTerminalRunning = useTerminalStore((s) => s.isRunning);
 
   const diagnosticsCount = workspace?.diagnostics.length ?? 0;
-  const variableCount = inspectedVariables?.variables.length ?? 0;
 
   return (
     <header className="flex h-12 shrink-0 items-center justify-between border-b border-slate-800 bg-slate-900/80 px-4">
@@ -155,7 +141,7 @@ export function TopBar() {
               </button>
             </div>
 
-            <div className="flex items-center gap-1.5 rounded-md border border-slate-700/80 bg-slate-950 px-2 py-1">
+            <div className="flex items-center gap-1 rounded-md border border-slate-700/80 bg-slate-950 pl-2 pr-1 py-1">
               <Layers className="h-3.5 w-3.5 text-slate-400" />
               <select
                 aria-label="Active Environment"
@@ -176,40 +162,16 @@ export function TopBar() {
                   </option>
                 ))}
               </select>
-            </div>
-
-            {activeView === 'editor' && (
               <button
                 type="button"
-                onClick={toggleSplitOrientation}
-                className="rounded-md border border-slate-800 bg-slate-950/70 p-1.5 text-slate-400 hover:border-slate-700 hover:text-slate-100"
-                title={
-                  splitOrientation === 'horizontal'
-                    ? 'Switch to Stacked Layout (Ctrl+\\)'
-                    : 'Switch to Side-by-Side Layout (Ctrl+\\)'
-                }
-                aria-label="Toggle Split Layout"
+                onClick={() => openEnvironmentsModal('environments')}
+                className="rounded p-0.5 text-slate-400 hover:bg-slate-800 hover:text-slate-100"
+                title="Manage environments, workspace, and global variables"
+                aria-label="Manage Environments and Variables"
               >
-                {splitOrientation === 'horizontal' ? (
-                  <Rows2 className="h-3.5 w-3.5" />
-                ) : (
-                  <Columns2 className="h-3.5 w-3.5" />
-                )}
+                <SlidersHorizontal className="h-3.5 w-3.5" />
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setShowVariablesDrawer(!showVariablesDrawer)}
-              className={`hidden rounded-md border px-2 py-1 text-[11px] transition-colors sm:inline-flex ${
-                showVariablesDrawer
-                  ? 'border-blue-500/50 bg-blue-500/15 text-blue-200'
-                  : 'border-slate-800 bg-slate-950/70 text-slate-300 hover:border-slate-700 hover:text-slate-100'
-              }`}
-              title="Inspect active and runtime variables"
-            >
-              {variableCount} vars
-            </button>
+            </div>
 
             {diagnosticsCount > 0 && (
               <button
@@ -221,38 +183,8 @@ export function TopBar() {
                 {diagnosticsCount} {diagnosticsCount === 1 ? 'diagnostic' : 'diagnostics'}
               </button>
             )}
-
-            <button
-              type="button"
-              onClick={toggleTerminalOpen}
-              className={`relative rounded-md border p-1.5 transition-colors ${
-                terminalOpen
-                  ? 'border-blue-500/50 bg-blue-500/15 text-blue-200'
-                  : 'border-slate-800 bg-slate-950/70 text-slate-400 hover:border-slate-700 hover:text-slate-100'
-              }`}
-              title="Toggle Terminal (Ctrl+`)"
-              aria-label="Toggle Terminal"
-            >
-              <Terminal className="h-3.5 w-3.5" />
-              {isTerminalRunning && (
-                <span
-                  className="absolute right-1 top-1 h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400"
-                  aria-label="Command running"
-                />
-              )}
-            </button>
           </>
         )}
-
-        <button
-          type="button"
-          onClick={() => openEnvironmentsModal(workspace ? 'environments' : 'global')}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700"
-          title="Manage environments, workspace, and global variables"
-        >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          Variables
-        </button>
 
         <button
           type="button"
@@ -273,17 +205,6 @@ export function TopBar() {
         >
           <Keyboard className="h-3.5 w-3.5" />
         </button>
-
-        <span
-          className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${
-            bridgeMode === 'photino'
-              ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-              : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-          }`}
-          title={bridgeMode === 'photino' ? 'Connected to native Photino IPC' : 'Running with in-memory browser mock'}
-        >
-          {bridgeMode === 'photino' ? 'Native' : 'Mock'}
-        </span>
       </div>
     </header>
   );

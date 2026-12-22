@@ -127,7 +127,7 @@ export function KeyValueTable({
                           documentKey={`${documentKeyPrefix}:${rowId}`}
                           placeholder={valuePlaceholder}
                           ariaLabel={`${valuePlaceholder} row ${index + 1}`}
-                          className="border-transparent bg-transparent px-1.5 py-1 focus-within:border-slate-700 focus-within:bg-slate-900"
+                          variant="bare"
                         />
                       ) : (
                         <input
