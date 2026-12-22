@@ -42,6 +42,9 @@ public interface IWorkspaceService
         CancellationToken cancellationToken = default);
 
     SetActiveEnvironmentResultDto SetActiveEnvironment(SetActiveEnvironmentParams request);
+    Task<SetActiveEnvironmentResultDto> SetActiveEnvironmentAsync(
+        SetActiveEnvironmentParams request,
+        CancellationToken cancellationToken = default);
 
     Task<SaveItemResultDto> SaveRequestAsync(
         SaveRequestParams request,
@@ -375,6 +378,15 @@ public sealed class WorkspaceService : IWorkspaceService
     {
         ArgumentNullException.ThrowIfNull(request);
         _session.SetActiveEnvironment(request.EnvironmentId);
+        return new SetActiveEnvironmentResultDto(_session.ActiveEnvironmentId);
+    }
+
+    public async Task<SetActiveEnvironmentResultDto> SetActiveEnvironmentAsync(
+        SetActiveEnvironmentParams request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await _session.SetActiveEnvironmentAsync(request.EnvironmentId, cancellationToken).ConfigureAwait(false);
         return new SetActiveEnvironmentResultDto(_session.ActiveEnvironmentId);
     }
 

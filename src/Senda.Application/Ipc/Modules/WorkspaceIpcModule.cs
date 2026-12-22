@@ -62,8 +62,8 @@ public sealed class WorkspaceIpcModule : IIpcHandlerModule
         registry.Register<DeleteEnvironmentParams>("environment.delete", async (p, ct) =>
             await _workspaceService.DeleteEnvironmentAsync(p, ct).ConfigureAwait(false));
 
-        registry.RegisterOptionalSync("environment.setActive", () => new SetActiveEnvironmentParams(null), p =>
-            _workspaceService.SetActiveEnvironment(p));
+        registry.RegisterOptional("environment.setActive", () => new SetActiveEnvironmentParams(null), async (p, ct) =>
+            await _workspaceService.SetActiveEnvironmentAsync(p, ct).ConfigureAwait(false));
 
         registry.Register<SaveFolderParams>("folder.save", async (p, ct) =>
             await _workspaceService.SaveFolderAsync(p, ct).ConfigureAwait(false));

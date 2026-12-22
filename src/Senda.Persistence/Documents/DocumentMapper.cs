@@ -222,7 +222,8 @@ public static class DocumentMapper
                 {
                     Name = r.Name,
                     RootPath = r.RootPath,
-                    LastOpenedAtUtc = r.LastOpenedAtUtc
+                    LastOpenedAtUtc = r.LastOpenedAtUtc,
+                    LastActiveEnvironmentId = r.LastActiveEnvironmentId
                 })
                 .ToArray(),
             LastActiveWorkspacePath = config.LastActiveWorkspacePath,
@@ -240,7 +241,11 @@ public static class DocumentMapper
         {
             Variables = ToDomainVariables(document.Variables, secrets),
             RecentWorkspaces = document.RecentWorkspaces?
-                .Select(r => new RecentWorkspaceEntry(r.Name, r.RootPath, r.LastOpenedAtUtc))
+                .Select(r => new RecentWorkspaceEntry(
+                    r.Name,
+                    r.RootPath,
+                    r.LastOpenedAtUtc,
+                    string.IsNullOrWhiteSpace(r.LastActiveEnvironmentId) ? null : r.LastActiveEnvironmentId))
                 .ToArray() ?? [],
             LastActiveWorkspacePath = string.IsNullOrWhiteSpace(document.LastActiveWorkspacePath)
                 ? null

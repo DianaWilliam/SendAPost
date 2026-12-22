@@ -164,6 +164,61 @@ public sealed class WorkspaceSessionTests
         Assert.Equal("Previous WS", persisted.RecentWorkspaces[1].Name);
     }
 
+    [Fact]
+    public async Task ReopenWorkspace_ShouldRestoreLastActiveEnvironmentAndIgnoreDeletedOne()
+    {
+        using var appDir = new TempDirectory();
+        using var wsDir = new TempDirectory();
+
+        using var repository = new WorkspaceRepository();
+        using var globalStore = new GlobalConfigStore(baseDirectory: appDir.FullPath);
+        var watcherFactory = new FakeWorkspaceWatcherFactory();
+        var responseStore = new InMemoryResponseStore();
+        using var tracker = new ExecutionTracker();
+
+        await repository.InitializeAsync(wsDir.FullPath, "Env Persist WS");
+        string devPath = await repository.SaveEnvironmentAsync(
+            wsDir.FullPath,
+            new EnvironmentDefinition { Id = "env-dev", Name = "Development" });
+        await repository.SaveEnvironmentAsync(
+            wsDir.FullPath,
+            new EnvironmentDefinition { Id = "env-prod", Name = "Production" });
+
+        using (var firstSession = new WorkspaceSession(repository, globalStore, watcherFactory, responseStore, tracker))
+        {
+            await firstSession.OpenWorkspaceAsync(wsDir.FullPath);
+            Assert.Null(firstSession.ActiveEnvironmentId);
+
+            await firstSession.SetActiveEnvironmentAsync("env-dev");
+            Assert.Equal("env-dev", firstSession.ActiveEnvironmentId);
+        }
+
+        using (var secondSession = new WorkspaceSession(repository, globalStore, watcherFactory, responseStore, tracker))
+        {
+            await secondSession.OpenWorkspaceAsync(wsDir.FullPath);
+            Assert.Equal("env-dev", secondSession.ActiveEnvironmentId);
+
+            await secondSession.SetActiveEnvironmentAsync(null);
+            Assert.Null(secondSession.ActiveEnvironmentId);
+        }
+
+        using (var thirdSession = new WorkspaceSession(repository, globalStore, watcherFactory, responseStore, tracker))
+        {
+            await thirdSession.OpenWorkspaceAsync(wsDir.FullPath);
+            Assert.Null(thirdSession.ActiveEnvironmentId);
+
+            await thirdSession.SetActiveEnvironmentAsync("env-dev");
+        }
+
+        await repository.DeleteEnvironmentAsync(wsDir.FullPath, devPath, "env-dev");
+
+        using (var fourthSession = new WorkspaceSession(repository, globalStore, watcherFactory, responseStore, tracker))
+        {
+            await fourthSession.OpenWorkspaceAsync(wsDir.FullPath);
+            Assert.Null(fourthSession.ActiveEnvironmentId);
+        }
+    }
+
     private static HttpResponseSnapshot CreateSnapshot() => new()
     {
         StatusCode = 200,

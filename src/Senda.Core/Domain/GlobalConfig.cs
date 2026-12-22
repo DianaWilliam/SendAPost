@@ -3,7 +3,8 @@ namespace Senda.Core.Domain;
 public sealed record RecentWorkspaceEntry(
     string Name,
     string RootPath,
-    DateTimeOffset LastOpenedAtUtc);
+    DateTimeOffset LastOpenedAtUtc,
+    string? LastActiveEnvironmentId = null);
 
 public sealed record GlobalConfig
 {

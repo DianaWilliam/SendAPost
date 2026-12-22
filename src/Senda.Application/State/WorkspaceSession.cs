@@ -51,6 +51,7 @@ public interface IWorkspaceSession : IDisposable
     Task<WorkspaceLoadResult> ReloadCurrentWorkspaceAsync(CancellationToken cancellationToken = default);
     Task CloseWorkspaceAsync(CancellationToken cancellationToken = default);
     void SetActiveEnvironment(string? environmentId);
+    Task SetActiveEnvironmentAsync(string? environmentId, CancellationToken cancellationToken = default);
     void SetRuntimeVariable(string key, string value, bool isSecret = false);
     bool RemoveRuntimeVariable(string key);
     void ClearRuntimeVariables();
@@ -357,6 +358,50 @@ public sealed class WorkspaceSession : IWorkspaceSession
         }
     }
 
+    public async Task SetActiveEnvironmentAsync(string? environmentId, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+
+        string? normalizedEnvironmentId = string.IsNullOrWhiteSpace(environmentId) ? null : environmentId;
+        string rootPath;
+        lock (_sync)
+        {
+            if (_currentWorkspace is null)
+            {
+                throw new ApplicationErrorException(
+                    IpcErrorCodes.WorkspaceNotOpen,
+                    "No workspace is currently open.");
+            }
+
+            if (normalizedEnvironmentId is not null)
+            {
+                bool exists = _currentWorkspace.Environments.Any(
+                    e => string.Equals(e.Value.Id, normalizedEnvironmentId, StringComparison.Ordinal));
+
+                if (!exists)
+                {
+                    throw new ApplicationErrorException(
+                        IpcErrorCodes.NotFound,
+                        $"Environment '{normalizedEnvironmentId}' was not found in the active workspace.");
+                }
+            }
+
+            _activeEnvironmentId = normalizedEnvironmentId;
+            rootPath = _currentWorkspace.RootPath;
+        }
+
+        await _lifecycleGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await PersistActiveEnvironmentAsync(rootPath, normalizedEnvironmentId, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            _lifecycleGate.Release();
+        }
+    }
+
     public void SetRuntimeVariable(string key, string value, bool isSecret = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
@@ -542,6 +587,9 @@ public sealed class WorkspaceSession : IWorkspaceSession
         _executionTracker.CancelAll();
         _responseStore.Clear();
 
+        GlobalConfig currentGlobal = await EnsureGlobalConfigLoadedAsync(cancellationToken).ConfigureAwait(false);
+        string? restoredEnvId = ResolveSavedEnvironmentId(currentGlobal, snapshot);
+
         IWorkspaceWatcher newWatcher = _watcherFactory.Create(snapshot.RootPath);
         newWatcher.ChangesDetected += OnWatcherChangesDetected;
 
@@ -549,13 +597,13 @@ public sealed class WorkspaceSession : IWorkspaceSession
         {
             _currentWorkspace = snapshot;
             _currentDiagnostics = diagnostics;
-            _activeEnvironmentId = null;
+            _activeEnvironmentId = restoredEnvId;
             _runtimeVariables.Clear();
             _watcher = newWatcher;
         }
 
         newWatcher.Start();
-        await RecordRecentWorkspaceAsync(snapshot, cancellationToken).ConfigureAwait(false);
+        await RecordRecentWorkspaceAsync(snapshot, restoredEnvId, cancellationToken).ConfigureAwait(false);
     }
 
     private void ApplyReloadedSnapshot(
@@ -578,13 +626,16 @@ public sealed class WorkspaceSession : IWorkspaceSession
         }
     }
 
-    private async Task RecordRecentWorkspaceAsync(WorkspaceSnapshot snapshot, CancellationToken cancellationToken)
+    private async Task RecordRecentWorkspaceAsync(
+        WorkspaceSnapshot snapshot,
+        string? activeEnvironmentId,
+        CancellationToken cancellationToken)
     {
         GlobalConfig currentGlobal = await EnsureGlobalConfigLoadedAsync(cancellationToken).ConfigureAwait(false);
 
         var updatedRecents = new List<RecentWorkspaceEntry>(MaxRecentWorkspaces)
         {
-            new(snapshot.Config.Name, snapshot.RootPath, DateTimeOffset.UtcNow)
+            new(snapshot.Config.Name, snapshot.RootPath, DateTimeOffset.UtcNow, activeEnvironmentId)
         };
 
         StringComparer pathComparer = OperatingSystem.IsLinux()
@@ -620,6 +671,80 @@ public sealed class WorkspaceSession : IWorkspaceSession
             _globalConfig = updatedGlobal;
             _globalConfigLoaded = true;
         }
+    }
+
+    private async Task PersistActiveEnvironmentAsync(
+        string rootPath,
+        string? environmentId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            GlobalConfig currentGlobal = await EnsureGlobalConfigLoadedAsync(cancellationToken).ConfigureAwait(false);
+            StringComparer pathComparer = OperatingSystem.IsLinux()
+                ? StringComparer.Ordinal
+                : StringComparer.OrdinalIgnoreCase;
+            string normalizedTarget = Path.GetFullPath(rootPath);
+
+            bool updatedAny = false;
+            var updatedRecents = new List<RecentWorkspaceEntry>(currentGlobal.RecentWorkspaces.Count);
+            foreach (RecentWorkspaceEntry entry in currentGlobal.RecentWorkspaces)
+            {
+                if (pathComparer.Equals(Path.GetFullPath(entry.RootPath), normalizedTarget))
+                {
+                    if (string.Equals(entry.LastActiveEnvironmentId, environmentId, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+
+                    updatedRecents.Add(entry with { LastActiveEnvironmentId = environmentId });
+                    updatedAny = true;
+                }
+                else
+                {
+                    updatedRecents.Add(entry);
+                }
+            }
+
+            if (!updatedAny)
+            {
+                return;
+            }
+
+            GlobalConfig updatedGlobal = currentGlobal with { RecentWorkspaces = updatedRecents };
+            await _globalConfigStore.SaveAsync(updatedGlobal, cancellationToken).ConfigureAwait(false);
+
+            lock (_sync)
+            {
+                _globalConfig = updatedGlobal;
+                _globalConfigLoaded = true;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Keep environment switching responsive even if persisting to disk fails.
+        }
+    }
+
+    private static string? ResolveSavedEnvironmentId(GlobalConfig globalConfig, WorkspaceSnapshot snapshot)
+    {
+        StringComparer pathComparer = OperatingSystem.IsLinux()
+            ? StringComparer.Ordinal
+            : StringComparer.OrdinalIgnoreCase;
+        string normalizedTarget = Path.GetFullPath(snapshot.RootPath);
+
+        RecentWorkspaceEntry? match = globalConfig.RecentWorkspaces.FirstOrDefault(
+            entry => pathComparer.Equals(Path.GetFullPath(entry.RootPath), normalizedTarget));
+
+        string? savedEnvId = match?.LastActiveEnvironmentId;
+        if (string.IsNullOrWhiteSpace(savedEnvId))
+        {
+            return null;
+        }
+
+        return snapshot.Environments.Any(e => string.Equals(e.Value.Id, savedEnvId, StringComparison.Ordinal))
+            ? savedEnvId
+            : null;
     }
 
     private async Task ClearLastActiveWorkspaceAsync(CancellationToken cancellationToken)

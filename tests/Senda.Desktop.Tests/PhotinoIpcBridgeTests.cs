@@ -355,6 +355,11 @@ public sealed class PhotinoIpcBridgeTests
         public Task<WorkspaceLoadResult> ReloadCurrentWorkspaceAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
         public Task CloseWorkspaceAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void SetActiveEnvironment(string? environmentId) => ActiveEnvironmentId = environmentId;
+        public Task SetActiveEnvironmentAsync(string? environmentId, CancellationToken cancellationToken = default)
+        {
+            ActiveEnvironmentId = environmentId;
+            return Task.CompletedTask;
+        }
         public void SetRuntimeVariable(string key, string value, bool isSecret = false) { }
         public bool RemoveRuntimeVariable(string key) => false;
         public void ClearRuntimeVariables() { }
