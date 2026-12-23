@@ -14,6 +14,7 @@ import {
 import { useEffect, useRef } from 'react';
 import type { InspectedVariableDto } from '../ipc/types';
 import { useSettingsStore } from '../state/settingsStore';
+import { createSendaSearchPanel } from './createSearchPanel';
 import { sendaEditorTheme, sendaHighlightStyle } from './sendaTheme';
 import { createVariableExtension, setInspectedVariablesEffect } from './variableExtension';
 
@@ -134,7 +135,7 @@ export function CodeEditor({
       comp.tabSize.of(EditorState.tabSize.of(tabSizeRef.current)),
       bracketMatching(),
       indentOnInput(),
-      search({ top: true }),
+      search({ top: true, createPanel: createSendaSearchPanel }),
       history(),
       highlightActiveLine(),
       keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
@@ -330,7 +331,7 @@ export function CodeEditor({
     <div
       ref={hostRef}
       style={{ minHeight }}
-      className={`overflow-hidden rounded-lg border border-slate-800 bg-slate-950 focus-within:border-blue-500/70 [&_.cm-editor]:h-full [&_.cm-editor]:min-h-[inherit] ${className}`}
+      className={`isolate overflow-hidden rounded-lg border border-slate-800 bg-slate-950 focus-within:border-blue-500/70 [&_.cm-editor]:h-full [&_.cm-editor]:min-h-[inherit] ${className}`}
     />
   );
 }

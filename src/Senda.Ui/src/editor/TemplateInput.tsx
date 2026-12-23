@@ -39,6 +39,8 @@ const singleLineLayoutTheme = EditorView.theme({
   '&': {
     backgroundColor: 'transparent !important',
     width: '100%',
+    maxWidth: '100%',
+    minWidth: 0,
   },
   '.cm-scroller': {
     overflowX: 'auto',
@@ -285,7 +287,7 @@ export function TemplateInput({
   return (
     <div
       ref={hostRef}
-      className={`flex min-w-0 items-center rounded ${variantClasses} ${className}`}
+      className={`flex min-w-0 items-center overflow-hidden rounded ${variantClasses} ${className}`}
     />
   );
 }

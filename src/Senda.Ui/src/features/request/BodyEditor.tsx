@@ -211,12 +211,12 @@ export function BodyEditor({ body, onChange, documentKey = 'body', variables }: 
             </div>
           ) : (
             <div className="overflow-hidden rounded-lg border border-slate-800">
-              <table className="w-full border-collapse text-left text-xs">
+              <table className="w-full table-fixed border-collapse text-left text-xs">
                 <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
                   <tr>
                     <th className="w-9 px-2 py-2 text-center">{t('common.on')}</th>
                     <th className="w-24 px-2 py-2">{t('body.multipartKind')}</th>
-                    <th className="px-2 py-2">{t('body.multipartName')}</th>
+                    <th className="w-[28%] px-2 py-2">{t('body.multipartName')}</th>
                     <th className="px-2 py-2">{t('body.multipartValueOrPath')}</th>
                     <th className="w-9 px-2 py-2" />
                   </tr>
@@ -242,20 +242,22 @@ export function BodyEditor({ body, onChange, documentKey = 'body', variables }: 
                           <option value="file">{t('body.multipartFile')}</option>
                         </select>
                       </td>
-                      <td className="px-1.5 py-1.5">
+                      <td className="min-w-0 overflow-hidden px-1.5 py-1.5">
                         <input
                           type="text"
                           value={part.name}
+                          title={part.name || undefined}
                           onChange={(e) => updatePart(index, { name: e.target.value })}
                           placeholder="field_name"
                           className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
                         />
                       </td>
-                      <td className="px-1.5 py-1.5">
+                      <td className="min-w-0 overflow-hidden px-1.5 py-1.5">
                         {part.kind === 'file' ? (
                           <input
                             type="text"
                             value={part.filePath ?? ''}
+                            title={part.filePath || undefined}
                             onChange={(e) => updatePart(index, { filePath: e.target.value })}
                             placeholder={t('body.multipartFilePathPlaceholder')}
                             className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"
@@ -264,6 +266,7 @@ export function BodyEditor({ body, onChange, documentKey = 'body', variables }: 
                           <input
                             type="text"
                             value={part.value ?? ''}
+                            title={part.value || undefined}
                             onChange={(e) => updatePart(index, { value: e.target.value })}
                             placeholder={t('body.multipartValuePlaceholder')}
                             className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 font-mono text-xs text-slate-100 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"

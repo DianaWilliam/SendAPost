@@ -190,14 +190,16 @@ export function VariableTable({
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-slate-800">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-full table-fixed border-collapse text-left text-xs">
             <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="w-9 px-2 py-2 text-center">{t('common.on')}</th>
-                <th className="w-44 px-2 py-2">{t('common.key')}</th>
+                <th className="w-[26%] px-2 py-2">{t('common.key')}</th>
                 <th className="px-2 py-2">{t('common.value')}</th>
                 <th className="w-16 px-2 py-2 text-center">{t('variables.secret')}</th>
-                <th className="hidden px-2 py-2 md:table-cell">{t('common.description')}</th>
+                <th className="hidden w-[22%] px-2 py-2 md:table-cell">
+                  {t('common.description')}
+                </th>
                 <th className="w-24 px-2 py-2 text-right">{t('common.actions')}</th>
               </tr>
             </thead>
@@ -230,10 +232,11 @@ export function VariableTable({
                       />
                     </td>
 
-                    <td className="px-1.5 py-1.5">
+                    <td className="min-w-0 overflow-hidden px-1.5 py-1.5">
                       <input
                         type="text"
                         value={item.key}
+                        title={item.key || undefined}
                         onChange={(e) => updateRow(index, { key: e.target.value })}
                         placeholder={t('variables.tableKeyPlaceholder')}
                         spellCheck={false}
@@ -241,12 +244,13 @@ export function VariableTable({
                       />
                     </td>
 
-                    <td className="px-1.5 py-1.5">
-                      <div className="flex items-center gap-1">
+                    <td className="min-w-0 overflow-hidden px-1.5 py-1.5">
+                      <div className="flex min-w-0 items-center gap-1">
                         {isSecret && <Lock className="h-3 w-3 shrink-0 text-violet-400/80" />}
                         <input
                           type={isSecret && !isVisible ? 'password' : 'text'}
                           value={displayedValue}
+                          title={isSecret && !isVisible ? undefined : displayedValue || undefined}
                           onChange={(e) => {
                             const nextVal = e.target.value;
                             setFetchedSecretsByRowId((prev) => omitRowKey(prev, rowId));
@@ -281,10 +285,11 @@ export function VariableTable({
                       />
                     </td>
 
-                    <td className="hidden px-1.5 py-1.5 md:table-cell">
+                    <td className="hidden min-w-0 overflow-hidden px-1.5 py-1.5 md:table-cell">
                       <input
                         type="text"
                         value={item.description ?? ''}
+                        title={item.description || undefined}
                         onChange={(e) => updateRow(index, { description: e.target.value || null })}
                         placeholder={t('common.optionalNote')}
                         className="w-full rounded border border-transparent bg-transparent px-1.5 py-1 text-xs text-slate-400 placeholder:text-slate-600 focus:border-slate-700 focus:bg-slate-900 focus:outline-none"

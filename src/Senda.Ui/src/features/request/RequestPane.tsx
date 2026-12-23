@@ -397,11 +397,11 @@ export function RequestPane() {
         </div>
       )}
 
-      <div className="flex items-center gap-1 border-b border-slate-800 px-4 pt-2">
+      <div className="flex items-center gap-1 overflow-x-auto border-b border-slate-800 px-4 pt-2">
         <button
           type="button"
           onClick={() => setActiveRequestTab('params')}
-          className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
             activeRequestTab === 'params'
               ? 'border-blue-500 text-slate-100'
               : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -416,7 +416,7 @@ export function RequestPane() {
         <button
           type="button"
           onClick={() => setActiveRequestTab('headers')}
-          className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
             activeRequestTab === 'headers'
               ? 'border-blue-500 text-slate-100'
               : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -429,7 +429,7 @@ export function RequestPane() {
         <button
           type="button"
           onClick={() => setActiveRequestTab('body')}
-          className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
             activeRequestTab === 'body'
               ? 'border-blue-500 text-slate-100'
               : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -442,7 +442,7 @@ export function RequestPane() {
         <button
           type="button"
           onClick={() => setActiveRequestTab('auth')}
-          className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
             activeRequestTab === 'auth'
               ? 'border-blue-500 text-slate-100'
               : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -454,7 +454,7 @@ export function RequestPane() {
         <button
           type="button"
           onClick={() => setActiveRequestTab('vars')}
-          className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+          className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
             activeRequestTab === 'vars'
               ? 'border-blue-500 text-slate-100'
               : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -476,13 +476,13 @@ export function RequestPane() {
                   </span>
                 </div>
                 <div className="overflow-hidden rounded-lg border border-slate-800">
-                  <table className="w-full border-collapse text-left text-xs">
+                  <table className="w-full table-fixed border-collapse text-left text-xs">
                     <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
                       <tr>
                         <th className="w-9 px-2 py-2 text-center">{t('common.on')}</th>
-                        <th className="px-2 py-2">{t('request.pathParamCol')}</th>
+                        <th className="w-[28%] px-2 py-2">{t('request.pathParamCol')}</th>
                         <th className="px-2 py-2">{t('common.value')}</th>
-                        <th className="hidden px-2 py-2 sm:table-cell">
+                        <th className="hidden w-[22%] px-2 py-2 sm:table-cell">
                           {t('common.description')}
                         </th>
                         <th className="w-9 px-2 py-2" />
@@ -507,12 +507,12 @@ export function RequestPane() {
                               aria-label={t('request.enablePathParamAria', { key: param.key })}
                             />
                           </td>
-                          <td className="px-1.5 py-1.5">
-                            <span className="inline-block truncate rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-xs text-sky-300">
+                          <td className="min-w-0 overflow-hidden px-1.5 py-1.5">
+                            <span className="inline-block max-w-full truncate rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-xs text-sky-300">
                               :{param.key}
                             </span>
                           </td>
-                          <td className="px-1.5 py-1.5">
+                          <td className="min-w-0 overflow-hidden px-1.5 py-1.5">
                             <TemplateInput
                               value={param.value}
                               onChange={(nextValue) =>
@@ -530,7 +530,7 @@ export function RequestPane() {
                               variant="bare"
                             />
                           </td>
-                          <td className="hidden px-1.5 py-1.5 sm:table-cell">
+                          <td className="hidden min-w-0 overflow-hidden px-1.5 py-1.5 sm:table-cell">
                             <input
                               type="text"
                               value={param.description ?? ''}

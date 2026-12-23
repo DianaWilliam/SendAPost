@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Check, Copy, Loader2, ShieldAlert, Table2, Terminal } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Loader2,
+  ShieldAlert,
+  Table2,
+  Terminal,
+  WrapText,
+} from 'lucide-react';
 import { CodeEditor, type CodeEditorLanguage } from '../../editor/CodeEditor';
 import { useRequestEditorStore } from '../../state/requestEditorStore';
 import { useResponseInspectionStore } from '../../state/responseInspectionStore';
@@ -40,6 +49,8 @@ export function ResponsePane() {
   const loadResponseBodyChunk = useRequestEditorStore((s) => s.loadResponseBodyChunk);
 
   const autoFormatResponseJson = useSettingsStore((s) => s.settings.editor.autoFormatResponseJson);
+  const wordWrap = useSettingsStore((s) => s.settings.editor.wordWrap);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
   const [rawView, setRawView] = useState(!autoFormatResponseJson);
   const [copied, setCopied] = useState(false);
   const [extractTarget, setExtractTarget] = useState<ExtractRuntimeTarget | null>(null);
@@ -277,12 +288,12 @@ export function ResponsePane() {
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 pt-1">
-        <div className="flex items-center gap-1">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800 px-4 pt-1">
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
           <button
             type="button"
             onClick={() => setActiveResponseTab('body')}
-            className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+            className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
               activeResponseTab === 'body'
                 ? 'border-blue-500 text-slate-100'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -303,7 +314,7 @@ export function ResponsePane() {
                     : t('response.viewAsTableTitle')
             }
             onClick={() => setActiveResponseTab('table')}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               activeResponseTab === 'table'
                 ? 'border-blue-500 text-slate-100'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -328,7 +339,7 @@ export function ResponsePane() {
                   : t('response.queryJsonPathTitle')
             }
             onClick={() => setActiveResponseTab('jsonpath')}
-            className={`inline-flex items-center gap-1.5 border-b-2 px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+            className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
               activeResponseTab === 'jsonpath'
                 ? 'border-blue-500 text-slate-100'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -340,7 +351,7 @@ export function ResponsePane() {
           <button
             type="button"
             onClick={() => setActiveResponseTab('headers')}
-            className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+            className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
               activeResponseTab === 'headers'
                 ? 'border-blue-500 text-slate-100'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -351,7 +362,7 @@ export function ResponsePane() {
           <button
             type="button"
             onClick={() => setActiveResponseTab('resolution')}
-            className={`border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
+            className={`shrink-0 whitespace-nowrap border-b-2 px-3 py-2 text-xs font-medium transition-colors ${
               activeResponseTab === 'resolution'
                 ? 'border-blue-500 text-slate-100'
                 : 'border-transparent text-slate-400 hover:text-slate-200'
@@ -362,7 +373,7 @@ export function ResponsePane() {
         </div>
 
         {activeResponseTab === 'body' && !summary.isBinary && rawBodyText && (
-          <div className="flex items-center gap-2 pb-1">
+          <div className="flex shrink-0 items-center gap-1.5 pb-1">
             {prettyResult.isJson && (
               <button
                 type="button"
@@ -372,6 +383,25 @@ export function ResponsePane() {
                 {rawView ? t('response.pretty') : t('response.raw')}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() =>
+                void updateSettings((curr) => ({
+                  ...curr,
+                  editor: { ...curr.editor, wordWrap: !curr.editor.wordWrap },
+                }))
+              }
+              title={t('response.wordWrapTitle')}
+              aria-pressed={wordWrap}
+              className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] transition-colors ${
+                wordWrap
+                  ? 'border-blue-500/60 bg-blue-500/15 text-blue-200'
+                  : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800'
+              }`}
+            >
+              <WrapText className="h-3 w-3" />
+              <span className="hidden sm:inline">{t('response.wordWrap')}</span>
+            </button>
             <button
               type="button"
               onClick={() => void handleCopyBody()}

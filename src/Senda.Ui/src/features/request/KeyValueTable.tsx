@@ -77,13 +77,15 @@ export function KeyValueTable({
         </div>
       ) : (
         <div className="overflow-hidden rounded-lg border border-slate-800">
-          <table className="w-full border-collapse text-left text-xs">
+          <table className="w-full table-fixed border-collapse text-left text-xs">
             <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="w-9 px-2 py-2 text-center">{t('common.on')}</th>
-                <th className="px-2 py-2">{effectiveKeyPlaceholder}</th>
+                <th className="w-[28%] px-2 py-2">{effectiveKeyPlaceholder}</th>
                 <th className="px-2 py-2">{effectiveValuePlaceholder}</th>
-                <th className="hidden px-2 py-2 sm:table-cell">{t('common.description')}</th>
+                <th className="hidden w-[22%] px-2 py-2 sm:table-cell">
+                  {t('common.description')}
+                </th>
                 <th className="w-9 px-2 py-2" />
               </tr>
             </thead>
@@ -101,7 +103,7 @@ export function KeyValueTable({
                         aria-label={t('common.enableRowAria', { index: index + 1 })}
                       />
                     </td>
-                    <td className="px-1.5 py-1.5">
+                    <td className="min-w-0 overflow-hidden px-1.5 py-1.5">
                       {keySuggestions ? (
                         <HeaderKeyInput
                           value={entry.key}
@@ -118,6 +120,7 @@ export function KeyValueTable({
                         <input
                           type="text"
                           value={entry.key}
+                          title={entry.key || undefined}
                           onChange={(e) => handleUpdate(index, { key: e.target.value })}
                           placeholder={effectiveKeyPlaceholder}
                           spellCheck={false}
@@ -125,7 +128,7 @@ export function KeyValueTable({
                         />
                       )}
                     </td>
-                    <td className="px-1.5 py-1.5">
+                    <td className="min-w-0 overflow-hidden px-1.5 py-1.5">
                       {enableTemplateValues ? (
                         <TemplateInput
                           value={entry.value}
@@ -144,6 +147,7 @@ export function KeyValueTable({
                         <input
                           type="text"
                           value={entry.value}
+                          title={entry.value || undefined}
                           onChange={(e) => handleUpdate(index, { value: e.target.value })}
                           placeholder={effectiveValuePlaceholder}
                           spellCheck={false}
@@ -151,10 +155,11 @@ export function KeyValueTable({
                         />
                       )}
                     </td>
-                    <td className="hidden px-1.5 py-1.5 sm:table-cell">
+                    <td className="hidden min-w-0 overflow-hidden px-1.5 py-1.5 sm:table-cell">
                       <input
                         type="text"
                         value={entry.description ?? ''}
+                        title={entry.description || undefined}
                         onChange={(e) =>
                           handleUpdate(index, { description: e.target.value || null })
                         }
