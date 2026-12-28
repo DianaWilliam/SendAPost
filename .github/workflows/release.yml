@@ -85,7 +85,7 @@ jobs:
             ${{ runner.os }}-nuget-
 
       - name: Download wwwroot artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: senda-ui-wwwroot
           path: src/Senda.Desktop/wwwroot
@@ -144,7 +144,7 @@ jobs:
 
     steps:
       - name: Download all release archives
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: dist
